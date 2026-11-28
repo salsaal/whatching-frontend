@@ -16,6 +16,7 @@ import type { ElementType } from "react";
 
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
 import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
+import { ShopifyBilledCard } from "@/components/billing/ShopifyBilledCard";
 import { Button } from "@/components/ui/button";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useHasUsedFreeTrial } from "@/hooks/useHasUsedFreeTrial";
@@ -32,6 +33,7 @@ import {
   plans,
   PlanDefinition
 } from "@/lib/billing";
+import { isShopifyBilled } from "@/lib/shopifyBilling";
 import { STORE_ADDON_PLANS_TEXT, storeAddonPriceLabel } from "@/lib/storeAddon";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
@@ -74,6 +76,24 @@ export default function PlansPage() {
     return (
       <AppLayout>
         <OwnerOnlyNotice />
+      </AppLayout>
+    );
+  }
+
+  // Shopify bills this workspace: no Razorpay checkout may be reachable
+  // (Shopify App Store rule 1.2.1), so the plans point to Shopify instead.
+  if (isShopifyBilled(activeOrganization)) {
+    return (
+      <AppLayout>
+        <div className="mx-auto max-w-7xl space-y-6">
+          <section className="rounded-lg bg-white p-6 shadow-xs">
+            <p className="text-sm font-medium text-primary">Plans</p>
+            <h1 className="mt-1 font-heading text-3xl font-semibold">
+              Your Whatching plan
+            </h1>
+          </section>
+          <ShopifyBilledCard />
+        </div>
       </AppLayout>
     );
   }

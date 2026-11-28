@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { getShopifyStore } from "@/client-api/functions/shopify";
@@ -7,10 +7,13 @@ import type {
   ShopifyLinkInfo,
   ShopifyShopInfo
 } from "@/client-api/types/shopify.type";
+import { ShopifyBillingScreen } from "@/components/shopify/ShopifyBilling";
 import { ShopifyHome } from "@/components/shopify/ShopifyHome";
 import {
+  SHOPIFY_BILLING_KEY,
   SHOPIFY_STORE_KEY,
   createShopifyStoreApi,
+  loadShopifyBilling,
   showShopifyLinkScreen
 } from "@/components/shopify/shopifyStoreApi";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
@@ -21,6 +24,7 @@ import { StoreOrderLog } from "@/components/store/StoreOrderLog";
 import { DetailLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isNotLinkedError } from "@/lib/shopify";
+import { isShopifyBillingReturn } from "@/lib/shopifyBilling";
 import { storeErrorMessage, storeTemplateOptions } from "@/lib/store";
 
 const SETTING_UP_POLL_MS = 5_000;
@@ -47,6 +51,34 @@ export function ShopifyStore({
         ? SETTING_UP_POLL_MS
         : false
   });
+
+  // Re-read from Shopify on every app open, which also covers coming back
+  // from Shopify's approval page (?billing=return or ?billing=tokens).
+  const billing = useQuery({
+    queryKey: SHOPIFY_BILLING_KEY,
+    queryFn: loadShopifyBilling,
+    retry: false,
+    staleTime: Infinity
+  });
+  const [returnedFromShopify] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      isShopifyBillingReturn(window.location.search)
+  );
+  const [tab, setTab] = useState<string | null>(null);
+
+  // A plan bought or ended in Shopify changes what the store may send.
+  const billedAvailable = billing.data?.data.storeAccess?.available;
+  const storeAvailable = store.data?.data.enabledForPlan;
+  useEffect(() => {
+    if (
+      typeof billedAvailable === "boolean" &&
+      typeof storeAvailable === "boolean" &&
+      billedAvailable !== storeAvailable
+    ) {
+      queryClient.invalidateQueries({ queryKey: SHOPIFY_STORE_KEY });
+    }
+  }, [billedAvailable, storeAvailable, queryClient]);
 
   const api = useMemo(
     () =>
@@ -88,6 +120,11 @@ export function ShopifyStore({
     );
   }
 
+  // Back from Shopify's approval page, or no plan yet (a new account):
+  // the billing screen first.
+  const activeTab =
+    tab ?? (returnedFromShopify || !data.enabledForPlan ? "billing" : "home");
+
   return (
     <StoreApiProvider api={api}>
       <div className="space-y-5">
@@ -102,15 +139,21 @@ export function ShopifyStore({
           </p>
         </header>
 
-        <Tabs defaultValue="home" className="gap-5">
+        <Tabs value={activeTab} onValueChange={setTab} className="gap-5">
           <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="home">Home</TabsTrigger>
             <TabsTrigger value="messages">Messages</TabsTrigger>
             <TabsTrigger value="cod">Cash on delivery</TabsTrigger>
             <TabsTrigger value="orders">Orders</TabsTrigger>
+            <TabsTrigger value="billing">Billing</TabsTrigger>
           </TabsList>
           <TabsContent value="home">
-            <ShopifyHome data={data} connection={connection} shop={shop} />
+            <ShopifyHome
+              data={data}
+              connection={connection}
+              shop={shop}
+              onOpenBilling={() => setTab("billing")}
+            />
           </TabsContent>
           <TabsContent value="messages">
             <StoreMessagesSection
@@ -125,6 +168,20 @@ export function ShopifyStore({
           </TabsContent>
           <TabsContent value="orders">
             <StoreOrderLog connectionId={connection.id} platform="shopify" />
+          </TabsContent>
+          <TabsContent value="billing">
+            {billing.data ? (
+              <ShopifyBillingScreen billing={billing.data.data} />
+            ) : billing.isError ? (
+              <QueryErrorState
+                message={storeErrorMessage(
+                  billing.error,
+                  "Billing couldn't be loaded. Please reload the app."
+                )}
+              />
+            ) : (
+              <DetailLoadingSkeleton />
+            )}
           </TabsContent>
         </Tabs>
       </div>

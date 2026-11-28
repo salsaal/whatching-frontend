@@ -34,7 +34,10 @@ import {
 } from "@/components/store/StoreTemplatesDialog";
 import { Button } from "@/components/ui/button";
 import { formatWhen } from "@/lib/displayFormat";
-import { SHOPIFY_CHECKOUT_CONTACT_HELP_URL } from "@/lib/shopify";
+import {
+  SHOPIFY_CHECKOUT_CONTACT_HELP_URL,
+  whatsAppConnectUrl
+} from "@/lib/shopify";
 import { badgeToneClass } from "@/lib/statusPresentation";
 import {
   storeErrorMessage,
@@ -78,11 +81,14 @@ const outsideLink = "inline-flex items-center gap-1";
 export function ShopifyHome({
   data,
   connection,
-  shop
+  shop,
+  onOpenBilling
 }: {
   data: ShopifyStoreData;
   connection: StoreConnection;
   shop: ShopifyShopInfo;
+  /** The Billing tab, where a plan is chosen. */
+  onOpenBilling: () => void;
 }) {
   const queryClient = useQueryClient();
   const api = useStoreApi();
@@ -140,20 +146,14 @@ export function ShopifyHome({
   return (
     <div className="space-y-5">
       {!data.enabledForPlan && (
-        <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-          <p>
-            Your Whatching plan doesn&apos;t include store messages.{" "}
-            <a
-              href={data.whatchingUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(outsideLink, "font-medium underline")}
-            >
-              Open Whatching
-              <ExternalLink className="size-3.5" />
-            </a>
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex gap-2">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            Choose a plan to start sending order messages.
           </p>
+          <Button size="sm" className="shrink-0" onClick={onOpenBilling}>
+            Choose a plan
+          </Button>
         </div>
       )}
 
@@ -289,7 +289,11 @@ export function ShopifyHome({
                   Connect a WhatsApp number on Whatching to send order messages.
                 </p>
                 <Button asChild variant="outline" className="mt-3">
-                  <a href={data.whatchingUrl} target="_blank" rel="noreferrer">
+                  <a
+                    href={whatsAppConnectUrl(data.whatchingUrl)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     Connect WhatsApp on Whatching
                     <ExternalLink className="size-4" />
                   </a>

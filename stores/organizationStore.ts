@@ -75,6 +75,16 @@ export interface OrganizationStoreAccess {
   };
 }
 
+/** The workspace's one Shopify app subscription. */
+export interface OrganizationShopifyBilling {
+  shopDomain?: string | null;
+  product?: "basic_store" | "pro_store" | "store_addon" | null;
+  /** Shopify's status: ACTIVE, FROZEN, PENDING, CANCELLED, … */
+  status?: string | null;
+  trialEndsAt?: string | null;
+  currentPeriodEnd?: string | null;
+}
+
 export interface Organization {
   _id: string;
   name: string;
@@ -121,6 +131,14 @@ export interface Organization {
   trialStartedBy?: string | null;
   billingProfile?: OrganizationBillingProfile | null;
   storeAccess?: OrganizationStoreAccess;
+  /**
+   * "shopify": the plan, Store add-on and AI tokens are billed through the
+   * Whatching app inside Shopify admin, so no Razorpay checkout may show.
+   */
+  billingProvider?: "razorpay" | "shopify";
+  shopifyBilling?: OrganizationShopifyBilling | null;
+  /** The plan in effect now (planTier is the same, from the backend). */
+  effectivePlanTier?: string;
   metaConfig: OrganizationMetaConfig;
   messagingBilling?: OrganizationMessagingBilling | null;
   usage: OrganizationUsage;

@@ -57,6 +57,7 @@ import {
 import { cn } from "@/lib/utils";
 import { isWorkspacePaused } from "@/lib/workspacePause";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import { useStore } from "@/hooks/useStore";
 import { useAuthStore } from "@/stores/authStore";
 import { Organization, useOrganizationStore } from "@/stores/organizationStore";
@@ -139,6 +140,8 @@ export default function AppLayout({
   // 403 on every single page. can() is false while membership loads, so the
   // request also waits until the answer is known.
   const { can, isOwner } = useCurrentMembership();
+  // The Plans page, or Shopify admin for a workspace Shopify bills.
+  const planPrompt = usePlanPrompt();
   const canViewIntegration = can("integrations:view");
   const { data: integrationData, isLoading: isIntegrationLoading } = useQuery({
     queryKey: ["integration-status", activeOrgId],
@@ -543,12 +546,9 @@ export default function AppLayout({
                       {planChipLabel}
                     </p>
                   </div>
-                  <Button
-                    variant="outline"
-                    onClick={() => router.push("/plans")}
-                  >
+                  <Button variant="outline" onClick={planPrompt.open}>
                     <BarChart3 className="size-4" />
-                    Explore plan
+                    {planPrompt.label("Explore plan")}
                   </Button>
                 </div>
               </div>
@@ -593,9 +593,9 @@ export default function AppLayout({
                   type="button"
                   size="sm"
                   className="h-8 shrink-0"
-                  onClick={() => router.push("/plans")}
+                  onClick={planPrompt.open}
                 >
-                  Choose a plan
+                  {planPrompt.label("Choose a plan")}
                 </Button>
               </div>
             </div>
@@ -617,9 +617,9 @@ export default function AppLayout({
                     type="button"
                     size="sm"
                     className="h-8 shrink-0"
-                    onClick={() => router.push("/plans")}
+                    onClick={planPrompt.open}
                   >
-                    View plans
+                    {planPrompt.label("View plans")}
                   </Button>
                   <Button
                     type="button"
@@ -657,9 +657,9 @@ export default function AppLayout({
                     type="button"
                     size="sm"
                     className="h-8 shrink-0"
-                    onClick={() => router.push("/plans")}
+                    onClick={planPrompt.open}
                   >
-                    Renew plan
+                    {planPrompt.label("Renew plan")}
                   </Button>
                   <Button
                     type="button"

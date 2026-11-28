@@ -158,12 +158,18 @@ const SHOPIFY_BASE = "/shopify";
 export const SHOPIFY_ENDPOINTS = {
   SESSION: `${SHOPIFY_BASE}/session`,
   LINK: `${SHOPIFY_BASE}/link`,
+  SIGNUP: `${SHOPIFY_BASE}/signup`,
   UNLINK: `${SHOPIFY_BASE}/unlink`,
   STORE: `${SHOPIFY_BASE}/store`,
   STORE_SETTINGS: `${SHOPIFY_BASE}/store/settings`,
   STORE_TEMPLATES: `${SHOPIFY_BASE}/store/templates`,
   STORE_ORDERS: `${SHOPIFY_BASE}/store/orders`,
-  STORE_CHECK: `${SHOPIFY_BASE}/store/check`
+  STORE_CHECK: `${SHOPIFY_BASE}/store/check`,
+  BILLING: `${SHOPIFY_BASE}/billing`,
+  BILLING_SYNC: `${SHOPIFY_BASE}/billing/sync`,
+  BILLING_SUBSCRIBE: `${SHOPIFY_BASE}/billing/subscribe`,
+  BILLING_CANCEL: `${SHOPIFY_BASE}/billing/cancel`,
+  BILLING_AI_TOKENS: `${SHOPIFY_BASE}/billing/ai-tokens`
 };
 
 export const MEDIA_ENDPOINTS = {

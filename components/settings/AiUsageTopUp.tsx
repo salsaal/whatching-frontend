@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Zap } from "lucide-react";
+import { ExternalLink, Zap } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -14,6 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/billing";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
+import {
+  MANAGE_IN_SHOPIFY,
+  isShopifyBilled,
+  shopifyManageUrl
+} from "@/lib/shopifyBilling";
 import { useAuthStore } from "@/stores/authStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -36,7 +41,10 @@ export function AiUsageTopUp() {
   const [payingPackageId, setPayingPackageId] = useState<string | null>(null);
   const [isVerifyingTopup, setIsVerifyingTopup] = useState(false);
 
+  // Shopify bills this workspace: AI tokens are bought in Shopify admin.
+  const shopifyBilled = isShopifyBilled(activeOrganization);
   const canUseAiTokenTopup =
+    !shopifyBilled &&
     Boolean(activeOrganization) &&
     activeOrganization?.planTier !== "none" &&
     activeOrganization?.subscriptionStatus !== "trialing";
@@ -146,6 +154,27 @@ export function AiUsageTopUp() {
   });
 
   const aiTokenPackages = aiTokenPackagesData?.data.packages || [];
+
+  if (shopifyBilled) {
+    return (
+      <div className="rounded-sm bg-muted/50 p-4 text-sm text-muted-foreground">
+        <p>
+          AI tokens for this workspace are bought in the Whatching app inside
+          your Shopify admin.
+        </p>
+        <Button asChild size="sm" variant="outline" className="mt-3">
+          <a
+            href={shopifyManageUrl(activeOrganization)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {MANAGE_IN_SHOPIFY}
+            <ExternalLink className="size-4" />
+          </a>
+        </Button>
+      </div>
+    );
+  }
 
   if (!canUseAiTokenTopup) {
     return (

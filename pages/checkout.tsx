@@ -51,10 +51,12 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
+import { ShopifyBilledCard } from "@/components/billing/ShopifyBilledCard";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useHasUsedFreeTrial } from "@/hooks/useHasUsedFreeTrial";
 import AppLayout from "@/layouts/AppLayout";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
+import { isShopifyBilled } from "@/lib/shopifyBilling";
 import {
   buildPlanAction,
   calculatePlanTotals,
@@ -561,6 +563,15 @@ export default function CheckoutPage() {
     return (
       <AppLayout>
         <OwnerOnlyNotice />
+      </AppLayout>
+    );
+  }
+
+  // Shopify bills this workspace: never open a Razorpay checkout for it.
+  if (isShopifyBilled(activeOrganization)) {
+    return (
+      <AppLayout>
+        <ShopifyBilledCard className="mx-auto max-w-3xl" />
       </AppLayout>
     );
   }

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
-import { AlertTriangle, ShoppingBag } from "lucide-react";
+import { AlertTriangle, ExternalLink, ShoppingBag } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { humanizeBillingMessage } from "@/lib/billing";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
+import { shopifyManageUrl } from "@/lib/shopifyBilling";
 import {
   storeAddonCancelText,
   storeAddonDescription,
@@ -185,21 +186,34 @@ export function StoreAddonCard() {
           )}
           {state.text}
         </p>
-        {state.action && (
-          <Button
-            size="sm"
-            variant={state.action === "cancel" ? "outline" : "default"}
-            className={cn(
-              "shrink-0",
-              state.action === "cancel" &&
-                "text-destructive hover:text-destructive"
-            )}
-            isLoading={isBusy}
-            disabled={isBusy}
-            onClick={runAction}
-          >
-            {state.actionLabel}
+        {state.action === "shopify" ? (
+          <Button asChild size="sm" variant="outline" className="shrink-0">
+            <a
+              href={shopifyManageUrl(activeOrganization)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {state.actionLabel}
+              <ExternalLink className="size-4" />
+            </a>
           </Button>
+        ) : (
+          state.action && (
+            <Button
+              size="sm"
+              variant={state.action === "cancel" ? "outline" : "default"}
+              className={cn(
+                "shrink-0",
+                state.action === "cancel" &&
+                  "text-destructive hover:text-destructive"
+              )}
+              isLoading={isBusy}
+              disabled={isBusy}
+              onClick={runAction}
+            >
+              {state.actionLabel}
+            </Button>
+          )
         )}
       </div>
 

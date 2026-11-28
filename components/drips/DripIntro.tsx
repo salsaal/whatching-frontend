@@ -1,6 +1,6 @@
 import { Droplets, ListOrdered, Send, Users, Zap } from "lucide-react";
-import Link from "next/link";
 
+import { PlansLink } from "@/components/billing/PlansLink";
 import { Button } from "@/components/ui/button";
 
 const HOW_IT_WORKS = [
@@ -67,7 +67,7 @@ export function DripPlanNotice() {
         Drip campaigns come with every paid plan. Choose a plan to create one.
       </p>
       <Button asChild size="sm">
-        <Link href="/plans">View plans</Link>
+        <PlansLink>View plans</PlansLink>
       </Button>
     </section>
   );

@@ -4,6 +4,11 @@ import { useRouter } from "next/router";
 import { Button } from "@/components/ui/button";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { formatDate, getPaymentState, getPlanByTier } from "@/lib/billing";
+import {
+  MANAGE_IN_SHOPIFY,
+  isShopifyBilled,
+  shopifyManageUrl
+} from "@/lib/shopifyBilling";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -26,14 +31,30 @@ export function PaymentFailedNotice({
   const planName =
     getPlanByTier(activeOrganization.planTier)?.name || "current";
   const graceUntil = activeOrganization.paymentGraceUntil;
-  const message =
-    paymentState === "ended"
+  // Shopify bills this workspace: Shopify's own wording, and the way to
+  // pay is in Shopify admin, never a Razorpay checkout.
+  const shopify = isShopifyBilled(activeOrganization);
+  const message = shopify
+    ? paymentState === "ended"
+      ? "Your plan ended because the Shopify bill wasn't paid."
+      : `Your Shopify bill is unpaid, so Shopify has paused this subscription. Whatching keeps working ${
+          graceUntil ? `until ${formatDate(graceUntil)}` : "for 3 days"
+        }.`
+    : paymentState === "ended"
       ? "Your plan ended because the payment didn't go through."
       : `Your last payment didn't go through. Razorpay will try again, and your ${planName} plan keeps working ${
           graceUntil ? `until ${formatDate(graceUntil)}` : "for now"
         }.`;
 
   const openPayment = () => {
+    if (shopify) {
+      window.open(
+        shopifyManageUrl(activeOrganization),
+        "_blank",
+        "noopener,noreferrer"
+      );
+      return;
+    }
     if (paymentState === "ended") {
       router.push("/plans");
       return;
@@ -78,9 +99,11 @@ export function PaymentFailedNotice({
           className="h-8 shrink-0"
           onClick={openPayment}
         >
-          {paymentState === "ended"
-            ? "Choose a plan"
-            : "Pay now with another method"}
+          {shopify
+            ? MANAGE_IN_SHOPIFY
+            : paymentState === "ended"
+              ? "Choose a plan"
+              : "Pay now with another method"}
         </Button>
       ) : null}
     </div>

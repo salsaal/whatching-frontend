@@ -29,6 +29,7 @@ import { Invoice } from "@/client-api/types/organizations.type";
 import BillingProfileForm from "@/components/billing/BillingProfileForm";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
 import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
+import { ShopifyBilledCard } from "@/components/billing/ShopifyBilledCard";
 import { StoreAddonCard } from "@/components/billing/StoreAddonCard";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -70,6 +71,7 @@ import {
   isAdminGrantedPlan,
   isSubscriptionCanceledWithAccess
 } from "@/lib/billing";
+import { isShopifyBilled } from "@/lib/shopifyBilling";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 function BillingSkeleton() {
@@ -198,6 +200,9 @@ export default function BillingSettingsPage() {
       }
     });
 
+  // Shopify bills this workspace: no Razorpay buttons at all (Shopify App
+  // Store rule 1.2.1), one card that points to Shopify instead.
+  const shopifyBilled = isShopifyBilled(activeOrganization);
   const transactions = data?.data.transactions || [];
   const invoices = invoicesData?.data.invoices || [];
   const plan = getPlanByTier(activeOrganization?.planTier);
@@ -299,341 +304,349 @@ export default function BillingSettingsPage() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-2 lg:items-end">
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={!activeOrganization || isSyncing}
-                onClick={() => syncSubscriptionMutate()}
-              >
-                {isSyncing ? (
-                  <RefreshCw className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-4" />
-                )}
-                Refresh status
-              </Button>
-
-              {canceledWithAccess && (
+          {!shopifyBilled && (
+            <div className="flex flex-col gap-2 lg:items-end">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
-                  disabled={isResuming}
-                  title="Undo the scheduled cancellation and keep this plan"
-                  onClick={() => resumeSubscriptionMutate()}
+                  disabled={!activeOrganization || isSyncing}
+                  onClick={() => syncSubscriptionMutate()}
                 >
-                  {isResuming ? (
+                  {isSyncing ? (
                     <RefreshCw className="size-4 animate-spin" />
                   ) : (
-                    <RotateCcw className="size-4" />
+                    <RefreshCw className="size-4" />
                   )}
-                  Resume subscription
+                  Refresh status
                 </Button>
-              )}
 
-              {!canceledWithAccess && (
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className="text-destructive hover:text-destructive"
-                      title={
-                        isGranted
-                          ? "Your plan is managed by the Whatching team, so there is no subscription to cancel."
-                          : isTrialWithoutSubscription
-                            ? "End your free trial immediately"
-                            : hasPendingReplacement
-                              ? "Cancel the pending plan change"
-                              : "Stop renewal at the end of the current billing period"
-                      }
-                      disabled={
-                        !canCancel || isCancelling || Boolean(replacementPlan)
-                      }
-                    >
-                      <XCircle className="size-4" />
-                      {isTrialWithoutSubscription
-                        ? "End trial"
-                        : hasPendingReplacement
-                          ? "Cancel pending plan change"
-                          : "Cancel subscription"}
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>
-                        {isTrialWithoutSubscription
-                          ? "End your free trial?"
-                          : hasPendingReplacement
-                            ? "Cancel the pending plan change?"
-                            : "Cancel subscription?"}
-                      </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        {isTrialWithoutSubscription
-                          ? "This ends your free trial immediately. Paid features stop working right away, not at the end of the trial period."
-                          : hasPendingReplacement
-                            ? `This cancels the queued change to ${activeOrganization?.pendingRazorpaySubscriptionTier === "basic" ? "Basic" : "Pro"} only. Your current ${activeOrganization?.planTier === "basic" ? "Basic" : "Pro"} plan keeps running as-is -- this does not cancel it.`
-                            : "Your subscription will remain active until the end of the current billing period. This action will stop renewal."}
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <div className="flex gap-3 rounded-sm bg-amber-50 p-3 text-sm text-amber-800">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                      {isTrialWithoutSubscription
-                        ? "This cannot be undone. You can still subscribe to a paid plan at any time."
-                        : hasPendingReplacement
-                          ? "To cancel your active plan instead, wait for this pending change to resolve first."
-                          : "You can continue using paid features until the current cycle ends."}
-                    </div>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>
-                        {hasPendingReplacement
-                          ? "Keep the pending change"
-                          : "Keep subscription"}
-                      </AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={() => cancelSubscriptionMutate()}
-                        className="bg-destructive text-white hover:bg-destructive/90"
+                {canceledWithAccess && (
+                  <Button
+                    variant="outline"
+                    disabled={isResuming}
+                    title="Undo the scheduled cancellation and keep this plan"
+                    onClick={() => resumeSubscriptionMutate()}
+                  >
+                    {isResuming ? (
+                      <RefreshCw className="size-4 animate-spin" />
+                    ) : (
+                      <RotateCcw className="size-4" />
+                    )}
+                    Resume subscription
+                  </Button>
+                )}
+
+                {!canceledWithAccess && (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className="text-destructive hover:text-destructive"
+                        title={
+                          isGranted
+                            ? "Your plan is managed by the Whatching team, so there is no subscription to cancel."
+                            : isTrialWithoutSubscription
+                              ? "End your free trial immediately"
+                              : hasPendingReplacement
+                                ? "Cancel the pending plan change"
+                                : "Stop renewal at the end of the current billing period"
+                        }
+                        disabled={
+                          !canCancel || isCancelling || Boolean(replacementPlan)
+                        }
                       >
+                        <XCircle className="size-4" />
                         {isTrialWithoutSubscription
                           ? "End trial"
                           : hasPendingReplacement
                             ? "Cancel pending plan change"
                             : "Cancel subscription"}
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              )}
-            </div>
-            {isGranted && (
-              <p className="max-w-sm text-sm text-muted-foreground lg:text-right">
-                Your plan is managed by the Whatching team, so there is no
-                subscription to cancel. Contact support to change or end it.
-              </p>
-            )}
-            {replacementPlan && !canceledWithAccess && (
-              <p className="max-w-sm text-sm text-muted-foreground lg:text-right">
-                Your plan change is already paid for and starts on{" "}
-                {formatDate(replacementStartsAt)}. To cancel after that, use
-                Cancel subscription then, or contact support.
-              </p>
-            )}
-          </div>
-        </section>
-
-        <PaymentFailedNotice variant="card" />
-
-        {activeOrganization?.lastPlanChangeFailureReason ? (
-          <section className="flex gap-3 rounded-lg border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
-            <XCircle className="mt-0.5 size-4 shrink-0" />
-            <div>
-              <p className="font-medium">Your last plan change failed</p>
-              <p className="mt-1">
-                {humanizeBillingMessage(
-                  activeOrganization.lastPlanChangeFailureReason
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>
+                          {isTrialWithoutSubscription
+                            ? "End your free trial?"
+                            : hasPendingReplacement
+                              ? "Cancel the pending plan change?"
+                              : "Cancel subscription?"}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          {isTrialWithoutSubscription
+                            ? "This ends your free trial immediately. Paid features stop working right away, not at the end of the trial period."
+                            : hasPendingReplacement
+                              ? `This cancels the queued change to ${activeOrganization?.pendingRazorpaySubscriptionTier === "basic" ? "Basic" : "Pro"} only. Your current ${activeOrganization?.planTier === "basic" ? "Basic" : "Pro"} plan keeps running as-is -- this does not cancel it.`
+                              : "Your subscription will remain active until the end of the current billing period. This action will stop renewal."}
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <div className="flex gap-3 rounded-sm bg-amber-50 p-3 text-sm text-amber-800">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                        {isTrialWithoutSubscription
+                          ? "This cannot be undone. You can still subscribe to a paid plan at any time."
+                          : hasPendingReplacement
+                            ? "To cancel your active plan instead, wait for this pending change to resolve first."
+                            : "You can continue using paid features until the current cycle ends."}
+                      </div>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>
+                          {hasPendingReplacement
+                            ? "Keep the pending change"
+                            : "Keep subscription"}
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => cancelSubscriptionMutate()}
+                          className="bg-destructive text-white hover:bg-destructive/90"
+                        >
+                          {isTrialWithoutSubscription
+                            ? "End trial"
+                            : hasPendingReplacement
+                              ? "Cancel pending plan change"
+                              : "Cancel subscription"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 )}
-              </p>
-              {activeOrganization.lastPlanChangeFailureAt && (
-                <p className="mt-1 text-xs text-destructive/70">
-                  {formatDate(activeOrganization.lastPlanChangeFailureAt)}
+              </div>
+              {isGranted && (
+                <p className="max-w-sm text-sm text-muted-foreground lg:text-right">
+                  Your plan is managed by the Whatching team, so there is no
+                  subscription to cancel. Contact support to change or end it.
+                </p>
+              )}
+              {replacementPlan && !canceledWithAccess && (
+                <p className="max-w-sm text-sm text-muted-foreground lg:text-right">
+                  Your plan change is already paid for and starts on{" "}
+                  {formatDate(replacementStartsAt)}. To cancel after that, use
+                  Cancel subscription then, or contact support.
                 </p>
               )}
             </div>
-          </section>
-        ) : null}
+          )}
+        </section>
 
-        {prepaidUpgrade ? (
-          <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
-            <span className="font-semibold">Pro</span>. Autopay switches to Pro
-            on{" "}
-            <span className="font-semibold">
-              {formatDate(
-                activeOrganization?.scheduledPlanChangeAt ||
-                  activeOrganization?.pendingRazorpaySubscriptionStartsAt ||
-                  prepaidUpgrade.until
-              )}
-            </span>
-            .
-          </section>
-        ) : activeOrganization?.scheduledPlanTier &&
-          pendingReplacementNeedsAuthorization ? (
-          <section className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            <div>
-              <p>
-                You started switching to{" "}
-                <span className="font-semibold capitalize">
-                  {activeOrganization.pendingRazorpaySubscriptionTier}
+        {shopifyBilled ? (
+          <ShopifyBilledCard />
+        ) : (
+          <>
+            <PaymentFailedNotice variant="card" />
+
+            {activeOrganization?.lastPlanChangeFailureReason ? (
+              <section className="flex gap-3 rounded-lg border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
+                <XCircle className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <p className="font-medium">Your last plan change failed</p>
+                  <p className="mt-1">
+                    {humanizeBillingMessage(
+                      activeOrganization.lastPlanChangeFailureReason
+                    )}
+                  </p>
+                  {activeOrganization.lastPlanChangeFailureAt && (
+                    <p className="mt-1 text-xs text-destructive/70">
+                      {formatDate(activeOrganization.lastPlanChangeFailureAt)}
+                    </p>
+                  )}
+                </div>
+              </section>
+            ) : null}
+
+            {prepaidUpgrade ? (
+              <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+                <span className="font-semibold">Pro</span>. Autopay switches to
+                Pro on{" "}
+                <span className="font-semibold">
+                  {formatDate(
+                    activeOrganization?.scheduledPlanChangeAt ||
+                      activeOrganization?.pendingRazorpaySubscriptionStartsAt ||
+                      prepaidUpgrade.until
+                  )}
                 </span>
-                , but Razorpay needs a new payment authorization before it can
-                take effect.
-              </p>
-              <p className="mt-1">
-                Your current{" "}
-                <span className="font-semibold capitalize">
-                  {activeOrganization.planTier}
-                </span>{" "}
-                plan keeps running as-is until you finish authorizing -- nothing
-                changes automatically. If you complete it in time,{" "}
+                .
+              </section>
+            ) : activeOrganization?.scheduledPlanTier &&
+              pendingReplacementNeedsAuthorization ? (
+              <section className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                <div>
+                  <p>
+                    You started switching to{" "}
+                    <span className="font-semibold capitalize">
+                      {activeOrganization.pendingRazorpaySubscriptionTier}
+                    </span>
+                    , but Razorpay needs a new payment authorization before it
+                    can take effect.
+                  </p>
+                  <p className="mt-1">
+                    Your current{" "}
+                    <span className="font-semibold capitalize">
+                      {activeOrganization.planTier}
+                    </span>{" "}
+                    plan keeps running as-is until you finish authorizing --
+                    nothing changes automatically. If you complete it in time,{" "}
+                    <span className="font-semibold capitalize">
+                      {activeOrganization.scheduledPlanTier}
+                    </span>{" "}
+                    takes over on{" "}
+                    <span className="font-semibold">
+                      {formatDate(activeOrganization.scheduledPlanChangeAt)}
+                    </span>
+                    .
+                  </p>
+                </div>
+                <div>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      window.open(
+                        activeOrganization.pendingRazorpaySubscriptionCheckoutUrl ||
+                          undefined,
+                        "_blank",
+                        "noopener,noreferrer"
+                      )
+                    }
+                  >
+                    Complete authorization
+                  </Button>
+                </div>
+              </section>
+            ) : activeOrganization?.scheduledPlanTier ? (
+              <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                A plan change to{" "}
                 <span className="font-semibold capitalize">
                   {activeOrganization.scheduledPlanTier}
                 </span>{" "}
-                takes over on{" "}
+                is scheduled for{" "}
                 <span className="font-semibold">
                   {formatDate(activeOrganization.scheduledPlanChangeAt)}
                 </span>
                 .
-              </p>
-            </div>
-            <div>
-              <Button
-                size="sm"
-                onClick={() =>
-                  window.open(
-                    activeOrganization.pendingRazorpaySubscriptionCheckoutUrl ||
-                      undefined,
-                    "_blank",
-                    "noopener,noreferrer"
-                  )
-                }
-              >
-                Complete authorization
-              </Button>
-            </div>
-          </section>
-        ) : activeOrganization?.scheduledPlanTier ? (
-          <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            A plan change to{" "}
-            <span className="font-semibold capitalize">
-              {activeOrganization.scheduledPlanTier}
-            </span>{" "}
-            is scheduled for{" "}
-            <span className="font-semibold">
-              {formatDate(activeOrganization.scheduledPlanChangeAt)}
-            </span>
-            .
-          </section>
-        ) : null}
+              </section>
+            ) : null}
 
-        {isGranted && (
-          <section className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm font-medium text-sky-950">
-            Complimentary {plan?.name || "paid"} plan until {grantedUntil}.
-          </section>
-        )}
-
-        <section className="grid gap-4 lg:grid-cols-3">
-          <div className="rounded-lg bg-white p-5 shadow-xs">
-            <p className="text-sm text-muted-foreground">Current plan</p>
-            <p className="mt-2 font-heading text-2xl font-semibold capitalize">
-              {activeOrganization?.planTier === "none"
-                ? "No plan"
-                : activeOrganization?.planTier || "-"}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {isGranted
-                ? "Complimentary"
-                : getOrganizationStatusLabel(activeOrganization) ||
-                  "Not started"}
-            </p>
-          </div>
-
-          <div className="rounded-lg bg-white p-5 shadow-xs">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="size-5 text-primary" />
-              <p className="font-heading font-semibold">
-                {canceledWithAccess
-                  ? "Access ends"
-                  : isGranted
-                    ? "Plan ends"
-                    : isTrialing
-                      ? "Trial ends"
-                      : "Next deduction"}
-              </p>
-            </div>
-            <p className="mt-3 text-sm text-muted-foreground">
-              {canceledWithAccess ? (
-                <>
-                  Paid features stop working on{" "}
-                  <span className="font-semibold text-foreground">
-                    {formatDate(
-                      activeOrganization?.subscriptionCurrentPeriodEnd
-                    )}
-                  </span>
-                  {typeof daysUntilPeriodEnd === "number"
-                    ? ` (${daysUntilPeriodEnd} day${daysUntilPeriodEnd === 1 ? "" : "s"} left).`
-                    : "."}
-                </>
-              ) : isTrialing ? (
-                <>
-                  Trial access ends on{" "}
-                  <span className="font-semibold text-foreground">
-                    {formatDate(activeOrganization?.trialEndsAt)}
-                  </span>
-                  .
-                </>
-              ) : isGranted ? (
-                <>
-                  Your plan runs until{" "}
-                  <span className="font-semibold text-foreground">
-                    {grantedUntil}
-                  </span>
-                  . You won&apos;t be charged.
-                </>
-              ) : replacementStartsAt && replacementTotals ? (
-                <>
-                  {formatCurrency(replacementTotals.totalAmount)} will be
-                  deducted on{" "}
-                  <span className="font-semibold text-foreground">
-                    {formatDate(replacementStartsAt)}
-                  </span>
-                  .
-                </>
-              ) : paymentState === "grace" ? (
-                "Razorpay is retrying your payment."
-              ) : isActiveSubscription && totals ? (
-                <>
-                  {formatCurrency(totals.totalAmount)} will be deducted on{" "}
-                  <span className="font-semibold text-foreground">
-                    {formatDate(
-                      activeOrganization?.subscriptionCurrentPeriodEnd
-                    )}
-                  </span>
-                  .
-                </>
-              ) : (
-                "No upcoming subscription deduction."
-              )}
-            </p>
-          </div>
-
-          <div className="rounded-lg bg-white p-5 shadow-xs">
-            <div className="flex items-center gap-2">
-              <TimerReset className="size-5 text-primary" />
-              <p className="font-heading font-semibold">Amount breakdown</p>
-            </div>
-            {totals ? (
-              <div className="mt-3 space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Plan price</span>
-                  <span>{formatCurrency(totals.baseAmount)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">GST 18%</span>
-                  <span>{formatCurrency(totals.gstAmount)}</span>
-                </div>
-                <div className="flex justify-between border-t pt-2 font-semibold">
-                  <span>Total</span>
-                  <span>{formatCurrency(totals.totalAmount)}</span>
-                </div>
-              </div>
-            ) : (
-              <p className="mt-3 text-sm text-muted-foreground">
-                {isGranted
-                  ? "Complimentary. No monthly charge."
-                  : "Select a paid plan to see subscription pricing."}
-              </p>
+            {isGranted && (
+              <section className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm font-medium text-sky-950">
+                Complimentary {plan?.name || "paid"} plan until {grantedUntil}.
+              </section>
             )}
-          </div>
-        </section>
 
-        <StoreAddonCard />
+            <section className="grid gap-4 lg:grid-cols-3">
+              <div className="rounded-lg bg-white p-5 shadow-xs">
+                <p className="text-sm text-muted-foreground">Current plan</p>
+                <p className="mt-2 font-heading text-2xl font-semibold capitalize">
+                  {activeOrganization?.planTier === "none"
+                    ? "No plan"
+                    : activeOrganization?.planTier || "-"}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {isGranted
+                    ? "Complimentary"
+                    : getOrganizationStatusLabel(activeOrganization) ||
+                      "Not started"}
+                </p>
+              </div>
+
+              <div className="rounded-lg bg-white p-5 shadow-xs">
+                <div className="flex items-center gap-2">
+                  <CalendarClock className="size-5 text-primary" />
+                  <p className="font-heading font-semibold">
+                    {canceledWithAccess
+                      ? "Access ends"
+                      : isGranted
+                        ? "Plan ends"
+                        : isTrialing
+                          ? "Trial ends"
+                          : "Next deduction"}
+                  </p>
+                </div>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  {canceledWithAccess ? (
+                    <>
+                      Paid features stop working on{" "}
+                      <span className="font-semibold text-foreground">
+                        {formatDate(
+                          activeOrganization?.subscriptionCurrentPeriodEnd
+                        )}
+                      </span>
+                      {typeof daysUntilPeriodEnd === "number"
+                        ? ` (${daysUntilPeriodEnd} day${daysUntilPeriodEnd === 1 ? "" : "s"} left).`
+                        : "."}
+                    </>
+                  ) : isTrialing ? (
+                    <>
+                      Trial access ends on{" "}
+                      <span className="font-semibold text-foreground">
+                        {formatDate(activeOrganization?.trialEndsAt)}
+                      </span>
+                      .
+                    </>
+                  ) : isGranted ? (
+                    <>
+                      Your plan runs until{" "}
+                      <span className="font-semibold text-foreground">
+                        {grantedUntil}
+                      </span>
+                      . You won&apos;t be charged.
+                    </>
+                  ) : replacementStartsAt && replacementTotals ? (
+                    <>
+                      {formatCurrency(replacementTotals.totalAmount)} will be
+                      deducted on{" "}
+                      <span className="font-semibold text-foreground">
+                        {formatDate(replacementStartsAt)}
+                      </span>
+                      .
+                    </>
+                  ) : paymentState === "grace" ? (
+                    "Razorpay is retrying your payment."
+                  ) : isActiveSubscription && totals ? (
+                    <>
+                      {formatCurrency(totals.totalAmount)} will be deducted on{" "}
+                      <span className="font-semibold text-foreground">
+                        {formatDate(
+                          activeOrganization?.subscriptionCurrentPeriodEnd
+                        )}
+                      </span>
+                      .
+                    </>
+                  ) : (
+                    "No upcoming subscription deduction."
+                  )}
+                </p>
+              </div>
+
+              <div className="rounded-lg bg-white p-5 shadow-xs">
+                <div className="flex items-center gap-2">
+                  <TimerReset className="size-5 text-primary" />
+                  <p className="font-heading font-semibold">Amount breakdown</p>
+                </div>
+                {totals ? (
+                  <div className="mt-3 space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Plan price</span>
+                      <span>{formatCurrency(totals.baseAmount)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">GST 18%</span>
+                      <span>{formatCurrency(totals.gstAmount)}</span>
+                    </div>
+                    <div className="flex justify-between border-t pt-2 font-semibold">
+                      <span>Total</span>
+                      <span>{formatCurrency(totals.totalAmount)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    {isGranted
+                      ? "Complimentary. No monthly charge."
+                      : "Select a paid plan to see subscription pricing."}
+                  </p>
+                )}
+              </div>
+            </section>
+
+            <StoreAddonCard />
+          </>
+        )}
 
         <p className="text-sm text-muted-foreground">
           WhatsApp (Meta) charges for messages separately from your Whatching
@@ -647,21 +660,24 @@ export default function BillingSettingsPage() {
           for how many you&apos;ve used.
         </p>
 
-        <section
-          id="billing-profile"
-          className="scroll-mt-24 rounded-lg bg-white p-5 shadow-xs"
-        >
-          <div className="mb-4 flex items-center gap-2">
-            <Building2 className="size-5 text-primary" />
-            <h2 className="font-heading text-xl font-semibold">
-              Billing profile
-            </h2>
-          </div>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Required for GST invoicing and AI token top-ups.
-          </p>
-          <BillingProfileForm />
-        </section>
+        {/* Shopify invoices a workspace it bills; no GST profile here. */}
+        {!shopifyBilled && (
+          <section
+            id="billing-profile"
+            className="scroll-mt-24 rounded-lg bg-white p-5 shadow-xs"
+          >
+            <div className="mb-4 flex items-center gap-2">
+              <Building2 className="size-5 text-primary" />
+              <h2 className="font-heading text-xl font-semibold">
+                Billing profile
+              </h2>
+            </div>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Required for GST invoicing and AI token top-ups.
+            </p>
+            <BillingProfileForm />
+          </section>
+        )}
 
         <section className="rounded-lg bg-white p-5 shadow-xs">
           <div className="mb-4 flex items-center gap-2">

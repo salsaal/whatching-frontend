@@ -371,10 +371,12 @@ export const getPaymentState = (
 };
 
 // A plan the Whatching team granted by hand: active, a real tier, and no
-// Razorpay subscription behind it (a trial is "trialing", so never matches).
+// Razorpay (or Shopify) subscription behind it (a trial is "trialing", so never matches).
 export const isAdminGrantedPlan = (
   organization: Organization | null | undefined
 ) =>
+  // A plan Shopify bills has no Razorpay subscription either.
+  organization?.billingProvider !== "shopify" &&
   organization?.subscriptionStatus === "active" &&
   (organization?.planTier || "none") !== "none" &&
   !organization?.razorpaySubscriptionId &&

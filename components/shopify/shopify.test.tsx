@@ -8,7 +8,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ShopifyStoreData } from "@/client-api/types/shopify.type";
+import type {
+  ShopifyBilling,
+  ShopifyStoreData
+} from "@/client-api/types/shopify.type";
 import type { StoreConnection } from "@/client-api/types/stores.type";
 
 // Radix measures itself; jsdom has no ResizeObserver.
@@ -26,7 +29,13 @@ const api = {
   updateShopifyStoreSettings: vi.fn(),
   createShopifyStoreTemplates: vi.fn(),
   getShopifyStoreOrders: vi.fn(),
-  checkShopifyStore: vi.fn()
+  checkShopifyStore: vi.fn(),
+  signupShopify: vi.fn(),
+  getShopifyBilling: vi.fn(),
+  syncShopifyBilling: vi.fn(),
+  subscribeShopifyBilling: vi.fn(),
+  cancelShopifyBilling: vi.fn(),
+  buyShopifyAiTokens: vi.fn()
 };
 vi.mock("@/client-api/functions/shopify", () => ({
   openShopifySession: () => api.openShopifySession(),
@@ -38,7 +47,14 @@ vi.mock("@/client-api/functions/shopify", () => ({
   createShopifyStoreTemplates: (payload: unknown) =>
     api.createShopifyStoreTemplates(payload),
   getShopifyStoreOrders: (args: unknown) => api.getShopifyStoreOrders(args),
-  checkShopifyStore: () => api.checkShopifyStore()
+  checkShopifyStore: () => api.checkShopifyStore(),
+  signupShopify: (payload: unknown) => api.signupShopify(payload),
+  getShopifyBilling: () => api.getShopifyBilling(),
+  syncShopifyBilling: () => api.syncShopifyBilling(),
+  subscribeShopifyBilling: (product: unknown) =>
+    api.subscribeShopifyBilling(product),
+  cancelShopifyBilling: () => api.cancelShopifyBilling(),
+  buyShopifyAiTokens: (packageId: unknown) => api.buyShopifyAiTokens(packageId)
 }));
 
 const { ShopifyApp } = await import("@/components/shopify/ShopifyApp");
@@ -102,6 +118,62 @@ const storeData = (extra: Partial<ShopifyStoreData> = {}) => ({
   }
 });
 
+const billing = (extra: Partial<ShopifyBilling> = {}) => ({
+  status: "success",
+  data: {
+    path: "none",
+    billedBy: "whatching",
+    products: [],
+    current: {
+      product: null,
+      status: null,
+      trialEndsAt: null,
+      currentPeriodEnd: null
+    },
+    plan: { tier: "pro" },
+    aiTokenPacks: [],
+    ...extra
+  }
+});
+
+const bundle = (current: Partial<ShopifyBilling["current"]> = {}) =>
+  billing({
+    path: "bundle",
+    billedBy: "shopify",
+    products: [
+      {
+        key: "basic_store",
+        name: "Whatching Basic + Store",
+        priceMonthly: 3298,
+        currency: "INR",
+        trialDays: 7
+      },
+      {
+        key: "pro_store",
+        name: "Whatching Pro + Store",
+        priceMonthly: 4798,
+        currency: "INR",
+        trialDays: 7
+      }
+    ],
+    current: {
+      product: null,
+      status: null,
+      trialEndsAt: null,
+      currentPeriodEnd: null,
+      ...current
+    },
+    aiTokenPacks: [
+      {
+        id: "1m",
+        label: "1M AI tokens",
+        tokens: 1e6,
+        price: 69,
+        currency: "INR"
+      }
+    ]
+  });
+
 const renderApp = () =>
   render(
     <QueryClientProvider
@@ -128,6 +200,7 @@ const fillLinkForm = () => {
 beforeEach(() => {
   Object.values(api).forEach((mock) => mock.mockReset());
   api.getShopifyStore.mockResolvedValue(storeData());
+  api.syncShopifyBilling.mockResolvedValue(billing());
   api.getShopifyStoreOrders.mockResolvedValue({
     status: "success",
     data: {
@@ -186,14 +259,109 @@ describe("Link screen", () => {
     expect(await screen.findByRole("tab", { name: "Home" })).toBeTruthy();
   });
 
-  it("opens Whatching sign-up in a new tab", async () => {
+  it("has no link to the Whatching website", async () => {
     api.openShopifySession.mockResolvedValue(session(false));
     renderApp();
-    const signUp = await screen.findByRole("link", {
-      name: "Create an account"
+    await screen.findByText("Connect your Whatching account");
+    expect(screen.queryByRole("link")).toBe(null);
+  });
+
+  it("creates an account for someone new, then shows billing", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    api.signupShopify.mockResolvedValue({
+      ...session(true),
+      message: "Your Whatching account is ready."
     });
-    expect(signUp.getAttribute("href")).toBe("/auth/signup");
-    expect(signUp.getAttribute("target")).toBe("_blank");
+    api.getShopifyStore.mockResolvedValue(storeData({ enabledForPlan: false }));
+    api.syncShopifyBilling.mockResolvedValue(bundle());
+    renderApp();
+
+    await screen.findByRole("tab", { name: "I'm new to Whatching" });
+    openTab("I'm new to Whatching");
+    // The store's name is the business name to start with.
+    expect(
+      (screen.getByLabelText("Business name") as HTMLInputElement).value
+    ).toBe("Whatching Test");
+    fireEvent.change(screen.getByLabelText("Your name"), {
+      target: { value: "Asha Rao" }
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "asha@example.com" }
+    });
+    fireEvent.change(screen.getByPlaceholderText("9876543210"), {
+      target: { value: "9876543210" }
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "secret-pass" }
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "secret-pass" }
+    });
+    const create = screen.getByRole("button", { name: "Create account" });
+    expect((create as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(create);
+
+    await waitFor(() =>
+      expect(api.signupShopify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Asha Rao",
+          email: "asha@example.com",
+          countryIso: "IN",
+          password: "secret-pass",
+          passwordConfirm: "secret-pass",
+          businessName: "Whatching Test",
+          optInConfirmed: true
+        })
+      )
+    );
+    expect(api.signupShopify.mock.calls[0][0].phoneNumber).toContain(
+      "9876543210"
+    );
+    // No plan yet: the billing screen comes first.
+    expect(await screen.findByText("Basic + Store")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Billing" }).getAttribute("data-state")
+    ).toBe("active");
+  });
+
+  it("sends someone who already has an account to sign in", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    api.signupShopify.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          message:
+            "An account with this email already exists. Choose “I already use Whatching” and sign in."
+        }
+      }
+    });
+    renderApp();
+
+    await screen.findByRole("tab", { name: "I'm new to Whatching" });
+    openTab("I'm new to Whatching");
+    fireEvent.change(screen.getByLabelText("Your name"), {
+      target: { value: "Asha Rao" }
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "asha@example.com" }
+    });
+    fireEvent.change(screen.getByPlaceholderText("9876543210"), {
+      target: { value: "9876543210" }
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "secret-pass" }
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "secret-pass" }
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("button", { name: "Connect" })).toBeTruthy();
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe(
+      "asha@example.com"
+    );
   });
 
   it("asks which workspace, then sends the same details with it", async () => {
@@ -276,7 +444,7 @@ describe("Store screens", () => {
       screen
         .getByRole("link", { name: /Connect WhatsApp on Whatching/ })
         .getAttribute("href")
-    ).toBe("https://app.whatching.example");
+    ).toBe("https://app.whatching.example/overview?connectMeta=1");
     expect(screen.getByText("Message templates ready")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Create ready-made templates" })
@@ -306,12 +474,20 @@ describe("Store screens", () => {
     expect(screen.queryByRole("dialog")).toBe(null);
   });
 
-  it("says when the plan doesn't include store messages", async () => {
+  it("opens on billing without a plan, and Home points back to it", async () => {
     api.getShopifyStore.mockResolvedValue(storeData({ enabledForPlan: false }));
+    api.syncShopifyBilling.mockResolvedValue(bundle());
     renderApp();
+    expect(await screen.findByText("Basic + Store")).toBeTruthy();
+
+    openTab("Home");
     expect(
-      await screen.findByText(/plan doesn.t include store messages/)
+      await screen.findByText("Choose a plan to start sending order messages.")
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose a plan" }));
+    expect(
+      screen.getByRole("tab", { name: "Billing" }).getAttribute("data-state")
+    ).toBe("active");
   });
 
   it("words Messages for Shopify, without order statuses", async () => {
@@ -380,5 +556,172 @@ describe("Store screens", () => {
       await screen.findByText("Connect your Whatching account")
     ).toBeTruthy();
     expect(api.unlinkShopify).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Billing screen", () => {
+  const open = vi.fn();
+  beforeEach(() => {
+    api.openShopifySession.mockResolvedValue(session(true));
+    open.mockReset();
+    vi.stubGlobal("open", open);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const openBilling = async () => {
+    renderApp();
+    await screen.findByText("Setup");
+    openTab("Billing");
+  };
+
+  it("syncs with Shopify on open and offers both bundles with the trial", async () => {
+    api.syncShopifyBilling.mockResolvedValue(bundle());
+    api.subscribeShopifyBilling.mockResolvedValue({
+      status: "success",
+      data: { confirmationUrl: "https://admin.shopify.com/charges/1" }
+    });
+    await openBilling();
+
+    expect(api.syncShopifyBilling).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Basic + Store")).toBeTruthy();
+    expect(screen.getByText("Pro + Store")).toBeTruthy();
+    expect(screen.getByText("₹3,298/month")).toBeTruthy();
+    expect(screen.getByText("₹4,798/month")).toBeTruthy();
+    expect(screen.getAllByText("7-day free trial")).toHaveLength(2);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    await waitFor(() =>
+      expect(api.subscribeShopifyBilling).toHaveBeenCalledWith("pro_store")
+    );
+    // Shopify's approval page opens top-level, outside the admin iframe.
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        "https://admin.shopify.com/charges/1",
+        "_top"
+      )
+    );
+  });
+
+  it("marks the current bundle, offers Switch, and cancels after a confirmation", async () => {
+    api.syncShopifyBilling.mockResolvedValue(
+      bundle({
+        product: "basic_store",
+        status: "ACTIVE",
+        currentPeriodEnd: "2026-12-28T10:00:00Z"
+      })
+    );
+    api.cancelShopifyBilling.mockResolvedValue({
+      status: "success",
+      message: "Cancelled. Everything keeps working until 28 Dec 2026."
+    });
+    await openBilling();
+
+    expect(await screen.findByText("Renews 28 Dec 2026")).toBeTruthy();
+    expect(screen.getByText("Current plan")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Switch" })).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel subscription" })
+    );
+    expect(
+      screen.getByText("Everything keeps working until 28 Dec 2026.")
+    ).toBeTruthy();
+    expect(api.cancelShopifyBilling).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel subscription" })
+    );
+    await waitFor(() => expect(api.cancelShopifyBilling).toHaveBeenCalled());
+  });
+
+  it("offers only the Store add-on when the plan is billed by Whatching", async () => {
+    api.syncShopifyBilling.mockResolvedValue(
+      billing({
+        path: "addon",
+        products: [
+          {
+            key: "store_addon",
+            name: "Whatching Store add-on",
+            priceMonthly: 799,
+            currency: "INR",
+            trialDays: 0
+          }
+        ]
+      })
+    );
+    await openBilling();
+    expect(await screen.findByText("Store add-on")).toBeTruthy();
+    expect(screen.getByText("₹799/month")).toBeTruthy();
+    expect(
+      screen.getByText("Your plan stays billed by Whatching.")
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
+    expect(screen.queryByText("AI tokens")).toBe(null);
+  });
+
+  it("says when the plan already includes the store", async () => {
+    await openBilling();
+    expect(
+      await screen.findByText("Your plan already includes your store.")
+    ).toBeTruthy();
+  });
+
+  it("warns when Shopify paused the subscription, and sells AI tokens through Shopify", async () => {
+    api.syncShopifyBilling.mockResolvedValue(
+      bundle({ product: "pro_store", status: "FROZEN" })
+    );
+    api.buyShopifyAiTokens.mockResolvedValue({
+      status: "success",
+      data: { confirmationUrl: "https://admin.shopify.com/charges/2" }
+    });
+    await openBilling();
+    expect(
+      await screen.findByText(
+        "Your Shopify bill is unpaid, so Shopify has paused this subscription. Whatching keeps working for 3 days."
+      )
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Buy" }));
+    await waitFor(() =>
+      expect(api.buyShopifyAiTokens).toHaveBeenCalledWith("1m")
+    );
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        "https://admin.shopify.com/charges/2",
+        "_top"
+      )
+    );
+  });
+
+  it("shows the API's reason when Shopify refuses a charge", async () => {
+    api.syncShopifyBilling.mockResolvedValue(bundle());
+    api.subscribeShopifyBilling.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          message:
+            "Whatching is available to stores billed in Indian rupees for now."
+        }
+      }
+    });
+    await openBilling();
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Choose" }))[0]
+    );
+    expect(
+      await screen.findByText(
+        "Whatching is available to stores billed in Indian rupees for now."
+      )
+    ).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the saved billing when Shopify can't be read", async () => {
+    api.syncShopifyBilling.mockRejectedValue({ response: { status: 502 } });
+    api.getShopifyBilling.mockResolvedValue(bundle());
+    await openBilling();
+    expect(await screen.findByText("Basic + Store")).toBeTruthy();
+    expect(api.getShopifyBilling).toHaveBeenCalled();
   });
 });

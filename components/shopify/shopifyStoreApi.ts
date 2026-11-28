@@ -2,6 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import {
   checkShopifyStore,
+  getShopifyBilling,
+  syncShopifyBilling,
   createShopifyStoreTemplates,
   getShopifyStoreOrders,
   updateShopifyStoreSettings
@@ -12,6 +14,7 @@ import { isNotLinkedError } from "@/lib/shopify";
 
 export const SHOPIFY_SESSION_KEY = ["shopify", "session"];
 export const SHOPIFY_STORE_KEY = ["shopify", "store"];
+export const SHOPIFY_BILLING_KEY = ["shopify", "billing"];
 const SHOPIFY_ORDERS_KEY = ["shopify", "store-orders"];
 
 /** Back to the Link screen: the store isn't linked (any more). */
@@ -22,6 +25,7 @@ export const showShopifyLinkScreen = (queryClient: QueryClient) => {
       current && { ...current, data: { ...current.data, link: null } }
   );
   queryClient.removeQueries({ queryKey: SHOPIFY_STORE_KEY });
+  queryClient.removeQueries({ queryKey: SHOPIFY_BILLING_KEY });
   queryClient.removeQueries({ queryKey: SHOPIFY_ORDERS_KEY });
 };
 
@@ -51,4 +55,17 @@ export const createShopifyStoreApi = (onNotLinked: () => void): StoreApi => {
     // There's no Whatching inbox inside Shopify admin.
     opensChats: false
   };
+};
+
+/**
+ * The billing screen's data. Each app open (and each return from Shopify's
+ * approval page) re-reads it from Shopify; if that fails, the saved state.
+ */
+export const loadShopifyBilling = async () => {
+  try {
+    return await syncShopifyBilling();
+  } catch (error) {
+    if (isNotLinkedError(error)) throw error;
+    return getShopifyBilling();
+  }
 };

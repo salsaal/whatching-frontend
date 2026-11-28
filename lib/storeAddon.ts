@@ -26,11 +26,8 @@ export const STORE_ADDON_PLANS_TEXT =
   "Connect your WooCommerce or Shopify store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. Free during the 7-day trial.";
 
 export type StoreAddonAction =
-  | "add"
-  | "finish"
-  | "cancel"
-  | "turn_back_on"
-  | "pay_now";
+  /** Billed through Shopify: a link to the Whatching app there. */
+  "shopify" | "add" | "finish" | "cancel" | "turn_back_on" | "pay_now";
 
 export type StoreAddonView = {
   text: string;
@@ -41,6 +38,7 @@ export type StoreAddonView = {
 };
 
 const ACTION_LABELS: Record<StoreAddonAction, string> = {
+  shopify: "Manage in Shopify",
   add: "Add",
   finish: "Finish payment",
   cancel: "Cancel",
@@ -78,6 +76,29 @@ export const storeAddonView = (
   const { reason, addon } = access;
 
   if (reason === "plan") return view("Included in your plan.", null);
+
+  // Bought inside Shopify (a plan on Razorpay, the add-on through Shopify):
+  // only Shopify can change it, so no Razorpay button.
+  if (addon.source === "shopify") {
+    if (addon.status === "past_due") {
+      return view(
+        addon.graceUntil
+          ? `Your Shopify bill is unpaid, so Shopify has paused the Store add-on. Your store keeps working until ${formatDate(addon.graceUntil)}.`
+          : "Your Shopify bill is unpaid, so Shopify has paused the Store add-on.",
+        "shopify",
+        { warning: true }
+      );
+    }
+    if (addon.status === "active") {
+      return view("On, billed through Shopify.", "shopify");
+    }
+    if (isFuture(addon.paidThrough, now)) {
+      return view(
+        `Cancelled in Shopify, works until ${formatDate(addon.paidThrough)}.`,
+        "shopify"
+      );
+    }
+  }
 
   if (addon.status === "pending" && addon.checkoutUrl) {
     return view("Payment not finished.", "finish");

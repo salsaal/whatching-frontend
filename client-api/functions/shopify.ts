@@ -1,9 +1,14 @@
 import { SHOPIFY_ENDPOINTS } from "../endpoints";
 import shopifyApi from "../shopifyInstance";
 import type {
+  ShopifyBillingResponse,
+  ShopifyConfirmationResponse,
   ShopifyLinkPayload,
   ShopifyLinkResponse,
+  ShopifyProductKey,
   ShopifySessionResponse,
+  ShopifySignupPayload,
+  ShopifySignupResponse,
   ShopifyStoreResponse,
   ShopifyStoreSettingsPayload
 } from "../types/shopify.type";
@@ -28,6 +33,17 @@ export const linkShopify = async (
 ): Promise<ShopifyLinkResponse> => {
   const res = await shopifyApi.post<ShopifyLinkResponse>(
     SHOPIFY_ENDPOINTS.LINK,
+    payload
+  );
+  return res.data;
+};
+
+/** "I'm new to Whatching": creates the account, workspace and link. */
+export const signupShopify = async (
+  payload: ShopifySignupPayload
+): Promise<ShopifySignupResponse> => {
+  const res = await shopifyApi.post<ShopifySignupResponse>(
+    SHOPIFY_ENDPOINTS.SIGNUP,
     payload
   );
   return res.data;
@@ -84,6 +100,51 @@ export const getShopifyStoreOrders = async ({
 export const checkShopifyStore = async (): Promise<StoreCheckResponse> => {
   const res = await shopifyApi.post<StoreCheckResponse>(
     SHOPIFY_ENDPOINTS.STORE_CHECK
+  );
+  return res.data;
+};
+
+export const getShopifyBilling = async (): Promise<ShopifyBillingResponse> => {
+  const res = await shopifyApi.get<ShopifyBillingResponse>(
+    SHOPIFY_ENDPOINTS.BILLING
+  );
+  return res.data;
+};
+
+/** Re-reads the subscription and token purchases from Shopify. */
+export const syncShopifyBilling = async (): Promise<ShopifyBillingResponse> => {
+  const res = await shopifyApi.post<ShopifyBillingResponse>(
+    SHOPIFY_ENDPOINTS.BILLING_SYNC
+  );
+  return res.data;
+};
+
+export const subscribeShopifyBilling = async (
+  product: ShopifyProductKey
+): Promise<ShopifyConfirmationResponse> => {
+  const res = await shopifyApi.post<ShopifyConfirmationResponse>(
+    SHOPIFY_ENDPOINTS.BILLING_SUBSCRIBE,
+    { product }
+  );
+  return res.data;
+};
+
+export const cancelShopifyBilling = async (): Promise<{
+  status: string;
+  message?: string;
+}> => {
+  const res = await shopifyApi.post<{ status: string; message?: string }>(
+    SHOPIFY_ENDPOINTS.BILLING_CANCEL
+  );
+  return res.data;
+};
+
+export const buyShopifyAiTokens = async (
+  packageId: string
+): Promise<ShopifyConfirmationResponse> => {
+  const res = await shopifyApi.post<ShopifyConfirmationResponse>(
+    SHOPIFY_ENDPOINTS.BILLING_AI_TOKENS,
+    { packageId }
   );
   return res.data;
 };

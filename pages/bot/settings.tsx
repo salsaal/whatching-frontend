@@ -1,7 +1,6 @@
 "use client";
 
 import { Zap } from "lucide-react";
-import Link from "next/link";
 
 import BotLayout from "@/components/bot/BotLayout";
 import {
@@ -17,6 +16,7 @@ import {
 import { HandoffMessageField } from "@/components/bot/HandoffMessageField";
 import { SettingRow } from "@/components/bot/SettingRow";
 import { SpamProtectionPresets } from "@/components/bot/SpamProtectionPresets";
+import { PlansLink } from "@/components/billing/PlansLink";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -78,7 +78,7 @@ function BotSettingsTab() {
             They&apos;re shown read-only until you upgrade.
           </p>
           <Button asChild size="sm" className="h-8 shrink-0">
-            <Link href="/plans">View plans</Link>
+            <PlansLink>View plans</PlansLink>
           </Button>
         </div>
       )}

@@ -25,6 +25,7 @@ import {
   PaymentBlockedCallout
 } from "@/components/whatsapp/PaymentBlockedCallout";
 import { isUsableWhatsAppNumber } from "@/components/whatsapp/WhatsAppNumberSwitcher";
+import { PlansLink } from "@/components/billing/PlansLink";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ListLoadingSkeleton } from "@/components/ui/loading-skeletons";
@@ -217,12 +218,9 @@ export default function WhatsAppNumbersPanel({
               {summary.remainingActiveSlots === 0 && (
                 <>
                   .{" "}
-                  <Link
-                    href="/plans"
-                    className="font-medium text-primary hover:underline"
-                  >
+                  <PlansLink className="font-medium text-primary hover:underline">
                     Upgrade for more
-                  </Link>
+                  </PlansLink>
                   , or replace one below.
                 </>
               )}

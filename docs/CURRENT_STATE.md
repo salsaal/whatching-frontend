@@ -2,6 +2,11 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-11-29 — Shopify sign-up and billing
+
+- Built from the backend's `docs/SHOPIFY_BILLING_FRONTEND_SPEC.md` (backend main 17a33f2): inside Shopify admin, "I'm new to Whatching" sign-up and the Billing tab; in the web app, Shopify-billed workspaces never see a Razorpay button (see `docs/FEATURES.md`).
+- Not clicked through inside Shopify admin yet (that needs the tunnel setup); production's Shopify routes answer 503 until the App Store submission. Covered by tests, and the web-app side was checked locally with a Shopify-billed dev workspace.
+
 ## 2026-11-29 — Store add-on
 
 - Built from the "Customer app" section of the backend's `docs/STORE_ADDON_FRONTEND_SPEC.md` (backend main 17a33f2): the Billing card, the Store page card and banner, and the Plans page box (see `docs/FEATURES.md`). The spec's admin panel and website sections belong to other repos.

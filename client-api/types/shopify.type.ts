@@ -2,6 +2,8 @@
 // /api/v1/shopify routes; see docs/SHOPIFY_EMBEDDED_FRONTEND_SPEC.md in the
 // backend repo.
 
+import type { OrganizationStoreAccess } from "@/stores/organizationStore";
+
 import type {
   StoreResponse,
   StoreTemplateChoice,
@@ -68,3 +70,67 @@ export interface ShopifyStoreResponse {
 }
 
 export type ShopifyStoreSettingsPayload = UpdateStoreSettingsPayload;
+
+/** "I'm new to Whatching": an account and workspace made inside Shopify. */
+export interface ShopifySignupPayload {
+  name: string;
+  email: string;
+  phoneNumber: string;
+  countryIso?: string;
+  password: string;
+  passwordConfirm: string;
+  businessName: string;
+  optInConfirmed: true;
+}
+
+export interface ShopifySignupResponse {
+  status: string;
+  message?: string;
+  data: ShopifySession;
+}
+
+export type ShopifyProductKey = "basic_store" | "pro_store" | "store_addon";
+
+export interface ShopifyBillingProduct {
+  key: ShopifyProductKey;
+  name: string;
+  priceMonthly: number;
+  currency: "INR";
+  trialDays: number;
+}
+
+export interface ShopifyAiTokenPack {
+  id: "1m" | "3m" | "5m" | "10m";
+  label: string;
+  tokens: number;
+  price: number;
+  currency: "INR";
+}
+
+/** GET /shopify/billing and POST /shopify/billing/sync. */
+export interface ShopifyBilling {
+  /** bundle: plan + store through Shopify; addon: only the Store add-on. */
+  path: "bundle" | "addon" | "none";
+  billedBy: "shopify" | "whatching";
+  products: ShopifyBillingProduct[];
+  current: {
+    product: ShopifyProductKey | null;
+    status: string | null;
+    trialEndsAt: string | null;
+    currentPeriodEnd: string | null;
+  };
+  plan: { tier: string; status?: string; periodEnd?: string | null };
+  storeAccess?: OrganizationStoreAccess;
+  aiTokenPacks: ShopifyAiTokenPack[];
+}
+
+export interface ShopifyBillingResponse {
+  status: string;
+  data: ShopifyBilling;
+}
+
+/** Shopify's approval page, opened top-level. */
+export interface ShopifyConfirmationResponse {
+  status: string;
+  data: { confirmationUrl: string };
+}
