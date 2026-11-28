@@ -39,6 +39,42 @@ export interface OrganizationBillingProfile {
   gstin?: string;
 }
 
+export type StoreAddonStatus =
+  | "none"
+  | "pending"
+  | "authenticated"
+  | "active"
+  | "past_due"
+  | "halted"
+  | "cancelled";
+
+/**
+ * From GET /organizations: whether the store features work now, and the
+ * ₹799/month Store add-on's state (backend organizationSerialization.ts).
+ */
+export interface OrganizationStoreAccess {
+  available: boolean;
+  /** Why it works: Enterprise, the free trial, a free grant, or the add-on. */
+  reason: "plan" | "trial" | "grant" | "addon" | null;
+  priceMonthly: number;
+  gstPercent: number;
+  addon: {
+    status: StoreAddonStatus;
+    source?: "razorpay" | "shopify" | "grant" | null;
+    /** Paid up to this date. */
+    paidThrough: string | null;
+    cancelAtPeriodEnd: boolean;
+    /** A purchase made during the trial, a grant or a paid month starts then. */
+    startsAt: string | null;
+    /** Only while a checkout is unpaid. */
+    checkoutUrl: string | null;
+    /** A renewal failed: the store works until then. */
+    graceUntil: string | null;
+    /** Given free by Whatching until then. */
+    grantedUntil: string | null;
+  };
+}
+
 export interface Organization {
   _id: string;
   name: string;
@@ -84,6 +120,7 @@ export interface Organization {
   } | null;
   trialStartedBy?: string | null;
   billingProfile?: OrganizationBillingProfile | null;
+  storeAccess?: OrganizationStoreAccess;
   metaConfig: OrganizationMetaConfig;
   messagingBilling?: OrganizationMessagingBilling | null;
   usage: OrganizationUsage;

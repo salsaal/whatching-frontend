@@ -2,6 +2,11 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-11-29 — Store add-on
+
+- Built from the "Customer app" section of the backend's `docs/STORE_ADDON_FRONTEND_SPEC.md` (backend main 17a33f2): the Billing card, the Store page card and banner, and the Plans page box (see `docs/FEATURES.md`). The spec's admin panel and website sections belong to other repos.
+- Shopify-billed workspaces (`billingProvider === "shopify"`) and an add-on billed through Shopify come with the Shopify billing work (`docs/SHOPIFY_BILLING_FRONTEND_SPEC.md`).
+
 ## 2026-11-28 — The plan number is the broadcast list size
 
 - Built from the backend's `docs/BROADCAST_LIST_LIMIT_NOTES.md` (backend main 2cdb2f7), customer app only: the import dry-run note, the contacts line and Broadcasts filter, the broadcast-list wording, and the plans page features (see `docs/FEATURES.md`). The notes' website section (Whatching-Website pricing and comparison posts) is a separate repo and wasn't part of this.

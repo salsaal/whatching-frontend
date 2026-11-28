@@ -21,6 +21,7 @@ import {
   BillingHistoryResponse,
   BillingProfile,
   BillingProfileResponse,
+  CancelStoreAddonResponse,
   CancelSubscriptionResponse,
   ChangePlanResponse,
   InvoicesResponse,
@@ -32,9 +33,11 @@ import {
   ResumeSubscriptionResponse,
   RetryInvoiceResponse,
   SelectAdAccountResponse,
+  StartStoreAddonResponse,
   StartTrialResponse,
   SupportRequestResponse,
   SupportRequestsResponse,
+  SyncStoreAddonResponse,
   SyncSubscriptionResponse,
   SubscribeResponse,
   TeamResponse,
@@ -396,6 +399,28 @@ export const resumeSubscription =
     );
     return res.data;
   };
+
+// The ₹799/month Store add-on: its own Razorpay subscription.
+export const startStoreAddon = async (): Promise<StartStoreAddonResponse> => {
+  const res = await api.post<StartStoreAddonResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_STORE_ADDON
+  );
+  return res.data;
+};
+
+export const cancelStoreAddon = async (): Promise<CancelStoreAddonResponse> => {
+  const res = await api.post<CancelStoreAddonResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_STORE_ADDON_CANCEL
+  );
+  return res.data;
+};
+
+export const syncStoreAddon = async (): Promise<SyncStoreAddonResponse> => {
+  const res = await api.post<SyncStoreAddonResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_STORE_ADDON_SYNC
+  );
+  return res.data;
+};
 
 export const listInvoices = async (): Promise<InvoicesResponse> => {
   const res = await api.get<InvoicesResponse>(

@@ -21,6 +21,7 @@ import type {
   StoreResponse
 } from "@/client-api/types/stores.type";
 import { StoreActivityTab } from "@/components/store/StoreActivityTab";
+import { StoreAddonButton } from "@/components/store/StoreAddonButton";
 import { StoreCartRemindersTab } from "@/components/store/StoreCartReminders";
 import { StoreCheckNote } from "@/components/store/StoreCheckNote";
 import { StoreOrderMessagesTab } from "@/components/store/StoreOrderMessagesTab";
@@ -259,13 +260,12 @@ export function ConnectedStore({
   return (
     <div className="space-y-4">
       {!enabledForPlan && (
-        <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-          <p>
-            Your current plan doesn&apos;t include store messages, so none are
-            being sent. Store connections are included in the Basic and Pro
-            plans.
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex gap-2">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            Store messages are paused: the Store add-on is off.
           </p>
+          <StoreAddonButton className="shrink-0" />
         </div>
       )}
 

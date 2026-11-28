@@ -7,6 +7,7 @@ import {
   Info,
   Rocket,
   ShieldCheck,
+  ShoppingBag,
   XCircle,
   Zap
 } from "lucide-react";
@@ -31,6 +32,7 @@ import {
   plans,
   PlanDefinition
 } from "@/lib/billing";
+import { STORE_ADDON_PLANS_TEXT, storeAddonPriceLabel } from "@/lib/storeAddon";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -353,6 +355,21 @@ export default function PlansPage() {
               </article>
             );
           })}
+        </section>
+
+        <section className="flex gap-4 rounded-lg bg-white p-6 shadow-xs">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-sm bg-primary/10 text-primary">
+            <ShoppingBag className="size-5" />
+          </div>
+          <div>
+            <h2 className="font-heading text-lg font-semibold">
+              Store add-on:{" "}
+              {storeAddonPriceLabel(activeOrganization?.storeAccess)}
+            </h2>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+              {STORE_ADDON_PLANS_TEXT}
+            </p>
+          </div>
         </section>
       </div>
     </AppLayout>

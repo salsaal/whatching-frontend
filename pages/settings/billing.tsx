@@ -29,6 +29,7 @@ import { Invoice } from "@/client-api/types/organizations.type";
 import BillingProfileForm from "@/components/billing/BillingProfileForm";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
 import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
+import { StoreAddonCard } from "@/components/billing/StoreAddonCard";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -632,6 +633,8 @@ export default function BillingSettingsPage() {
           </div>
         </section>
 
+        <StoreAddonCard />
+
         <p className="text-sm text-muted-foreground">
           WhatsApp (Meta) charges for messages separately from your Whatching
           plan. Each number gets 1,000 free customer replies a month; see{" "}
@@ -644,7 +647,10 @@ export default function BillingSettingsPage() {
           for how many you&apos;ve used.
         </p>
 
-        <section className="rounded-lg bg-white p-5 shadow-xs">
+        <section
+          id="billing-profile"
+          className="scroll-mt-24 rounded-lg bg-white p-5 shadow-xs"
+        >
           <div className="mb-4 flex items-center gap-2">
             <Building2 className="size-5 text-primary" />
             <h2 className="font-heading text-xl font-semibold">

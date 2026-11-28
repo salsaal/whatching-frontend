@@ -1,6 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Info, Loader2, ShoppingBag } from "lucide-react";
-import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
 import { connectWooCommerce } from "@/client-api/functions/stores";
@@ -8,33 +7,36 @@ import type { StoreConnection } from "@/client-api/types/stores.type";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { StoreAddonButton } from "@/components/store/StoreAddonButton";
 import { Label } from "@/components/ui/label";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { storeErrorMessage } from "@/lib/store";
+import { needsPlanForStoreAddon, storeAddonPriceLabel } from "@/lib/storeAddon";
 import { disconnectedByOwner, formatDayMonth } from "@/lib/storePage";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
-/** Screen A: the plan doesn't include store connections. */
+/**
+ * Screen A: store features are off. Connecting needs the ₹799/month Store
+ * add-on (and a plan first, when there's none).
+ */
 export function StorePlanNotice() {
-  const { isOwner } = useCurrentMembership();
+  const organization = useOrganizationStore(
+    (state) => state.activeOrganization
+  );
+  const price = storeAddonPriceLabel(organization?.storeAccess);
   return (
     <section className="rounded-lg border bg-white p-6 shadow-xs sm:p-8">
       <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
         <ShoppingBag className="size-5" />
       </div>
       <p className="mt-4 max-w-xl text-sm text-muted-foreground">
-        Connect your online store to send order updates on WhatsApp. Store
-        connections are included in the Basic and Pro plans.
+        {needsPlanForStoreAddon(organization)
+          ? `Choose a plan and add the Store add-on (${price}) to connect your store.`
+          : `Connect your store with the Store add-on (${price}).`}
       </p>
-      {isOwner ? (
-        <Button asChild className="mt-5">
-          <Link href="/settings/billing">See plans</Link>
-        </Button>
-      ) : (
-        <p className="mt-5 text-sm text-muted-foreground">
-          Ask your organisation owner to change the plan.
-        </p>
-      )}
+      <div className="mt-5 text-sm text-muted-foreground">
+        <StoreAddonButton />
+      </div>
     </section>
   );
 }

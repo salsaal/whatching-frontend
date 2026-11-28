@@ -325,6 +325,32 @@ export interface ResumeSubscriptionResponse {
   };
 }
 
+/** POST /billing/store-addon: a Razorpay subscription to authorise. */
+export interface StartStoreAddonResponse {
+  status: string;
+  /** e.g. "The Store add-on is set up and starts on 28 Dec 2026." */
+  message?: string;
+  data: {
+    subscriptionId: string;
+    paymentUrl: string | null;
+    key: string;
+    startsAt: string | null;
+    /** An unpaid checkout from earlier, handed back. */
+    reused: boolean;
+  };
+}
+
+export interface CancelStoreAddonResponse {
+  status: string;
+  message: string;
+  data: { storeAddon: unknown };
+}
+
+export interface SyncStoreAddonResponse {
+  status: string;
+  data: { storeAddon: unknown; organization: Organization };
+}
+
 export type ChangePlanOutcome =
   | "upgraded"
   | "upgrade_pending"

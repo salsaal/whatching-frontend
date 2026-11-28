@@ -64,6 +64,9 @@ export const ORGANIZATION_ENDPOINTS = {
   BILLING_HISTORY: `${ORGANIZATIONS_BASE}/billing/history`,
   BILLING_CANCEL: `${ORGANIZATIONS_BASE}/billing/cancel`,
   BILLING_RESUME: `${ORGANIZATIONS_BASE}/billing/resume`,
+  BILLING_STORE_ADDON: `${ORGANIZATIONS_BASE}/billing/store-addon`,
+  BILLING_STORE_ADDON_CANCEL: `${ORGANIZATIONS_BASE}/billing/store-addon/cancel`,
+  BILLING_STORE_ADDON_SYNC: `${ORGANIZATIONS_BASE}/billing/store-addon/sync`,
   BILLING_INVOICES: `${ORGANIZATIONS_BASE}/billing/invoices`,
   BILLING_INVOICE_PDF: (invoiceId: string) =>
     `${ORGANIZATIONS_BASE}/billing/invoices/${invoiceId}/pdf`,

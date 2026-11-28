@@ -620,12 +620,61 @@ describe("Store screens", () => {
     expect(getStoreOrders).not.toHaveBeenCalled();
   });
 
-  it("tells a workspace without the plan where stores are included", () => {
+  it("points a paid workspace without the add-on to the Billing card", () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Asha's Shop",
+        planTier: "basic"
+      }
+    } as never);
     render(<StorePlanNotice />, { wrapper });
     expect(
-      screen.getByText(/included in the Basic and Pro plans/)
+      screen.getByText(
+        "Connect your store with the Store add-on (₹799/month + GST)."
+      )
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "See plans" })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Add Store add-on" })
+        .getAttribute("href")
+    ).toBe("/settings/billing#store-addon");
+  });
+
+  it("asks a workspace without a plan to choose one first", () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Asha's Shop",
+        planTier: "none"
+      }
+    } as never);
+    render(<StorePlanNotice />, { wrapper });
+    expect(
+      screen.getByText(
+        "Choose a plan and add the Store add-on (₹799/month + GST) to connect your store."
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "See plans" }).getAttribute("href")
+    ).toBe("/plans");
+  });
+
+  it("says store messages are paused when the add-on is off", () => {
+    useOrganizationStore.setState({
+      activeOrganization: { _id: "org-1", name: "Asha's Shop", planTier: "pro" }
+    } as never);
+    render(
+      <ConnectedStore
+        data={storeData(connection("connected"))}
+        enabledForPlan={false}
+      />,
+      { wrapper }
+    );
+    expect(
+      screen.getByText("Store messages are paused: the Store add-on is off.")
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Add Store add-on" })).toBeTruthy();
   });
 });
 

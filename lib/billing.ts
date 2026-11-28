@@ -116,6 +116,7 @@ export const plans: PlanDefinition[] = [
     description: "For high-scale businesses",
     features: [
       "Includes all Pro features",
+      "Store included",
       "High Volume Contacts",
       "Any Custom Business Logic",
       "Unlimited Team Members",
