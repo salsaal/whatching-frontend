@@ -34,7 +34,7 @@ const setAccess = (addon: Partial<OrganizationStoreAccess["addon"]> = {}) =>
       storeAccess: {
         available: false,
         reason: null,
-        priceMonthly: 799,
+        priceMonthly: 499,
         gstPercent: 18,
         addon: {
           status: "none",
@@ -95,7 +95,7 @@ describe("the Store add-on card", () => {
 
     expect(screen.getByText("Off.")).toBeTruthy();
     fireEvent.click(
-      screen.getByRole("button", { name: "Add Store add-on, ₹799/month + GST" })
+      screen.getByRole("button", { name: "Add Store add-on, ₹499/month + GST" })
     );
     await waitFor(() => expect(checkout).not.toBe(null));
     expect(checkout).toMatchObject({
@@ -142,7 +142,7 @@ describe("the Store add-on card", () => {
     renderCard();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Add Store add-on, ₹799/month + GST" })
+      screen.getByRole("button", { name: "Add Store add-on, ₹499/month + GST" })
     );
     expect(
       await screen.findByText(/Complete your India billing profile first/)
@@ -152,6 +152,33 @@ describe("the Store add-on card", () => {
         .getByRole("link", { name: "Go to billing profile" })
         .getAttribute("href")
     ).toBe("#billing-profile");
+    expect(checkout).toBe(null);
+  });
+
+  it("shows the 503 when the add-on can't be bought right now", async () => {
+    setAccess();
+    startStoreAddon.mockRejectedValue({
+      response: {
+        status: 503,
+        data: {
+          message:
+            "The Store add-on isn’t available right now. Please contact support."
+        }
+      }
+    });
+    renderCard();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Store add-on, ₹499/month + GST" })
+    );
+    expect(
+      await screen.findByText(
+        "The Store add-on isn’t available right now. Please contact support."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Go to billing profile" })).toBe(
+      null
+    );
     expect(checkout).toBe(null);
   });
 

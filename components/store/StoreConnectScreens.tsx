@@ -10,14 +10,16 @@ import { Input } from "@/components/ui/input";
 import { StoreAddonButton } from "@/components/store/StoreAddonButton";
 import { Label } from "@/components/ui/label";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { isShopifyBilled } from "@/lib/shopifyBilling";
 import { storeErrorMessage } from "@/lib/store";
 import { needsPlanForStoreAddon, storeAddonPriceLabel } from "@/lib/storeAddon";
 import { disconnectedByOwner, formatDayMonth } from "@/lib/storePage";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 /**
- * Screen A: store features are off. Connecting needs the ₹799/month Store
- * add-on (and a plan first, when there's none).
+ * Screen A: store features are off. Connecting needs the Store add-on (and
+ * a plan first, when there's none). Its price is the Razorpay one, so a
+ * workspace Shopify bills (Shopify has its own prices) isn't shown it.
  */
 export function StorePlanNotice() {
   const organization = useOrganizationStore(
@@ -30,9 +32,11 @@ export function StorePlanNotice() {
         <ShoppingBag className="size-5" />
       </div>
       <p className="mt-4 max-w-xl text-sm text-muted-foreground">
-        {needsPlanForStoreAddon(organization)
-          ? `Choose a plan and add the Store add-on (${price}) to connect your store.`
-          : `Connect your store with the Store add-on (${price}).`}
+        {isShopifyBilled(organization)
+          ? "Choose a plan in Shopify to connect your store."
+          : needsPlanForStoreAddon(organization)
+            ? `Choose a plan and add the Store add-on (${price}) to connect your store.`
+            : `Connect your store with the Store add-on (${price}).`}
       </p>
       <div className="mt-5 text-sm text-muted-foreground">
         <StoreAddonButton />

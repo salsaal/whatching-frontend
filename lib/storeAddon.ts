@@ -1,6 +1,8 @@
-// The ₹799/month Store add-on (backend docs/STORE_ADDON_FRONTEND_SPEC.md):
-// what the Billing card says and offers in each state, kept pure so every
-// state can be tested.
+// The Store add-on (backend docs/STORE_ADDON_FRONTEND_SPEC.md): what the
+// Billing card says and offers in each state, kept pure so every state can
+// be tested. The price is the Razorpay one, from
+// organization.storeAccess.priceMonthly (₹499 since 29 Nov 2026); Shopify
+// bills its own prices, which its billing screen gets from the API.
 
 import { formatCurrency, formatDate } from "@/lib/billing";
 import type {
@@ -8,9 +10,10 @@ import type {
   OrganizationStoreAccess
 } from "@/stores/organizationStore";
 
-export const STORE_ADDON_PRICE_MONTHLY = 799;
+/** Only until the organization (with storeAccess) has loaded. */
+export const STORE_ADDON_PRICE_MONTHLY = 499;
 
-/** "₹799/month + GST". */
+/** "₹499/month + GST". */
 export const storeAddonPriceLabel = (
   access?: Pick<OrganizationStoreAccess, "priceMonthly"> | null
 ) =>
@@ -19,11 +22,11 @@ export const storeAddonPriceLabel = (
 export const storeAddonDescription = (
   access?: Pick<OrganizationStoreAccess, "priceMonthly"> | null
 ) =>
-  `Connect your WooCommerce or Shopify store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. ${storeAddonPriceLabel(access)}.`;
+  `Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. ${storeAddonPriceLabel(access)}.`;
 
 /** The Plans page box. */
 export const STORE_ADDON_PLANS_TEXT =
-  "Connect your WooCommerce or Shopify store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. Free during the 7-day trial.";
+  "Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. Free during the 7-day trial.";
 
 export type StoreAddonAction =
   /** Billed through Shopify: a link to the Whatching app there. */

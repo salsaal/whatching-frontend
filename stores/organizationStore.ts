@@ -50,7 +50,7 @@ export type StoreAddonStatus =
 
 /**
  * From GET /organizations: whether the store features work now, and the
- * ₹799/month Store add-on's state (backend organizationSerialization.ts).
+ * Store add-on's state (backend organizationSerialization.ts).
  */
 export interface OrganizationStoreAccess {
   available: boolean;

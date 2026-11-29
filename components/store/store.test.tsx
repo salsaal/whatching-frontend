@@ -625,13 +625,14 @@ describe("Store screens", () => {
       activeOrganization: {
         _id: "org-1",
         name: "Asha's Shop",
-        planTier: "basic"
+        planTier: "basic",
+        storeAccess: { available: false, reason: null, priceMonthly: 499 }
       }
     } as never);
     render(<StorePlanNotice />, { wrapper });
     expect(
       screen.getByText(
-        "Connect your store with the Store add-on (₹799/month + GST)."
+        "Connect your store with the Store add-on (₹499/month + GST)."
       )
     ).toBeTruthy();
     expect(
@@ -652,12 +653,32 @@ describe("Store screens", () => {
     render(<StorePlanNotice />, { wrapper });
     expect(
       screen.getByText(
-        "Choose a plan and add the Store add-on (₹799/month + GST) to connect your store."
+        "Choose a plan and add the Store add-on (₹499/month + GST) to connect your store."
       )
     ).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "See plans" }).getAttribute("href")
     ).toBe("/plans");
+  });
+
+  it("shows no Razorpay price to a workspace Shopify bills", () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Asha's Shop",
+        planTier: "none",
+        billingProvider: "shopify",
+        storeAccess: { available: false, reason: null, priceMonthly: 499 }
+      }
+    } as never);
+    render(<StorePlanNotice />, { wrapper });
+    expect(
+      screen.getByText("Choose a plan in Shopify to connect your store.")
+    ).toBeTruthy();
+    expect(screen.queryByText(/₹/)).toBe(null);
+    expect(
+      screen.getByRole("link", { name: "Manage in Shopify" })
+    ).toBeTruthy();
   });
 
   it("says store messages are paused when the add-on is off", () => {

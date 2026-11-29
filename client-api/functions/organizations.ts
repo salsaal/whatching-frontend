@@ -400,7 +400,7 @@ export const resumeSubscription =
     return res.data;
   };
 
-// The ₹799/month Store add-on: its own Razorpay subscription.
+// The Store add-on: its own Razorpay subscription.
 export const startStoreAddon = async (): Promise<StartStoreAddonResponse> => {
   const res = await api.post<StartStoreAddonResponse>(
     ORGANIZATION_ENDPOINTS.BILLING_STORE_ADDON

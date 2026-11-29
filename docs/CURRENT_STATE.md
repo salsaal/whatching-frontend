@@ -2,6 +2,11 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-11-29 — Store add-on at ₹499/month + GST
+
+- The owner's price change (backend main 6f3f503): the add-on bought in the app is ₹499/month + 18% GST, and the backend sends `storeAccess.priceMonthly: 499`. The Billing card, Store page and Plans box show that number (₹499 is only the fallback before the organization loads); the add-on text says WooCommerce only, since the Shopify app isn't live yet.
+- The screens inside Shopify admin are unchanged: their prices (add-on ₹799, bundles ₹3,298 / ₹4,798) come from `GET /shopify/billing`. A workspace Shopify bills sees no Razorpay price on the Store page.
+
 ## 2026-11-29 — Shopify sign-up and billing
 
 - Built from the backend's `docs/SHOPIFY_BILLING_FRONTEND_SPEC.md` (backend main 17a33f2): inside Shopify admin, "I'm new to Whatching" sign-up and the Billing tab; in the web app, Shopify-billed workspaces never see a Razorpay button (see `docs/FEATURES.md`).

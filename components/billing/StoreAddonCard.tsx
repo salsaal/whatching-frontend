@@ -48,7 +48,7 @@ const toCardError = (error: unknown): CardError => {
 };
 
 /**
- * Billing page: the ₹799/month Store add-on, its own Razorpay subscription
+ * Billing page: the Store add-on, its own Razorpay subscription
  * next to the plan's. Owner only, like the rest of the page.
  */
 export function StoreAddonCard() {
