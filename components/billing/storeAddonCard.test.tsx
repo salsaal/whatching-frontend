@@ -35,6 +35,7 @@ const setAccess = (addon: Partial<OrganizationStoreAccess["addon"]> = {}) =>
         available: false,
         reason: null,
         priceMonthly: 499,
+        priceIncludesGst: true,
         gstPercent: 18,
         addon: {
           status: "none",
@@ -95,7 +96,9 @@ describe("the Store add-on card", () => {
 
     expect(screen.getByText("Off.")).toBeTruthy();
     fireEvent.click(
-      screen.getByRole("button", { name: "Add Store add-on, ₹499/month + GST" })
+      screen.getByRole("button", {
+        name: "Add Store add-on, ₹499/month incl. GST"
+      })
     );
     await waitFor(() => expect(checkout).not.toBe(null));
     expect(checkout).toMatchObject({
@@ -142,7 +145,9 @@ describe("the Store add-on card", () => {
     renderCard();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Add Store add-on, ₹499/month + GST" })
+      screen.getByRole("button", {
+        name: "Add Store add-on, ₹499/month incl. GST"
+      })
     );
     expect(
       await screen.findByText(/Complete your India billing profile first/)
@@ -169,7 +174,9 @@ describe("the Store add-on card", () => {
     renderCard();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Add Store add-on, ₹499/month + GST" })
+      screen.getByRole("button", {
+        name: "Add Store add-on, ₹499/month incl. GST"
+      })
     );
     expect(
       await screen.findByText(

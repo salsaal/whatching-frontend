@@ -57,6 +57,8 @@ export interface OrganizationStoreAccess {
   /** Why it works: Enterprise, the free trial, a free grant, or the add-on. */
   reason: "plan" | "trial" | "grant" | "addon" | null;
   priceMonthly: number;
+  /** The price already includes GST ("₹499/month incl. GST"). */
+  priceIncludesGst?: boolean;
   gstPercent: number;
   addon: {
     status: StoreAddonStatus;

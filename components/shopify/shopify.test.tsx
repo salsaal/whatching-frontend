@@ -144,14 +144,14 @@ const bundle = (current: Partial<ShopifyBilling["current"]> = {}) =>
       {
         key: "basic_store",
         name: "Whatching Basic + Store",
-        priceMonthly: 3298,
+        priceMonthly: 2998,
         currency: "INR",
         trialDays: 7
       },
       {
         key: "pro_store",
         name: "Whatching Pro + Store",
-        priceMonthly: 4798,
+        priceMonthly: 4498,
         currency: "INR",
         trialDays: 7
       }
@@ -587,8 +587,8 @@ describe("Billing screen", () => {
     expect(api.syncShopifyBilling).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Basic + Store")).toBeTruthy();
     expect(screen.getByText("Pro + Store")).toBeTruthy();
-    expect(screen.getByText("₹3,298/month")).toBeTruthy();
-    expect(screen.getByText("₹4,798/month")).toBeTruthy();
+    expect(screen.getByText("₹2,998/month")).toBeTruthy();
+    expect(screen.getByText("₹4,498/month")).toBeTruthy();
     expect(screen.getAllByText("7-day free trial")).toHaveLength(2);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
@@ -643,7 +643,7 @@ describe("Billing screen", () => {
           {
             key: "store_addon",
             name: "Whatching Store add-on",
-            priceMonthly: 799,
+            priceMonthly: 499,
             currency: "INR",
             trialDays: 0
           }
@@ -652,7 +652,7 @@ describe("Billing screen", () => {
     );
     await openBilling();
     expect(await screen.findByText("Store add-on")).toBeTruthy();
-    expect(screen.getByText("₹799/month")).toBeTruthy();
+    expect(screen.getByText("₹499/month")).toBeTruthy();
     expect(
       screen.getByText("Your plan stays billed by Whatching.")
     ).toBeTruthy();

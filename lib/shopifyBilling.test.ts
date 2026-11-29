@@ -83,7 +83,7 @@ describe("Shopify billing in the web app", () => {
     ): OrganizationStoreAccess => ({
       available: true,
       reason: "addon",
-      priceMonthly: 799,
+      priceMonthly: 499,
       gstPercent: 18,
       addon: {
         status: "active",
@@ -152,7 +152,7 @@ describe("the billing screen inside Shopify", () => {
   });
 
   it("prices and lists the bundles", () => {
-    expect(shopifyPriceLabel(3298)).toBe("₹3,298/month");
+    expect(shopifyPriceLabel(2998)).toBe("₹2,998/month");
     expect(shopifyProductFeatures("basic_store")[0]).toMatch(/^Store included/);
     expect(shopifyProductFeatures("pro_store")).toContain(
       "Includes all Basic features"

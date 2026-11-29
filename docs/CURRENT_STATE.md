@@ -2,10 +2,10 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
-## 2026-11-29 — Store add-on at ₹499/month + GST
+## 2026-11-29 — Store add-on at ₹499/month incl. GST
 
-- The owner's price change (backend main 6f3f503): the add-on bought in the app is ₹499/month + 18% GST, and the backend sends `storeAccess.priceMonthly: 499`. The Billing card, Store page and Plans box show that number (₹499 is only the fallback before the organization loads); the add-on text says WooCommerce only, since the Shopify app isn't live yet.
-- The screens inside Shopify admin are unchanged: their prices (add-on ₹799, bundles ₹3,298 / ₹4,798) come from `GET /shopify/billing`. A workspace Shopify bills sees no Razorpay price on the Store page.
+- The owner's final price (backend main 4ecb031): the add-on is ₹499/month with GST included (the charge is ₹499.00), unlike Basic and Pro. The backend sends `storeAccess.priceMonthly: 499` and `priceIncludesGst: true`; the Billing card, Store page and Plans box show "₹499/month incl. GST" from them ("+ GST" only if `priceIncludesGst` is false; ₹499 incl. GST is only the fallback before the organization loads). The add-on text says WooCommerce only, since the Shopify app isn't live yet.
+- Shopify's prices are now Basic + Store ₹2,998, Pro + Store ₹4,498 and the Store add-on ₹499 a month. The screens inside Shopify admin show them from `GET /shopify/billing` (nothing hard-coded). A workspace Shopify bills sees no Razorpay price on the Store page.
 
 ## 2026-11-29 — Shopify sign-up and billing
 

@@ -85,7 +85,7 @@ const PRODUCT_NAMES: Record<ShopifyProductKey, string> = {
 export const shopifyProductName = (key: ShopifyProductKey) =>
   PRODUCT_NAMES[key];
 
-/** "₹3,298/month". */
+/** "₹2,998/month": Shopify's price, from GET /shopify/billing. */
 export const shopifyPriceLabel = (priceMonthly: number) =>
   `${formatCurrency(priceMonthly)}/month`;
 

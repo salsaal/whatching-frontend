@@ -1,8 +1,9 @@
 // The Store add-on (backend docs/STORE_ADDON_FRONTEND_SPEC.md): what the
 // Billing card says and offers in each state, kept pure so every state can
 // be tested. The price is the Razorpay one, from
-// organization.storeAccess.priceMonthly (₹499 since 29 Nov 2026); Shopify
-// bills its own prices, which its billing screen gets from the API.
+// organization.storeAccess: ₹499/month with GST included since 29 Nov 2026
+// (priceIncludesGst), unlike Basic and Pro. Shopify's prices come from its
+// own billing API.
 
 import { formatCurrency, formatDate } from "@/lib/billing";
 import type {
@@ -13,15 +14,18 @@ import type {
 /** Only until the organization (with storeAccess) has loaded. */
 export const STORE_ADDON_PRICE_MONTHLY = 499;
 
-/** "₹499/month + GST". */
-export const storeAddonPriceLabel = (
-  access?: Pick<OrganizationStoreAccess, "priceMonthly"> | null
-) =>
-  `${formatCurrency(access?.priceMonthly || STORE_ADDON_PRICE_MONTHLY)}/month + GST`;
+type PriceFields = Pick<
+  OrganizationStoreAccess,
+  "priceMonthly" | "priceIncludesGst"
+>;
 
-export const storeAddonDescription = (
-  access?: Pick<OrganizationStoreAccess, "priceMonthly"> | null
-) =>
+/** "₹499/month incl. GST"; "+ GST" only when the API says it's added on top. */
+export const storeAddonPriceLabel = (access?: PriceFields | null) =>
+  `${formatCurrency(access?.priceMonthly || STORE_ADDON_PRICE_MONTHLY)}/month ${
+    access?.priceIncludesGst === false ? "+ GST" : "incl. GST"
+  }`;
+
+export const storeAddonDescription = (access?: PriceFields | null) =>
   `Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. ${storeAddonPriceLabel(access)}.`;
 
 /** The Plans page box. */

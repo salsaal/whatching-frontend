@@ -626,13 +626,18 @@ describe("Store screens", () => {
         _id: "org-1",
         name: "Asha's Shop",
         planTier: "basic",
-        storeAccess: { available: false, reason: null, priceMonthly: 499 }
+        storeAccess: {
+          available: false,
+          reason: null,
+          priceMonthly: 499,
+          priceIncludesGst: true
+        }
       }
     } as never);
     render(<StorePlanNotice />, { wrapper });
     expect(
       screen.getByText(
-        "Connect your store with the Store add-on (₹499/month + GST)."
+        "Connect your store with the Store add-on (₹499/month incl. GST)."
       )
     ).toBeTruthy();
     expect(
@@ -653,7 +658,7 @@ describe("Store screens", () => {
     render(<StorePlanNotice />, { wrapper });
     expect(
       screen.getByText(
-        "Choose a plan and add the Store add-on (₹499/month + GST) to connect your store."
+        "Choose a plan and add the Store add-on (₹499/month incl. GST) to connect your store."
       )
     ).toBeTruthy();
     expect(
@@ -668,7 +673,12 @@ describe("Store screens", () => {
         name: "Asha's Shop",
         planTier: "none",
         billingProvider: "shopify",
-        storeAccess: { available: false, reason: null, priceMonthly: 499 }
+        storeAccess: {
+          available: false,
+          reason: null,
+          priceMonthly: 499,
+          priceIncludesGst: true
+        }
       }
     } as never);
     render(<StorePlanNotice />, { wrapper });

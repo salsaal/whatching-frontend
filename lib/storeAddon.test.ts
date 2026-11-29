@@ -21,6 +21,7 @@ const access = (
   available: false,
   reason: null,
   priceMonthly: 499,
+  priceIncludesGst: true,
   gstPercent: 18,
   ...overrides,
   addon: {
@@ -43,19 +44,26 @@ const show = (value: OrganizationStoreAccess) => {
 
 describe("the Store add-on card", () => {
   it("shows the price and what it covers", () => {
-    expect(storeAddonPriceLabel(access())).toBe("₹499/month + GST");
+    expect(storeAddonPriceLabel(access())).toBe("₹499/month incl. GST");
     expect(storeAddonDescription(access())).toBe(
-      "Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. ₹499/month + GST."
+      "Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. ₹499/month incl. GST."
     );
+  });
+
+  it('adds "+ GST" only when the price doesn\'t include it', () => {
+    expect(storeAddonPriceLabel(access({ priceIncludesGst: false }))).toBe(
+      "₹499/month + GST"
+    );
+    expect(storeAddonPriceLabel(null)).toBe("₹499/month incl. GST");
   });
 
   it("takes the price from the API", () => {
     expect(storeAddonPriceLabel(access({ priceMonthly: 599 }))).toBe(
-      "₹599/month + GST"
+      "₹599/month incl. GST"
     );
     expect(show(access({ priceMonthly: 599 }))).toEqual([
       "Off.",
-      "Add Store add-on, ₹599/month + GST"
+      "Add Store add-on, ₹599/month incl. GST"
     ]);
   });
 
@@ -101,7 +109,7 @@ describe("the Store add-on card", () => {
     ).toEqual(["Starts on 28 Dec 2026.", "Cancel"]);
     expect(show(access())).toEqual([
       "Off.",
-      "Add Store add-on, ₹499/month + GST"
+      "Add Store add-on, ₹499/month incl. GST"
     ]);
   });
 
@@ -121,7 +129,7 @@ describe("the Store add-on card", () => {
   it("is off once a cancelled add-on's paid month is over", () => {
     expect(
       show(access({}, { status: "cancelled", paidThrough: earlier }))
-    ).toEqual(["Off.", "Add Store add-on, ₹499/month + GST"]);
+    ).toEqual(["Off.", "Add Store add-on, ₹499/month incl. GST"]);
     expect(show(access({}, { status: "halted" }))[0]).toBe("Off.");
   });
 
