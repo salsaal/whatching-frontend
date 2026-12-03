@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Copy, Download, Loader2, Plug } from "lucide-react";
+import { AlertTriangle, Copy, ExternalLink, Loader2, Plug } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -14,7 +14,8 @@ import { CartReminderIllustration } from "@/components/store/StoreIllustrations"
 import { badgeToneClass } from "@/lib/statusPresentation";
 import { storeErrorMessage } from "@/lib/store";
 import {
-  STORE_PLUGIN_DOWNLOAD_URL,
+  STORE_PLUGIN_LISTING_URL,
+  STORE_PLUGIN_ZIP_URL,
   isPluginQuiet,
   pluginLastSeenText
 } from "@/lib/storeCarts";
@@ -201,7 +202,7 @@ function Step({
   );
 }
 
-/** Not linked yet: download, install, then link with a code. */
+/** Not linked yet: install from WordPress.org, then link with a code. */
 export function StorePluginInstallCard({
   flow,
   canManage
@@ -229,26 +230,32 @@ export function StorePluginInstallCard({
       </div>
       <ol className="p-5 sm:p-6">
         <Step n={1}>
-          <p className="font-medium">Download the plugin.</p>
+          <p className="font-medium">Install the plugin.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            In WordPress, go to Plugins › Add New, search for “Whatching Cart
+            Recovery”, click Install Now, then Activate.
+          </p>
           <Button
             asChild
             variant="outline"
             className="mt-2 min-h-11 sm:min-h-9"
           >
-            <a href={STORE_PLUGIN_DOWNLOAD_URL} download>
-              <Download className="size-4" />
-              Download plugin (.zip)
+            <a href={STORE_PLUGIN_LISTING_URL} target="_blank" rel="noreferrer">
+              View on WordPress.org
+              <ExternalLink className="size-4" />
             </a>
           </Button>
-        </Step>
-        <Step n={2}>
-          <p className="font-medium">Install it in WordPress.</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            In WordPress, go to Plugins › Add New › Upload Plugin, choose the
-            file, then click Activate.
+          <p className="mt-2 text-xs text-muted-foreground">
+            <a
+              href={STORE_PLUGIN_ZIP_URL}
+              className="text-primary underline-offset-2 hover:underline"
+            >
+              Or download the .zip
+            </a>{" "}
+            to upload it in Plugins › Add New › Upload Plugin.
           </p>
         </Step>
-        <Step n={3} last>
+        <Step n={2} last>
           <p className="mb-2 font-medium">Get a code.</p>
           <PluginCodeFlow
             flow={flow}

@@ -15,9 +15,12 @@ import { formatRelative } from "@/lib/displayFormat";
 import type { BadgeTone } from "@/lib/statusPresentation";
 import { formatOrderTotal } from "@/lib/store";
 
-/** The plugin zip, served from public/downloads. */
-export const STORE_PLUGIN_DOWNLOAD_URL =
-  "/downloads/whatching-cart-recovery.zip";
+/** The plugin on WordPress.org, always the newest version. */
+export const STORE_PLUGIN_LISTING_URL =
+  "https://wordpress.org/plugins/whatching-cart-recovery/";
+/** Its newest zip, for stores that upload plugins by hand. */
+export const STORE_PLUGIN_ZIP_URL =
+  "https://downloads.wordpress.org/plugin/whatching-cart-recovery.latest-stable.zip";
 
 export const CART_REMINDER_COUNT = 3;
 export const CART_REMINDER_MIN_MINUTES = 30;

@@ -2,6 +2,10 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-03 — Cart plugin installs from WordPress.org
+
+- The Store page's install step now sends merchants to the "Whatching Cart Recovery" listing on WordPress.org (1.0.4), with a small link to its latest-stable zip. The app's own zip (1.0.2) is gone, and its old address redirects to the listing.
+
 ## 2026-11-29 — Store add-on at ₹499/month incl. GST
 
 - The owner's final price (backend main 4ecb031): the add-on is ₹499/month with GST included (the charge is ₹499.00), unlike Basic and Pro. The backend sends `storeAccess.priceMonthly: 499` and `priceIncludesGst: true`; the Billing card, Store page and Plans box show "₹499/month incl. GST" from them ("+ GST" only if `priceIncludesGst` is false; ₹499 incl. GST is only the fallback before the organization loads). The add-on text says WooCommerce only, since the Shopify app isn't live yet.
@@ -63,7 +67,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 
 ## 2026-11-21 — Cart reminders and the WordPress plugin
 
-- Built on the Store page for WooCommerce (see `docs/FEATURES.md`), shown when the backend sends `connection.plugin`. Live: the backend is on production (main f86e54d) and the frontend release added the plugin zip at `public/downloads/whatching-cart-recovery.zip` (now 1.0.2, renamed "Whatching Cart Recovery" for WordPress.org, without a Plugin URI; identical to the backend's `woocommerce-plugin/` on main).
+- Built on the Store page for WooCommerce (see `docs/FEATURES.md`), shown when the backend sends `connection.plugin`. Live: the backend is on production (main f86e54d) and the plugin "Whatching Cart Recovery" is on WordPress.org (1.0.4 on 3 Dec 2026). The install step points there; the app no longer serves its own zip.
 - The plugin checks in every 15 minutes on its own (1.0.1), so the 24-hour quiet warning means the plugin is off or the site can't reach Whatching.
 - Add the "Or install it from WordPress.org" link once the plugin is listed there.
 - Shopify work is paused (waiting on Shopify's billing answer); `/shopify` stays as it is.

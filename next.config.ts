@@ -50,6 +50,13 @@ const nextConfig: NextConfig = {
         destination: "/bot/flows/:canvasId",
         permanent: true
       },
+      // The plugin zip used to be served from public/downloads; it's on
+      // WordPress.org now (always the newest version).
+      {
+        source: "/downloads/whatching-cart-recovery.zip",
+        destination: "https://wordpress.org/plugins/whatching-cart-recovery/",
+        permanent: false
+      },
       // Profile and password moved out of the org into the account area.
       { source: "/profile", destination: "/account", permanent: true },
       {

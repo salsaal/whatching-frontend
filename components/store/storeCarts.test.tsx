@@ -263,11 +263,24 @@ describe("Cart reminders on the Store page", () => {
     renderStore(connection({ plugin: unlinkedPlugin }), CARTS_TAB);
     expect(screen.getByText("Cart reminders plugin")).toBeTruthy();
     expect(screen.getByText(/Install our free WordPress plugin/)).toBeTruthy();
-    const download = screen.getByRole("link", {
-      name: /Download plugin \(\.zip\)/
+    expect(
+      screen.getByText(
+        /search for “Whatching Cart Recovery”, click Install Now/
+      )
+    ).toBeTruthy();
+    const listing = screen.getByRole("link", {
+      name: /View on WordPress\.org/
     });
-    expect(download.getAttribute("href")).toBe(
-      "/downloads/whatching-cart-recovery.zip"
+    expect(listing.getAttribute("href")).toBe(
+      "https://wordpress.org/plugins/whatching-cart-recovery/"
+    );
+    expect(listing.getAttribute("target")).toBe("_blank");
+    expect(
+      screen
+        .getByRole("link", { name: "Or download the .zip" })
+        .getAttribute("href")
+    ).toBe(
+      "https://downloads.wordpress.org/plugin/whatching-cart-recovery.latest-stable.zip"
     );
     expect(screen.getByText(/Plugins › Add New › Upload Plugin/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Get code" })).toBeTruthy();
