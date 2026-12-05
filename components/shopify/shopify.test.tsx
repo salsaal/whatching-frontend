@@ -13,6 +13,11 @@ import type {
   ShopifyStoreData
 } from "@/client-api/types/shopify.type";
 import type { StoreConnection } from "@/client-api/types/stores.type";
+import { formatDate } from "@/lib/billing";
+
+const { toast } = await import("sonner");
+const inDays = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString();
 
 // Radix measures itself; jsdom has no ResizeObserver.
 globalThis.ResizeObserver ??= class {
@@ -557,6 +562,59 @@ describe("Store screens", () => {
     ).toBeTruthy();
     expect(api.unlinkShopify).toHaveBeenCalledTimes(1);
   });
+
+  it("says unlinking also cancels the Shopify subscription", async () => {
+    const paidUntil = inDays(20);
+    const success = vi.spyOn(toast, "success");
+    api.syncShopifyBilling.mockResolvedValue(
+      bundle({
+        product: "basic_store",
+        status: "ACTIVE",
+        currentPeriodEnd: paidUntil
+      })
+    );
+    const unlinked = session(false);
+    api.unlinkShopify.mockResolvedValue({
+      ...unlinked,
+      data: { ...unlinked.data, shopifyBilling: { cancelled: true, paidUntil } }
+    });
+    renderApp();
+    await screen.findByText("Setup");
+    await waitFor(() => expect(api.syncShopifyBilling).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
+    expect(
+      await screen.findByText(
+        `This also cancels your Shopify subscription. Everything keeps working until ${formatDate(paidUntil)}.`
+      )
+    ).toBeTruthy();
+    const buttons = screen.getAllByRole("button", { name: "Unlink" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await screen.findByText("Connect your Whatching account");
+    expect(success).toHaveBeenCalledWith(
+      "This store is unlinked from Whatching.",
+      expect.objectContaining({
+        description: `Your Shopify subscription is cancelled. Everything keeps working until ${formatDate(paidUntil)}.`
+      })
+    );
+    success.mockRestore();
+  });
+
+  it("keeps the store linked when Shopify can't stop the subscription", async () => {
+    const message =
+      "We couldn’t stop your Shopify subscription just now, so the store is still connected. Please try again in a moment.";
+    api.unlinkShopify.mockRejectedValue({
+      response: { status: 502, data: { message } }
+    });
+    renderApp();
+    await screen.findByText("Setup");
+    fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
+    // No Shopify subscription: no cancel line.
+    expect(screen.queryByText(/This also cancels/)).toBe(null);
+    const buttons = screen.getAllByRole("button", { name: "Unlink" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByText("Setup")).toBeTruthy();
+  });
 });
 
 describe("Billing screen", () => {
@@ -589,7 +647,13 @@ describe("Billing screen", () => {
     expect(screen.getByText("Pro + Store")).toBeTruthy();
     expect(screen.getByText("₹2,998/month")).toBeTruthy();
     expect(screen.getByText("₹4,498/month")).toBeTruthy();
-    expect(screen.getAllByText("7-day free trial")).toHaveLength(2);
+    expect(screen.getAllByText("No charge for the first 7 days")).toHaveLength(
+      2
+    );
+    expect(
+      screen.getByText("Shopify adds any applicable taxes to its bill.")
+    ).toBeTruthy();
+    expect(screen.queryByText(/GST/)).toBe(null);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
     await waitFor(() =>
@@ -658,6 +722,84 @@ describe("Billing screen", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
     expect(screen.queryByText("AI tokens")).toBe(null);
+  });
+
+  it("offers a cancelled bundle again while its paid time runs", async () => {
+    const paidUntil = inDays(23);
+    const data = bundle({
+      product: "basic_store",
+      status: "CANCELLED",
+      currentPeriodEnd: paidUntil
+    });
+    data.data.products = data.data.products.map((product) => ({
+      ...product,
+      trialDays: 23
+    }));
+    api.syncShopifyBilling.mockResolvedValue(data);
+    await openBilling();
+    expect(
+      await screen.findByText(`Cancelled, works until ${formatDate(paidUntil)}`)
+    ).toBeTruthy();
+    expect(screen.getAllByText("No charge for the first 23 days")).toHaveLength(
+      2
+    );
+    expect(screen.getAllByRole("button", { name: "Choose" })).toHaveLength(2);
+    expect(screen.queryByText("Current plan")).toBe(null);
+    expect(screen.queryByRole("button", { name: "Cancel subscription" })).toBe(
+      null
+    );
+  });
+
+  it("offers a cancelled Store add-on as Add again", async () => {
+    const paidUntil = inDays(9);
+    api.syncShopifyBilling.mockResolvedValue(
+      billing({
+        path: "addon",
+        products: [
+          {
+            key: "store_addon",
+            name: "Whatching Store add-on",
+            priceMonthly: 499,
+            currency: "INR",
+            trialDays: 9
+          }
+        ],
+        current: {
+          product: "store_addon",
+          status: "CANCELLED",
+          trialEndsAt: null,
+          currentPeriodEnd: paidUntil
+        }
+      })
+    );
+    await openBilling();
+    expect(
+      await screen.findByText(`Cancelled, works until ${formatDate(paidUntil)}`)
+    ).toBeTruthy();
+    expect(screen.getByText("No charge for the first 9 days")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add again" })).toBeTruthy();
+  });
+
+  it("says a cancel in the free trial ends at the trial's end", async () => {
+    const trialEndsAt = inDays(4);
+    api.syncShopifyBilling.mockResolvedValue(
+      bundle({
+        product: "pro_store",
+        status: "ACTIVE",
+        trialEndsAt,
+        // Shopify's period end during a trial: the first paid month's end.
+        currentPeriodEnd: inDays(34)
+      })
+    );
+    await openBilling();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel subscription" })
+    );
+    expect(
+      screen.getByText(
+        `Everything keeps working until ${formatDate(trialEndsAt)}.`
+      )
+    ).toBeTruthy();
   });
 
   it("says when the plan already includes the store", async () => {

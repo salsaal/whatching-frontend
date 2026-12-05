@@ -2,6 +2,16 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-05 — Shopify billing after real test charges
+
+- Built from section D of the backend's `docs/SHOPIFY_BILLING_FRONTEND_SPEC.md` (backend main 127cc4e), after the backend ran real Shopify test charges on the dev store:
+  - The plan cards say "No charge for the first {trialDays} days" (a new merchant's trial, the trial days left when switching, or the paid days left when subscribing again after a cancel), and a small line under the prices: "Shopify adds any applicable taxes to its bill." (no "incl. GST" there).
+  - A cancelled subscription still running shows "Cancelled, works until {date}" on its card, with Choose on both plan cards, or Add again for the Store add-on.
+  - Cancel and Unlink use the trial's end as the "keeps working until" date during the free trial (Shopify's period end is then the first paid month's end).
+  - Unlink inside Shopify admin, and Disconnect / Reconnect for a Shopify store on the Store page, warn "This also cancels your Shopify subscription…" when it's ACTIVE, and say "Your Shopify subscription is cancelled. Everything keeps working until {date}." afterwards; a 502 shows the API's message and the store stays linked.
+  - Deleting a workspace whose Shopify subscription is ACTIVE or FROZEN adds "Your Shopify subscription will be cancelled." to the confirm.
+- Still not clicked through inside Shopify admin; covered by tests.
+
 ## 2026-12-03 — Cart plugin installs from WordPress.org
 
 - The Store page's install step now sends merchants to the "Whatching Cart Recovery" listing on WordPress.org (1.0.4), with a small link to its latest-stable zip. The app's own zip (1.0.2) is gone, and its old address redirects to the listing.

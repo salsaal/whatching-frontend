@@ -281,7 +281,12 @@ export interface StoreCheckResponse {
 
 export interface StoreDisconnectResponse {
   status: string;
-  data: { webhooksRemoved: boolean; hadAccessKey: boolean };
+  data: {
+    webhooksRemoved: boolean;
+    hadAccessKey: boolean;
+    /** Shopify stores: the Shopify subscription this cancelled, if any. */
+    shopifyBilling?: { cancelled: boolean; paidUntil: string | null };
+  };
 }
 
 /** A one-time code that links the WordPress plugin (15 minutes). */

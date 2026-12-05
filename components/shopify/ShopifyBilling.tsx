@@ -17,12 +17,16 @@ import { Button } from "@/components/ui/button";
 import { formatCurrency, formatDate } from "@/lib/billing";
 import {
   SHOPIFY_FROZEN_TEXT,
+  SHOPIFY_TAXES_TEXT,
   canCancelShopifyBilling,
   isShopifyFrozen,
+  shopifyCancelledLine,
   shopifyCurrentLine,
+  shopifyNoChargeLine,
   shopifyPriceLabel,
   shopifyProductFeatures,
-  shopifyProductName
+  shopifyProductName,
+  shopifyWorksUntil
 } from "@/lib/shopifyBilling";
 import { storeErrorMessage } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -90,8 +94,17 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
     billing.current.status === "ACTIVE" &&
     billing.products.some((product) => product.key === billing.current.product);
 
+  // After Cancel the path stays bundle / addon while the paid time runs, so
+  // the merchant can come back.
   const actionLabel =
-    billing.path === "addon" ? "Add" : hasActiveBundle ? "Switch" : "Choose";
+    billing.path === "addon"
+      ? shopifyCancelledLine(billing, "store_addon")
+        ? "Add again"
+        : "Add"
+      : hasActiveBundle
+        ? "Switch"
+        : "Choose";
+  const worksUntil = shopifyWorksUntil(billing.current);
   // With the Shopify Store add-on on, there's nothing left to buy (path
   // "none"), but the subscription itself still shows, with Cancel.
   const currentProduct = billing.current.product;
@@ -99,13 +112,14 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
     billing.path === "none" &&
     Boolean(currentProduct) &&
     canCancelShopifyBilling(billing);
+  const showsPlanCards = !showCurrentOnly && billing.path !== "none";
 
   const cancelBox = canCancelShopifyBilling(billing) ? (
     isConfirmingCancel ? (
       <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
         <p>
-          {billing.current.currentPeriodEnd
-            ? `Everything keeps working until ${formatDate(billing.current.currentPeriodEnd)}.`
+          {worksUntil
+            ? `Everything keeps working until ${formatDate(worksUntil)}.`
             : "Shopify stops charging for this subscription."}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -142,6 +156,8 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
 
   const productCard = (product: ShopifyBillingProduct) => {
     const currentLine = shopifyCurrentLine(billing, product.key);
+    const cancelledLine = shopifyCancelledLine(billing, product.key);
+    const noChargeLine = shopifyNoChargeLine(product.trialDays);
     const features = shopifyProductFeatures(product.key);
     return (
       <article
@@ -169,9 +185,9 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
             Your plan stays billed by Whatching.
           </p>
         )}
-        {product.trialDays > 0 && !currentLine && (
+        {noChargeLine && !currentLine && (
           <p className="mt-1 text-sm font-medium text-primary">
-            {product.trialDays}-day free trial
+            {noChargeLine}
           </p>
         )}
         {currentLine ? (
@@ -180,16 +196,23 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
             {cancelBox}
           </>
         ) : (
-          <Button
-            className="mt-4 w-full"
-            disabled={busy}
-            onClick={() => subscribe(product.key)}
-          >
-            {isSubscribing && chosen === product.key && (
-              <Loader2 className="size-4 animate-spin" />
+          <>
+            {cancelledLine && (
+              <p className="mt-4 text-sm font-medium text-amber-800">
+                {cancelledLine}
+              </p>
             )}
-            {actionLabel}
-          </Button>
+            <Button
+              className={cn("w-full", cancelledLine ? "mt-3" : "mt-4")}
+              disabled={busy}
+              onClick={() => subscribe(product.key)}
+            >
+              {isSubscribing && chosen === product.key && (
+                <Loader2 className="size-4 animate-spin" />
+              )}
+              {actionLabel}
+            </Button>
+          </>
         )}
         {features.length > 0 && (
           <ul className="mt-5 space-y-2 border-t pt-4">
@@ -284,6 +307,10 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
             ))}
           </div>
         </section>
+      )}
+
+      {(showsPlanCards || billing.aiTokenPacks.length > 0) && (
+        <p className="text-xs text-muted-foreground">{SHOPIFY_TAXES_TEXT}</p>
       )}
     </div>
   );

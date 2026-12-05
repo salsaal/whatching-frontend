@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
+import { shopifyCancelledOnDelete } from "@/lib/shopifyBilling";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -219,6 +220,8 @@ export default function SettingsPage() {
               This cannot be undone. Type the organisation name or slug to
               confirm. If a subscription is active, cancel it from Billing
               first.
+              {shopifyCancelledOnDelete(activeOrganization) &&
+                " Your Shopify subscription will be cancelled."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2">

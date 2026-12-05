@@ -26,9 +26,19 @@ export interface ShopifySession {
   link: ShopifyLinkInfo | null;
 }
 
+/**
+ * Unlinking a store (inside Shopify admin or from the Store page) cancels
+ * its Shopify subscription; what was paid runs to paidUntil.
+ */
+export interface ShopifyUnlinkBilling {
+  cancelled: boolean;
+  paidUntil: string | null;
+}
+
 export interface ShopifySessionResponse {
   status: string;
-  data: ShopifySession;
+  /** shopifyBilling: only in the Unlink response. */
+  data: ShopifySession & { shopifyBilling?: ShopifyUnlinkBilling };
 }
 
 export interface ShopifyLinkPayload {

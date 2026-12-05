@@ -5,10 +5,16 @@ import {
   canCancelShopifyBilling,
   isShopifyBillingReturn,
   shopifyBilledSummary,
+  shopifyCancelledByUnlinkText,
+  shopifyCancelledLine,
+  shopifyCancelledOnDelete,
   shopifyCurrentLine,
   shopifyManageUrl,
+  shopifyNoChargeLine,
   shopifyPriceLabel,
-  shopifyProductFeatures
+  shopifyProductFeatures,
+  shopifyUnlinkWarning,
+  shopifyWorksUntil
 } from "@/lib/shopifyBilling";
 import { storeAddonView } from "@/lib/storeAddon";
 import type {
@@ -158,6 +164,74 @@ describe("the billing screen inside Shopify", () => {
       "Includes all Basic features"
     );
     expect(shopifyProductFeatures("store_addon")).toEqual([]);
+  });
+
+  it("says what a cancelled subscription still gives", () => {
+    const cancelled = current({ status: "CANCELLED" });
+    expect(shopifyCancelledLine(cancelled, "basic_store", now)).toBe(
+      "Cancelled, works until 28 Dec 2026"
+    );
+    expect(shopifyCancelledLine(cancelled, "pro_store", now)).toBe(null);
+    expect(shopifyCancelledLine(current({}), "basic_store", now)).toBe(null);
+    // Once the paid time is over, it's a fresh choice.
+    expect(
+      shopifyCancelledLine(cancelled, "basic_store", new Date("2027-01-02"))
+    ).toBe(null);
+  });
+
+  it("words the days before Shopify charges", () => {
+    expect(shopifyNoChargeLine(7)).toBe("No charge for the first 7 days");
+    expect(shopifyNoChargeLine(1)).toBe("No charge for the first day");
+    expect(shopifyNoChargeLine(0)).toBe(null);
+  });
+
+  it("ends a cancel in the free trial at the trial's end", () => {
+    const inTrial = {
+      trialEndsAt: "2026-12-05T10:00:00Z",
+      currentPeriodEnd: "2027-01-04T10:00:00Z"
+    };
+    expect(shopifyWorksUntil(inTrial, now)).toBe(inTrial.trialEndsAt);
+    expect(shopifyWorksUntil(inTrial, new Date("2026-12-10"))).toBe(
+      inTrial.currentPeriodEnd
+    );
+    expect(shopifyWorksUntil({ currentPeriodEnd: later }, now)).toBe(later);
+    expect(shopifyWorksUntil(null, now)).toBe(null);
+  });
+
+  it("warns that unlinking cancels a live Shopify subscription", () => {
+    expect(
+      shopifyUnlinkWarning({ status: "ACTIVE", currentPeriodEnd: later }, now)
+    ).toBe(
+      "This also cancels your Shopify subscription. Everything keeps working until 28 Dec 2026."
+    );
+    expect(
+      shopifyUnlinkWarning(
+        { status: "CANCELLED", currentPeriodEnd: later },
+        now
+      )
+    ).toBe(null);
+    expect(shopifyUnlinkWarning(null, now)).toBe(null);
+    expect(
+      shopifyCancelledByUnlinkText({ cancelled: true, paidUntil: later })
+    ).toBe(
+      "Your Shopify subscription is cancelled. Everything keeps working until 28 Dec 2026."
+    );
+    expect(
+      shopifyCancelledByUnlinkText({ cancelled: false, paidUntil: null })
+    ).toBe(null);
+  });
+
+  it("knows deleting the workspace cancels its Shopify subscription", () => {
+    expect(
+      shopifyCancelledOnDelete({ shopifyBilling: { status: "ACTIVE" } })
+    ).toBe(true);
+    expect(
+      shopifyCancelledOnDelete({ shopifyBilling: { status: "FROZEN" } })
+    ).toBe(true);
+    expect(
+      shopifyCancelledOnDelete({ shopifyBilling: { status: "CANCELLED" } })
+    ).toBe(false);
+    expect(shopifyCancelledOnDelete({ shopifyBilling: null })).toBe(false);
   });
 
   it("knows when Shopify sent the merchant back", () => {

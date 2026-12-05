@@ -89,6 +89,82 @@ export const shopifyProductName = (key: ShopifyProductKey) =>
 export const shopifyPriceLabel = (priceMonthly: number) =>
   `${formatCurrency(priceMonthly)}/month`;
 
+/** Under Shopify's prices: its approval page adds "plus any applicable taxes". */
+export const SHOPIFY_TAXES_TEXT =
+  "Shopify adds any applicable taxes to its bill.";
+
+/**
+ * products[].trialDays: the free trial, the trial days left when switching
+ * during it, or the paid days left when subscribing again after a cancel.
+ * Billing starts after them in every case.
+ */
+export const shopifyNoChargeLine = (trialDays: number) =>
+  trialDays > 0
+    ? `No charge for the first ${trialDays === 1 ? "day" : `${trialDays} days`}`
+    : null;
+
+const isFuture = (value: string | null | undefined, now: Date) => {
+  if (!value) return false;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) && time > now.getTime();
+};
+
+type SubscriptionDates = {
+  trialEndsAt?: string | null;
+  currentPeriodEnd?: string | null;
+};
+
+/**
+ * When access ends if the subscription stops now. During the free trial
+ * nothing was charged, so it's the trial's end: Shopify's currentPeriodEnd
+ * is then the end of the first paid month.
+ */
+export const shopifyWorksUntil = (
+  current?: SubscriptionDates | null,
+  now = new Date()
+) => {
+  const trialEnd = current?.trialEndsAt;
+  const periodEnd = current?.currentPeriodEnd;
+  if (
+    trialEnd &&
+    isFuture(trialEnd, now) &&
+    (!periodEnd || new Date(trialEnd).getTime() < new Date(periodEnd).getTime())
+  ) {
+    return trialEnd;
+  }
+  return periodEnd || null;
+};
+
+/** The Unlink / Disconnect confirm line while a Shopify subscription is on. */
+export const shopifyUnlinkWarning = (
+  current?: (SubscriptionDates & { status?: string | null }) | null,
+  now = new Date()
+) => {
+  if (String(current?.status || "").toUpperCase() !== "ACTIVE") return null;
+  const until = shopifyWorksUntil(current, now);
+  return until
+    ? `This also cancels your Shopify subscription. Everything keeps working until ${formatDate(until)}.`
+    : "This also cancels your Shopify subscription.";
+};
+
+/** After an unlink or disconnect: data.shopifyBilling. */
+export const shopifyCancelledByUnlinkText = (
+  result?: { cancelled?: boolean; paidUntil?: string | null } | null
+) => {
+  if (!result?.cancelled) return null;
+  return result.paidUntil
+    ? `Your Shopify subscription is cancelled. Everything keeps working until ${formatDate(result.paidUntil)}.`
+    : "Your Shopify subscription is cancelled.";
+};
+
+/** Deleting a workspace Shopify bills cancels that subscription first. */
+export const shopifyCancelledOnDelete = (
+  organization?: Pick<Organization, "shopifyBilling"> | null
+) =>
+  ["ACTIVE", "FROZEN"].includes(
+    String(organization?.shopifyBilling?.status || "").toUpperCase()
+  );
+
 /** The plan features a bundle card lists. */
 export const shopifyProductFeatures = (key: ShopifyProductKey) => {
   const plan = plans.find(
@@ -122,6 +198,23 @@ export const shopifyCurrentLine = (
   return current.currentPeriodEnd
     ? `Renews ${formatDate(current.currentPeriodEnd)}`
     : "Current plan";
+};
+
+/**
+ * A cancelled subscription still running to its paid end. The path stays
+ * bundle / addon then, so it can be taken again.
+ */
+export const shopifyCancelledLine = (
+  billing: Pick<ShopifyBilling, "current">,
+  key: ShopifyProductKey,
+  now = new Date()
+) => {
+  const { current } = billing;
+  if (current.product !== key) return null;
+  if (String(current.status || "").toUpperCase() !== "CANCELLED") return null;
+  return isFuture(current.currentPeriodEnd, now)
+    ? `Cancelled, works until ${formatDate(current.currentPeriodEnd)}`
+    : null;
 };
 
 export const isShopifyFrozen = (billing?: Pick<ShopifyBilling, "current">) =>

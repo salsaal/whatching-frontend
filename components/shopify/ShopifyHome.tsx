@@ -13,6 +13,7 @@ import { toast } from "sonner";
 
 import { unlinkShopify } from "@/client-api/functions/shopify";
 import type {
+  ShopifyBilling,
   ShopifySessionResponse,
   ShopifyShopInfo,
   ShopifyStoreData
@@ -38,6 +39,10 @@ import {
   SHOPIFY_CHECKOUT_CONTACT_HELP_URL,
   whatsAppConnectUrl
 } from "@/lib/shopify";
+import {
+  shopifyCancelledByUnlinkText,
+  shopifyUnlinkWarning
+} from "@/lib/shopifyBilling";
 import { badgeToneClass } from "@/lib/statusPresentation";
 import {
   storeErrorMessage,
@@ -82,11 +87,14 @@ export function ShopifyHome({
   data,
   connection,
   shop,
+  billing,
   onOpenBilling
 }: {
   data: ShopifyStoreData;
   connection: StoreConnection;
   shop: ShopifyShopInfo;
+  /** The Shopify subscription, once loaded: unlinking cancels it. */
+  billing?: Pick<ShopifyBilling, "current"> | null;
   /** The Billing tab, where a plan is chosen. */
   onOpenBilling: () => void;
 }) {
@@ -126,7 +134,13 @@ export function ShopifyHome({
         SHOPIFY_SESSION_KEY,
         response
       );
-      toast.success("This store is unlinked from Whatching.");
+      const cancelledText = shopifyCancelledByUnlinkText(
+        response.data.shopifyBilling
+      );
+      toast.success("This store is unlinked from Whatching.", {
+        description: cancelledText || undefined,
+        duration: cancelledText ? 20_000 : undefined
+      });
     },
     onError: (error) =>
       setUnlinkError(
@@ -137,6 +151,7 @@ export function ShopifyHome({
       )
   });
 
+  const unlinkWarning = shopifyUnlinkWarning(billing?.current);
   const status = storeStatusPresentation(connection.status);
   const templates = storeTemplatesState(
     connection.settings?.messages,
@@ -234,6 +249,7 @@ export function ShopifyHome({
                   Whatching will stop sending order messages for this store. You
                   can connect again any time.
                 </p>
+                {unlinkWarning && <p className="mt-2">{unlinkWarning}</p>}
                 {unlinkError && (
                   <p className="mt-2 text-destructive" role="alert">
                     {unlinkError}

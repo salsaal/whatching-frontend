@@ -60,6 +60,10 @@ import {
   storeStatusPresentation,
   storeTemplateOptions
 } from "@/lib/store";
+import {
+  shopifyCancelledByUnlinkText,
+  shopifyUnlinkWarning
+} from "@/lib/shopifyBilling";
 import { hasStorePlugin, isCartReminderTemplate } from "@/lib/storeCarts";
 import { STORE_TABS, type StoreTab } from "@/lib/storePage";
 import { cn } from "@/lib/utils";
@@ -81,24 +85,44 @@ function EndConnectionDialog({
   const organizationId = useOrganizationStore(
     (state) => state.activeOrganization?._id
   );
+  const shopifyBilling = useOrganizationStore(
+    (state) => state.activeOrganization?.shopifyBilling
+  );
+  // Disconnecting a Shopify store also cancels its Shopify subscription.
+  const shopifyWarning =
+    connection.platform === "shopify"
+      ? shopifyUnlinkWarning(shopifyBilling)
+      : null;
   const { mutate, isPending } = useMutation({
     mutationFn: () => disconnectStore(connection.id),
     meta: { showToast: false },
     onSuccess: async (response) => {
+      const shopifyCancelled = shopifyCancelledByUnlinkText(
+        response.data.shopifyBilling
+      );
       if (action === "reconnect") {
-        toast.success("Store removed. Connect it again below.");
+        toast.success("Store removed. Connect it again below.", {
+          description: shopifyCancelled || undefined,
+          duration: shopifyCancelled ? 20_000 : undefined
+        });
       } else {
+        const description = response.data.hadAccessKey
+          ? "To fully remove Whatching’s access, open WordPress → WooCommerce → Settings → Advanced → REST API, find the Whatching entry, and click Revoke."
+          : shopifyCancelled;
         toast.success("Your store is disconnected.", {
-          description: response.data.hadAccessKey
-            ? "To fully remove Whatching’s access, open WordPress → WooCommerce → Settings → Advanced → REST API, find the Whatching entry, and click Revoke."
-            : undefined,
-          duration: response.data.hadAccessKey ? 20_000 : undefined
+          description: description || undefined,
+          duration: description ? 20_000 : undefined
         });
       }
       onOpenChange(false);
       await queryClient.invalidateQueries({
         queryKey: storeQueryKey(organizationId)
       });
+      if (shopifyCancelled) {
+        await queryClient.invalidateQueries({
+          queryKey: ["organization", organizationId]
+        });
+      }
     },
     onError: (error) =>
       toast.error(
@@ -124,6 +148,7 @@ function EndConnectionDialog({
               : hasStorePlugin(connection)
                 ? "Order messages and cart reminders will stop. Your order history here is kept for 30 days."
                 : "Order messages will stop. Your order history here is kept for 30 days."}
+            {shopifyWarning && ` ${shopifyWarning}`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -523,6 +523,42 @@ describe("Store screens", () => {
     expect(await screen.findByText("Reconnect your store?")).toBeTruthy();
   });
 
+  it("says disconnecting a Shopify store cancels its Shopify subscription", async () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Asha's Shop",
+        billingProvider: "shopify",
+        shopifyBilling: {
+          shopDomain: "asha.myshopify.com",
+          status: "ACTIVE",
+          currentPeriodEnd: "2099-01-28T10:00:00Z"
+        }
+      }
+    } as never);
+    renderStore(connection("connected", { platform: "shopify" }));
+    await chooseFromMenu("Disconnect store");
+    expect(
+      await screen.findByText(
+        /This also cancels your Shopify subscription\. Everything keeps working until 28 Jan 2099\./
+      )
+    ).toBeTruthy();
+  });
+
+  it("doesn't mention Shopify when disconnecting a WooCommerce store", async () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Asha's Shop",
+        shopifyBilling: { status: "ACTIVE", currentPeriodEnd: "2099-01-28" }
+      }
+    } as never);
+    renderStore(connection("connected"));
+    await chooseFromMenu("Disconnect store");
+    await screen.findByText("Disconnect Asha's Shop?");
+    expect(screen.queryByText(/Shopify subscription/)).toBe(null);
+  });
+
   it("explains a store that needs attention and offers Reconnect", () => {
     renderStore(
       connection("needs_attention", {

@@ -152,6 +152,7 @@ export function ShopifyStore({
               data={data}
               connection={connection}
               shop={shop}
+              billing={billing.data?.data}
               onOpenBilling={() => setTab("billing")}
             />
           </TabsContent>
