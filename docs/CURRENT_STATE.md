@@ -10,7 +10,8 @@ This document reflects the frontend and verified sibling-backend contracts on 20
   - Cancel and Unlink use the trial's end as the "keeps working until" date during the free trial (Shopify's period end is then the first paid month's end).
   - Unlink inside Shopify admin, and Disconnect / Reconnect for a Shopify store on the Store page, warn "This also cancels your Shopify subscription…" when it's ACTIVE, and say "Your Shopify subscription is cancelled. Everything keeps working until {date}." afterwards; a 502 shows the API's message and the store stays linked.
   - Deleting a workspace whose Shopify subscription is ACTIVE or FROZEN adds "Your Shopify subscription will be cancelled." to the confirm.
-- Still not clicked through inside Shopify admin; covered by tests.
+- Clicked through inside Shopify admin on the dev store by the backend session (5 Dec); live since then.
+- The "I'm new to Whatching" sign-up now ends with "By creating an account you agree to our Terms and Privacy Policy." (links open in new tabs), for Shopify's protected customer data question on privacy and data terms.
 
 ## 2026-12-03 — Cart plugin installs from WordPress.org
 

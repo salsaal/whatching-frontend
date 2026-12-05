@@ -20,6 +20,7 @@ import PhoneNumberInput, {
 } from "@/components/ui/phone-number-input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WHATCHING_PRIVACY_URL, WHATCHING_TERMS_URL } from "@/lib/shopify";
 import { storeErrorMessage } from "@/lib/store";
 
 const OPT_IN_TEXT =
@@ -417,6 +418,28 @@ function ShopifySignupForm({
         {isPending && <Loader2 className="size-4 animate-spin" />}
         Create account
       </Button>
+      {/* New tabs: a plain link would take the Shopify admin frame away. */}
+      <p className="text-center text-xs text-muted-foreground">
+        By creating an account you agree to our{" "}
+        <a
+          href={WHATCHING_TERMS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Terms
+        </a>{" "}
+        and{" "}
+        <a
+          href={WHATCHING_PRIVACY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Privacy Policy
+        </a>
+        .
+      </p>
     </form>
   );
 }

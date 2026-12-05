@@ -271,6 +271,30 @@ describe("Link screen", () => {
     expect(screen.queryByRole("link")).toBe(null);
   });
 
+  it("links only the Terms and Privacy Policy on sign-up, in new tabs", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    renderApp();
+    await screen.findByRole("tab", { name: "I'm new to Whatching" });
+    openTab("I'm new to Whatching");
+    expect(
+      screen.getByText(/By creating an account you agree to our/)
+    ).toBeTruthy();
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "https://www.whatching.com/terms",
+      "https://www.whatching.com/privacy-policy"
+    ]);
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Terms",
+      "Privacy Policy"
+    ]);
+    for (const link of links) {
+      // A plain link would take the Shopify admin frame away.
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toContain("noopener");
+    }
+  });
+
   it("creates an account for someone new, then shows billing", async () => {
     api.openShopifySession.mockResolvedValue(session(false));
     api.signupShopify.mockResolvedValue({

@@ -33,6 +33,10 @@ export const isNotLinkedError = (error: unknown) => {
 export const SHOPIFY_CHECKOUT_CONTACT_HELP_URL =
   "https://help.shopify.com/en/manual/checkout-settings/checkout-form-options#customer-contact-method";
 
+/** The sign-up's agreement line (Shopify's protected customer data review). */
+export const WHATCHING_TERMS_URL = "https://www.whatching.com/terms";
+export const WHATCHING_PRIVACY_URL = "https://www.whatching.com/privacy-policy";
+
 /**
  * Connecting WhatsApp happens on Whatching (Meta's own sign-up): straight
  * to the connection, never the Billing or Plans page.
