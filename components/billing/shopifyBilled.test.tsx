@@ -38,8 +38,14 @@ const shopifyBilled = {
   }
 };
 
-beforeEach(() => setOrganization({}));
-afterEach(cleanup);
+beforeEach(() => {
+  setOrganization({});
+  vi.stubEnv("NEXT_PUBLIC_SHOPIFY_API_KEY", "testclientid");
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 describe("a workspace Shopify bills", () => {
   it("gets one card that points to Shopify", () => {
@@ -52,7 +58,7 @@ describe("a workspace Shopify bills", () => {
     expect(screen.getByText("Renews 28 Dec 2026")).toBeTruthy();
     const link = screen.getByRole("link", { name: /Manage in Shopify/ });
     expect(link.getAttribute("href")).toBe(
-      "https://admin.shopify.com/store/asha-store/apps/whatching"
+      "https://admin.shopify.com/store/asha-store/apps/testclientid"
     );
     expect(link.getAttribute("target")).toBe("_blank");
   });
@@ -70,7 +76,7 @@ describe("a workspace Shopify bills", () => {
       screen
         .getByRole("link", { name: "Manage in Shopify" })
         .getAttribute("href")
-    ).toBe("https://admin.shopify.com/store/asha-store/apps/whatching");
+    ).toBe("https://admin.shopify.com/store/asha-store/apps/testclientid");
   });
 
   it("reads Shopify's unpaid bill, not Razorpay's retry", () => {

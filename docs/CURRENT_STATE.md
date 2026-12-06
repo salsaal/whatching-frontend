@@ -2,6 +2,14 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-06 — Shopify App Store self-review fixes
+
+- From the backend session's self-review against Shopify's App Store rules (no backend change):
+  - The Basic + Store and Pro + Store cards say "Store included: order updates and cash-on-delivery checks". Cart reminders are WooCommerce-only and the listing leaves them out (rule 1.1.4, factual information).
+  - "Manage in Shopify" (Billing card, AI tokens, plan prompts, payment-failed notice, Store add-on card) opens `admin.shopify.com/store/<store>/apps/<Client ID>` from `NEXT_PUBLIC_SHOPIFY_API_KEY`. The old hard-coded handle `whatching` is the dev app's; the production app's handle differs, and Shopify admin takes the Client ID in its place (it redirects to the app and keeps the query). Without the shop or the key, the link is `admin.shopify.com`.
+  - Cancel shows only for an ACTIVE Shopify subscription. Shopify cancels only active ones and the backend answers 409 otherwise; a FROZEN one still shows its card and the unpaid warning.
+- Production's `/shopify` carries the Client ID since the owner set it in Vercel and redeployed (6 Dec).
+
 ## 2026-12-05 — Shopify billing after real test charges
 
 - Built from section D of the backend's `docs/SHOPIFY_BILLING_FRONTEND_SPEC.md` (backend main 127cc4e), after the backend ran real Shopify test charges on the dev store:

@@ -19,6 +19,7 @@ import {
   SHOPIFY_FROZEN_TEXT,
   SHOPIFY_TAXES_TEXT,
   canCancelShopifyBilling,
+  hasLiveShopifyBilling,
   isShopifyFrozen,
   shopifyCancelledLine,
   shopifyCurrentLine,
@@ -111,7 +112,7 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
   const showCurrentOnly =
     billing.path === "none" &&
     Boolean(currentProduct) &&
-    canCancelShopifyBilling(billing);
+    hasLiveShopifyBilling(billing);
   const showsPlanCards = !showCurrentOnly && billing.path !== "none";
 
   const cancelBox = canCancelShopifyBilling(billing) ? (

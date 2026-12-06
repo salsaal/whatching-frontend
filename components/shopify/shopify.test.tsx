@@ -826,6 +826,34 @@ describe("Billing screen", () => {
     ).toBeTruthy();
   });
 
+  it("keeps showing a Store add-on that's on, with Cancel only while it's active", async () => {
+    const addonOn = (status: string) =>
+      billing({
+        current: {
+          product: "store_addon",
+          status,
+          trialEndsAt: null,
+          currentPeriodEnd: "2026-12-28T10:00:00Z"
+        }
+      });
+    api.syncShopifyBilling.mockResolvedValue(addonOn("ACTIVE"));
+    await openBilling();
+    expect(await screen.findByText("Renews 28 Dec 2026")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Cancel subscription" })
+    ).toBeTruthy();
+    cleanup();
+
+    // Shopify cancels only active subscriptions; a frozen one ends unpaid.
+    api.syncShopifyBilling.mockResolvedValue(addonOn("FROZEN"));
+    await openBilling();
+    expect(await screen.findByText("Paused by Shopify")).toBeTruthy();
+    expect(screen.getByText("Store add-on")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel subscription" })).toBe(
+      null
+    );
+  });
+
   it("says when the plan already includes the store", async () => {
     await openBilling();
     expect(
@@ -847,6 +875,10 @@ describe("Billing screen", () => {
         "Your Shopify bill is unpaid, so Shopify has paused this subscription. Whatching keeps working for 3 days."
       )
     ).toBeTruthy();
+    expect(screen.getByText("Paused by Shopify")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel subscription" })).toBe(
+      null
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Buy" }));
     await waitFor(() =>

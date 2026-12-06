@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isAdminGrantedPlan } from "@/lib/billing";
 import {
   canCancelShopifyBilling,
+  hasLiveShopifyBilling,
   isShopifyBillingReturn,
   shopifyBilledSummary,
   shopifyCancelledByUnlinkText,
@@ -26,12 +27,17 @@ const later = "2026-12-28T10:00:00Z";
 const now = new Date("2026-11-29T10:00:00Z");
 
 describe("Shopify billing in the web app", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("links to the Whatching app in the store's Shopify admin", () => {
-    expect(
-      shopifyManageUrl({
-        shopifyBilling: { shopDomain: "asha-store.myshopify.com" }
-      })
-    ).toBe("https://admin.shopify.com/store/asha-store/apps/whatching");
+    const shop = { shopifyBilling: { shopDomain: "asha-store.myshopify.com" } };
+    // The app's Client ID, not its handle: dev and production differ.
+    vi.stubEnv("NEXT_PUBLIC_SHOPIFY_API_KEY", "testclientid");
+    expect(shopifyManageUrl(shop)).toBe(
+      "https://admin.shopify.com/store/asha-store/apps/testclientid"
+    );
     // No shop yet (or an odd one): Shopify admin asks which store.
     expect(shopifyManageUrl({ shopifyBilling: null })).toBe(
       "https://admin.shopify.com"
@@ -39,6 +45,11 @@ describe("Shopify billing in the web app", () => {
     expect(
       shopifyManageUrl({ shopifyBilling: { shopDomain: "x/../evil.com" } })
     ).toBe("https://admin.shopify.com");
+    // No Client ID in this build (or an odd one): the same.
+    vi.stubEnv("NEXT_PUBLIC_SHOPIFY_API_KEY", "");
+    expect(shopifyManageUrl(shop)).toBe("https://admin.shopify.com");
+    vi.stubEnv("NEXT_PUBLIC_SHOPIFY_API_KEY", "abc/../x");
+    expect(shopifyManageUrl(shop)).toBe("https://admin.shopify.com");
   });
 
   it("names the plan and when it renews", () => {
@@ -149,17 +160,27 @@ describe("the billing screen inside Shopify", () => {
     ).toBe(null);
   });
 
-  it("cancels only a live subscription", () => {
+  it("cancels only an active subscription", () => {
     expect(canCancelShopifyBilling(current({}))).toBe(true);
-    expect(canCancelShopifyBilling(current({ status: "FROZEN" }))).toBe(true);
+    // Shopify cancels only active ones (the backend answers 409).
+    expect(canCancelShopifyBilling(current({ status: "FROZEN" }))).toBe(false);
     expect(canCancelShopifyBilling(current({ status: "CANCELLED" }))).toBe(
       false
     );
+    expect(hasLiveShopifyBilling(current({}))).toBe(true);
+    expect(hasLiveShopifyBilling(current({ status: "FROZEN" }))).toBe(true);
+    expect(hasLiveShopifyBilling(current({ status: "CANCELLED" }))).toBe(false);
   });
 
   it("prices and lists the bundles", () => {
     expect(shopifyPriceLabel(2998)).toBe("₹2,998/month");
-    expect(shopifyProductFeatures("basic_store")[0]).toMatch(/^Store included/);
+    // Cart reminders are WooCommerce-only: never on a Shopify card.
+    expect(shopifyProductFeatures("basic_store")[0]).toBe(
+      "Store included: order updates and cash-on-delivery checks"
+    );
+    expect(shopifyProductFeatures("pro_store").join(" ")).not.toMatch(
+      /cart reminder/i
+    );
     expect(shopifyProductFeatures("pro_store")).toContain(
       "Includes all Basic features"
     );

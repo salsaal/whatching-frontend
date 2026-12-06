@@ -15,7 +15,6 @@ import {
 } from "@/lib/billing";
 import type { Organization } from "@/stores/organizationStore";
 
-export const SHOPIFY_APP_HANDLE = "whatching";
 export const MANAGE_IN_SHOPIFY = "Manage in Shopify";
 export const SHOPIFY_BILLED_TEXT = "Your plan is billed through Shopify.";
 export const SHOPIFY_FROZEN_TEXT =
@@ -35,18 +34,24 @@ export const isShopifyBilled = (
 ) => organization?.billingProvider === "shopify";
 
 /**
- * The Whatching app in this store's Shopify admin. Without a shop yet,
- * Shopify admin itself (it asks which store).
+ * The Whatching app in this store's Shopify admin. Shopify admin takes the
+ * app's Client ID in place of its handle (the dev and production apps have
+ * different handles). Without a shop or the Client ID, Shopify admin itself
+ * (it asks which store).
  */
 export const shopifyManageUrl = (
   organization?: Pick<Organization, "shopifyBilling"> | null
 ) => {
-  const handle = organization?.shopifyBilling?.shopDomain
+  const store = organization?.shopifyBilling?.shopDomain
     ?.trim()
     .toLowerCase()
     .replace(/\.myshopify\.com$/, "");
-  return handle && /^[a-z0-9][a-z0-9-]*$/.test(handle)
-    ? `https://admin.shopify.com/store/${handle}/apps/${SHOPIFY_APP_HANDLE}`
+  // Written out in full: Next.js inlines it at build time.
+  const clientId = (process.env.NEXT_PUBLIC_SHOPIFY_API_KEY || "").trim();
+  return store &&
+    /^[a-z0-9][a-z0-9-]*$/.test(store) &&
+    /^[A-Za-z0-9]+$/.test(clientId)
+    ? `https://admin.shopify.com/store/${store}/apps/${clientId}`
     : "https://admin.shopify.com";
 };
 
@@ -172,7 +177,8 @@ export const shopifyProductFeatures = (key: ShopifyProductKey) => {
   );
   if (!plan || key === "store_addon") return [];
   return [
-    "Store included: order updates, cash-on-delivery checks and cart reminders",
+    // Cart reminders are WooCommerce-only (App Store rule 1.1.4).
+    "Store included: order updates and cash-on-delivery checks",
     ...plan.features,
     ...(plan.bonusFeatures?.items || [])
   ];
@@ -220,14 +226,25 @@ export const shopifyCancelledLine = (
 export const isShopifyFrozen = (billing?: Pick<ShopifyBilling, "current">) =>
   String(billing?.current.status || "").toUpperCase() === "FROZEN";
 
-/** Can the current Shopify subscription be cancelled from here? */
-export const canCancelShopifyBilling = (
+/** A subscription Shopify still holds: active, or paused for an unpaid bill. */
+export const hasLiveShopifyBilling = (
   billing?: Pick<ShopifyBilling, "current">
 ) =>
   Boolean(billing?.current.product) &&
   ["ACTIVE", "FROZEN"].includes(
     String(billing?.current.status || "").toUpperCase()
   );
+
+/**
+ * Can the current Shopify subscription be cancelled from here? Only an
+ * active one: Shopify cancels only those, and the backend answers 409
+ * otherwise. A frozen one ends when the bill stays unpaid.
+ */
+export const canCancelShopifyBilling = (
+  billing?: Pick<ShopifyBilling, "current">
+) =>
+  Boolean(billing?.current.product) &&
+  String(billing?.current.status || "").toUpperCase() === "ACTIVE";
 
 /** Shopify sends the merchant back with ?billing=return or ?billing=tokens. */
 export const isShopifyBillingReturn = (search: string) => {
