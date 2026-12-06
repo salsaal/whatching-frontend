@@ -2,6 +2,10 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Deleted contacts go for good after 30 days
+
+- Backend 64c441a removes contacts deleted in the app 30 days later, with their chats (the first removals are on 6 Jan 2027). Until then, a deleted contact who messages again or is in an import comes back with their history. Both Contacts delete confirmations now say so; no API change.
+
 ## 2026-12-07 — Stop importing phone contacts, per number
 
 - Built for backend ae061dc (the owner's request): each WhatsApp number linked to the WhatsApp Business app gets an "Import contacts saved on your phone" switch on its card. Off means contacts saved, edited or removed on the phone are ignored; contacts already imported stay, and messages sent from the phone still come into the inbox. Turning it back on picks up later changes only.

@@ -78,7 +78,7 @@ import { describePermission } from "@/lib/permissions";
 import { isPhoneContactsImportOff } from "@/lib/phoneContactsImport";
 import { cn } from "@/lib/utils";
 import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
-import { broadcastListLine } from "@/lib/contactText";
+import { broadcastListLine, contactDeleteNote } from "@/lib/contactText";
 import { formatCount, formatDate } from "@/lib/displayFormat";
 import {
   contactFullName,
@@ -1164,7 +1164,7 @@ function ContactsPageContent() {
                 ) ||
                 formatPhoneNumber(deleteSubscriberTarget?.phoneNumber) ||
                 "this contact"}
-              .
+              . {contactDeleteNote(1)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1192,7 +1192,8 @@ function ContactsPageContent() {
             <AlertDialogTitle>Delete selected contacts?</AlertDialogTitle>
             <AlertDialogDescription>
               This will delete {selectedIds.length} selected contact
-              {selectedIds.length === 1 ? "" : "s"}.
+              {selectedIds.length === 1 ? "" : "s"}.{" "}
+              {contactDeleteNote(selectedIds.length)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

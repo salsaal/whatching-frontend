@@ -75,3 +75,13 @@ export const customFieldRows = (
       return [key, String(value).trim()];
     })
     .filter(([key, value]) => key.trim() && value);
+
+/**
+ * The Delete confirmations' second line. Deleted contacts are removed for
+ * good 30 days later (backend 64c441a); until then a message or an import
+ * brings one back with their history.
+ */
+export const contactDeleteNote = (count: number) =>
+  count === 1
+    ? "They're removed for good, with their chats, after 30 days. If they message you before then, they come back."
+    : "They're removed for good, with their chats, after 30 days. If one of them messages you before then, they come back.";

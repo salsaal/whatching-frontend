@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   broadcastListLine,
   broadcastRestrictionText,
+  contactDeleteNote,
   customFieldRows,
   importBroadcastListNote
 } from "./contactText";
@@ -73,6 +74,17 @@ describe("broadcast list wording", () => {
     );
     expect(broadcastRestrictionText("less_recent_than_plan_pool")).toBe(
       "Not on your broadcast list. The list is full, and your most recently active contacts come first."
+    );
+  });
+});
+
+describe("contactDeleteNote", () => {
+  it("says deleted contacts go for good after 30 days, unless they message first", () => {
+    expect(contactDeleteNote(1)).toBe(
+      "They're removed for good, with their chats, after 30 days. If they message you before then, they come back."
+    );
+    expect(contactDeleteNote(3)).toBe(
+      "They're removed for good, with their chats, after 30 days. If one of them messages you before then, they come back."
     );
   });
 });

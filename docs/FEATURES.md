@@ -135,6 +135,7 @@ Supported WhatsApp action types:
 - Subscriber model includes phone number/WA ID, Instagram ID/username/profile picture, tags, opt-in state, metadata, and interaction timestamps.
 - Infinite-scroll contact pages deduplicate subscriber IDs across overlapping/refetched pages.
 - Deleting a tag a drip uses is refused (409); the delete dialog stays open and shows the server's message.
+- Deleting contacts (the row's Delete and the bulk "Delete selected contacts?") says they're removed for good, with their chats, after 30 days, and come back if they message before then (`contactDeleteNote`; backend 64c441a, first removals 6 Jan 2027).
 - "Stop offers for this contact" (`OffersStoppedControl`) in the contact dialog and the inbox's contact panel: a "Stopped offers" badge with the reason, and a switch (`PATCH` subscriber `offersStopped`). Order updates and replies still go.
 - Custom fields (`metadata`, e.g. `{ city: "Pune" }`) show read-only in the contact dialog (`customFieldRows` in `lib/contactText.ts`). The dialog never sends `metadata`, so saving leaves them alone; a future editor must send every field, since `metadata` replaces the whole set.
 - The import dialog says that re-importing adds tags and fields to existing contacts and keeps unsubscribed contacts unsubscribed.
