@@ -37,6 +37,11 @@ export interface WhatsAppPhoneNumber {
   coexistenceContactsAdded?: number;
   coexistenceContactsRemoved?: number;
   coexistenceContactsSkipped?: number;
+  /**
+   * Numbers linked to the WhatsApp Business app: false once the business
+   * stopped importing the phone's contacts. Missing on older backends.
+   */
+  phoneContactsImport?: boolean;
   lastHealthCheckAt?: string;
   connectedAt?: string;
   createdAt?: string;

@@ -266,6 +266,23 @@ export const replaceWhatsAppPhoneNumber = async (
   return res.data;
 };
 
+/** Stop (or start again) adding contacts saved in the WhatsApp Business app. */
+export const setPhoneContactsImport = async ({
+  phoneNumberRecordId,
+  enabled
+}: {
+  phoneNumberRecordId: string;
+  enabled: boolean;
+}): Promise<WhatsAppPhoneNumberResponse> => {
+  const res = await api.patch<WhatsAppPhoneNumberResponse>(
+    ORGANIZATION_ENDPOINTS.WHATSAPP_PHONE_NUMBER_PHONE_CONTACTS_IMPORT(
+      phoneNumberRecordId
+    ),
+    { enabled }
+  );
+  return res.data;
+};
+
 export const getTeam = async (): Promise<TeamResponse> => {
   const res = await api.get<TeamResponse>(ORGANIZATION_ENDPOINTS.TEAM);
   return res.data;

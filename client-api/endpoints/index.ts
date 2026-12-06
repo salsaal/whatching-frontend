@@ -48,6 +48,8 @@ export const ORGANIZATION_ENDPOINTS = {
     `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/deactivate`,
   WHATSAPP_PHONE_NUMBER_REPLACE: (phoneNumberRecordId: string) =>
     `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/replace`,
+  WHATSAPP_PHONE_NUMBER_PHONE_CONTACTS_IMPORT: (phoneNumberRecordId: string) =>
+    `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/phone-contacts-import`,
   TEAM: `${ORGANIZATIONS_BASE}/team`,
   MY_MEMBERSHIP: `${ORGANIZATIONS_BASE}/me/membership`,
   CHECK_AGENT_EMAIL: `${ORGANIZATIONS_BASE}/check-agent-email`,

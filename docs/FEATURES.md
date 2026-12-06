@@ -28,6 +28,7 @@ This file lists functionality visible in the current frontend and contracts pres
   - setting a default number;
   - activating/deactivating where the backend/plan allows it;
   - showing connection, quality, active alerts, plan limit, and active count.
+  - on numbers linked to the WhatsApp Business app (`coexistenceEnabled`, and only when the backend sends `phoneContactsImport`): an "Import contacts saved on your phone" switch (`PhoneContactsImportSwitch`, `PATCH …/phone-numbers/:id/phone-contacts-import { enabled }`). Turning it off asks first ("Stop importing phone contacts?" / Stop importing); turning it on doesn't. It needs both `whatsapp_numbers:manage` and `contacts:manage`, and is locked with a "You need … access" tooltip otherwise. While it's off, Contacts hides "Sync WhatsApp Business contacts" for that number (the backend answers 409). Messages sent from the phone still reach the inbox.
 
 ## WhatsApp Number Switcher
 

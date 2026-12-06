@@ -75,6 +75,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
 import { describePermission } from "@/lib/permissions";
+import { isPhoneContactsImportOff } from "@/lib/phoneContactsImport";
 import { cn } from "@/lib/utils";
 import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
 import { broadcastListLine } from "@/lib/contactText";
@@ -267,6 +268,8 @@ function ContactsPageContent() {
   const syncEligibleNumbers = useMemo(
     () =>
       coexistenceNumbers.filter((number) => {
+        // Turned off on the WhatsApp numbers card: the backend refuses (409).
+        if (isPhoneContactsImportOff(number)) return false;
         const sync = getContactSyncState(number);
         return sync?.status === "not_requested" && sync.attemptsUsed === 0;
       }),

@@ -2,6 +2,12 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Stop importing phone contacts, per number
+
+- Built for backend ae061dc (the owner's request): each WhatsApp number linked to the WhatsApp Business app gets an "Import contacts saved on your phone" switch on its card. Off means contacts saved, edited or removed on the phone are ignored; contacts already imported stay, and messages sent from the phone still come into the inbox. Turning it back on picks up later changes only.
+- Off asks first; on doesn't. Locked without both WhatsApp numbers and Contacts manage access. Hidden when the backend doesn't send `phoneContactsImport` (before ae061dc is deployed).
+- Contacts hides "Sync WhatsApp Business contacts" for a number with the import turned off.
+
 ## 2026-12-06 — Shopify App Store self-review fixes
 
 - From the backend session's self-review against Shopify's App Store rules (no backend change):

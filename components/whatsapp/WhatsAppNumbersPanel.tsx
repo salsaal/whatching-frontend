@@ -25,6 +25,7 @@ import {
   PaymentBlockedCallout
 } from "@/components/whatsapp/PaymentBlockedCallout";
 import { isUsableWhatsAppNumber } from "@/components/whatsapp/WhatsAppNumberSwitcher";
+import { PhoneContactsImportSwitch } from "@/components/whatsapp/PhoneContactsImportSwitch";
 import { PlansLink } from "@/components/billing/PlansLink";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { describeHealthAlert } from "@/lib/analyticsFormat";
+import { showsPhoneContactsImport } from "@/lib/phoneContactsImport";
 
 // The backend's name for a flow nobody has named yet.
 const DEFAULT_FLOW_NAME = "Untitled Bot Canvas";
@@ -360,6 +362,10 @@ export default function WhatsAppNumbersPanel({
                     </span>
                   </div>
                 ) : null}
+
+                {showsPhoneContactsImport(number) && (
+                  <PhoneContactsImportSwitch number={number} />
+                )}
 
                 <div className="flex flex-wrap gap-2 pt-4">
                   {!number.isDefault && number.status === "active" && (
