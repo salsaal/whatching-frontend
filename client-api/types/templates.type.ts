@@ -97,6 +97,13 @@ export interface MessageTemplate {
   quickReplyRoutes?: TemplateQuickReplyRoute[];
   /** Meta's quality rating: "GREEN" / "YELLOW" / "RED", or { score }. */
   qualityScore?: string | { score?: string } | null;
+  /**
+   * Meta's code, e.g. "INVALID_FORMAT". On a draft, it can be the sentence
+   * from a submit that failed.
+   */
+  rejectionReason?: string | null;
+  /** Meta's own words on why it rejected the template, and what to change. */
+  rejectionInfo?: { reason?: string; recommendation?: string } | null;
 }
 
 export interface TemplatesResponse {

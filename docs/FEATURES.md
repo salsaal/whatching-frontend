@@ -50,6 +50,10 @@ This file lists functionality visible in the current frontend and contracts pres
 - Quick reply buttons can be mapped to active WhatsApp canvas trigger keys.
 - Templates with missing/stale quick reply routes are surfaced as Action Required in the UI.
 - A local-only quick reply route update endpoint exists so routing can be changed without resubmitting the Meta template.
+- Why Meta rejected a template (backend 0093e94, `lib/templateRejection.ts`): templates and drafts carry `rejectionReason` (Meta's code, or on a draft the sentence from a failed submit) and `rejectionInfo { reason, recommendation }` (Meta's own sentences).
+  - A rejected row (and a draft with a failed submit) shows the reason in place of "Meta rejected this — edit and resubmit", clamped to 2 lines with the full text on hover. Meta's reason comes first; otherwise the code in words: INVALID_FORMAT "The format isn't accepted, often the variables. Write them as {{1}}, {{2}}.", INCORRECT_CATEGORY "Meta thinks this template belongs in another category, usually Marketing.", any other "Meta's reason: tag content mismatch". With neither, the generic line stays.
+  - The edit page shows a box above the form: "Why Meta rejected it" (or "Why it wasn't submitted" for a draft), the reason, and "What to change: …". Web addresses in them are links (new tab).
+  - Variables written as words (`{{agency_name}}`) get an amber line under the header text and the body before submitting: "Write each variable as a number in double curly brackets, like {{1}} and {{2}}. Change {{agency_name}}." The backend refuses them with the same 400, shown like other errors (in the Content section).
 
 ## Broadcasts
 

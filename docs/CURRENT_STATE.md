@@ -2,6 +2,12 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Why Meta rejected a template
+
+- For backend 0093e94 (the owner's request): rejected templates show Meta's reason on the Templates list, and the edit page explains why and what to change, with links. Drafts whose submit failed show that reason too. Older rejections with only a code get it in words; with nothing, the old line stays.
+- The form warns about `{{word}}` variables before submitting; the backend now refuses them (400), and that error is shown in the Content section rather than Basics.
+- Not clicked through against a real rejected template yet.
+
 ## 2026-12-07 — Deleted contacts go for good after 30 days
 
 - Backend 64c441a removes contacts deleted in the app 30 days later, with their chats (the first removals are on 6 Jan 2027). Until then, a deleted contact who messages again or is in an import comes back with their history. Both Contacts delete confirmations now say so; no API change.

@@ -70,10 +70,15 @@ import {
   TooltipTrigger
 } from "@/components/ui/tooltip";
 import { StoreUseBadge } from "@/components/templates/StoreUseBadge";
+import { TemplateRejectionCallout } from "@/components/templates/TemplateRejection";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { formatFileSize, formatRelative } from "@/lib/displayFormat";
 import { STOP_PROMOTIONS_LABEL } from "@/lib/drips";
 import { templateCategoryPresentation } from "@/lib/statusPresentation";
+import {
+  unnumberedVariables,
+  unnumberedVariablesMessage
+} from "@/lib/templateVariables";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { useTemplateStore } from "@/stores/templateStore";
@@ -203,6 +208,9 @@ const sectionForError = (message: string): EditorSection | null => {
   if (/header|image|video|document|media|carousel/i.test(message))
     return "content";
   if (/button|url|phone|link/i.test(message)) return "buttons";
+  // "…like {{1}} and {{2}}. Change {{agency_name}}." is about the text,
+  // not the template's name.
+  if (/variable/i.test(message) && /\{\{/.test(message)) return "content";
   if (/name|language|category/i.test(message)) return "basics";
   if (/body|variable|footer/i.test(message)) return "content";
   return null;
@@ -888,6 +896,14 @@ export default function TemplateCreateForm({
     isPending || isSubmittingDraft || isPatchingDraft || isPatchingApproved;
   const sectionError = (section: EditorSection) =>
     formError?.section === section ? formError.message : undefined;
+  // Meta takes {{1}}, {{2}} only; say so before submitting.
+  const headerVariableHint =
+    headerFormat === "TEXT"
+      ? unnumberedVariablesMessage(unnumberedVariables(headerText))
+      : null;
+  const bodyVariableHint = unnumberedVariablesMessage(
+    unnumberedVariables(bodyText)
+  );
 
   const preview = (
     <div className="space-y-2">
@@ -1052,6 +1068,10 @@ export default function TemplateCreateForm({
             <X className="size-4" />
           </button>
         </div>
+      )}
+
+      {isEditing && initialTemplate && (
+        <TemplateRejectionCallout template={initialTemplate} />
       )}
 
       {isPendingEdit && (
@@ -1301,6 +1321,11 @@ export default function TemplateCreateForm({
                         </button>
                       )}
                     </div>
+                    {headerVariableHint && (
+                      <p className="text-xs text-amber-700">
+                        {headerVariableHint}
+                      </p>
+                    )}
                     {/{{\s*1\s*}}/.test(headerText) && (
                       <Input
                         value={headerSample}
@@ -1418,6 +1443,9 @@ export default function TemplateCreateForm({
                 onExamplesChange={setBodyExamples}
                 disabled={!canEditFields}
               />
+              {bodyVariableHint && (
+                <p className="text-xs text-amber-700">{bodyVariableHint}</p>
+              )}
             </Field>
 
             {supportsFooter ? (

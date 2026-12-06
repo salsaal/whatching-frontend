@@ -42,6 +42,7 @@ import { StoreUseBadge } from "@/components/templates/StoreUseBadge";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { formatLanguage, formatRelative } from "@/lib/displayFormat";
 import { templateStatusHint } from "@/lib/statusPresentation";
+import { templateRejection } from "@/lib/templateRejection";
 import { cn } from "@/lib/utils";
 import { templateNeedsMedia } from "./templateUtils";
 
@@ -100,23 +101,37 @@ function QualityDot({ template }: { template: MessageTemplate }) {
 }
 
 function StatusCell({ template }: { template: MessageTemplate }) {
-  const hint = templateNeedsMedia(template)
+  const needsMedia = templateNeedsMedia(template);
+  // Why Meta rejected it (or why a draft's submit failed), in its words.
+  const rejection = needsMedia ? null : templateRejection(template);
+  const rejectionLine = rejection?.reason || rejection?.recommendation;
+  const hint = needsMedia
     ? "Link a media file before sending"
     : templateStatusHint(template.status);
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-1.5">
         <TemplateStatusBadge
-          status={
-            templateNeedsMedia(template) ? "ACTION_REQUIRED" : template.status
-          }
+          status={needsMedia ? "ACTION_REQUIRED" : template.status}
         />
         <QualityDot template={template} />
       </div>
-      {hint && !isDraft(template) && (
-        <p className="max-w-56 text-xs leading-4 text-muted-foreground">
-          {hint}
-        </p>
+      {rejectionLine ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <p className="line-clamp-2 max-w-56 cursor-default text-xs leading-4 text-muted-foreground">
+              {rejectionLine}
+            </p>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-sm">{rejectionLine}</TooltipContent>
+        </Tooltip>
+      ) : (
+        hint &&
+        !isDraft(template) && (
+          <p className="max-w-56 text-xs leading-4 text-muted-foreground">
+            {hint}
+          </p>
+        )
       )}
     </div>
   );

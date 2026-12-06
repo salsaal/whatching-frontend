@@ -340,3 +340,25 @@ export const mappingsFromComponents = (
   });
   return result;
 };
+
+/**
+ * Variables written as words, e.g. {{agency_name}}. Meta only takes
+ * numbers ({{1}}, {{2}}) and rejects the rest; the backend refuses them too.
+ */
+export const unnumberedVariables = (...texts: Array<string | undefined>) => {
+  const found: string[] = [];
+  for (const text of texts) {
+    for (const match of String(text || "").matchAll(/\{\{([^{}]*)\}\}/g)) {
+      if (!/^\s*\d+\s*$/.test(match[1]) && !found.includes(match[0])) {
+        found.push(match[0]);
+      }
+    }
+  }
+  return found;
+};
+
+/** The backend's 400 message, shown under the field before submitting. */
+export const unnumberedVariablesMessage = (found: string[]) =>
+  found.length
+    ? `Write each variable as a number in double curly brackets, like {{1}} and {{2}}. Change ${found.join(", ")}.`
+    : null;
