@@ -58,6 +58,32 @@ export const workspaceNextStep = (
 
 export type WorkspaceSort = "recent" | "name" | "unread";
 
+const SORT_KEY = "whatching:workspaces-sort";
+const SORT_VALUES: WorkspaceSort[] = ["recent", "name", "unread"];
+
+/** The sort last chosen in this browser, else Recent. */
+export const readWorkspaceSort = (): WorkspaceSort => {
+  try {
+    const saved = window.localStorage.getItem(SORT_KEY);
+    return SORT_VALUES.includes(saved as WorkspaceSort)
+      ? (saved as WorkspaceSort)
+      : "recent";
+  } catch {
+    return "recent";
+  }
+};
+
+export const saveWorkspaceSort = (sort: WorkspaceSort) => {
+  try {
+    window.localStorage.setItem(SORT_KEY, sort);
+  } catch {
+    // Private mode: just for this visit.
+  }
+};
+
+/** A new workspace opens on Overview's connect-a-number step. */
+export const NEW_WORKSPACE_PATH = "/overview?connectMeta=1";
+
 const lastMessageTime = (workspace: Organization) => {
   const time = workspace.lastMessageAt
     ? new Date(workspace.lastMessageAt).getTime()

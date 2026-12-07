@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  readWorkspaceSort,
+  saveWorkspaceSort,
   sortWorkspaces,
   workspaceNextStep,
   workspaceNumbersLabel,
@@ -107,5 +109,14 @@ describe("the Workspaces list", () => {
     expect(workspacesTotalsLine([workspace({}), workspace({})])).toBe(
       "2 workspaces"
     );
+  });
+
+  it("remembers the chosen sort in this browser", () => {
+    window.localStorage.clear();
+    expect(readWorkspaceSort()).toBe("recent");
+    saveWorkspaceSort("unread");
+    expect(readWorkspaceSort()).toBe("unread");
+    window.localStorage.setItem("whatching:workspaces-sort", "bogus");
+    expect(readWorkspaceSort()).toBe("recent");
   });
 });

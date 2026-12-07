@@ -2,6 +2,11 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Workspaces page: owner's picks
+
+- Approved ideas 1, 3 and 4: the unread count on a row opens that workspace's Conversations (the rest of the row still opens Overview); the sort is remembered in this browser; a new workspace opens straight on its connect-a-number step. Meta's signup window opens by itself there, as with "Connect now"; if the browser blocks it, Overview's Connect button is right there.
+- A follow-up commit on top of 3fdf696; not pushed when written.
+
 ## 2026-12-07 — Navigation: owner feedback, Workspaces page
 
 - Not pushed when written; ships with the navigation rebuild below (both need the owner's yes).

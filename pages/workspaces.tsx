@@ -36,6 +36,9 @@ import assets from "@/json/assets";
 import { formatRelative } from "@/lib/displayFormat";
 import { cn } from "@/lib/utils";
 import {
+  NEW_WORKSPACE_PATH,
+  readWorkspaceSort,
+  saveWorkspaceSort,
   sortWorkspaces,
   workspaceNeedsSetup,
   workspaceNextStep,
@@ -134,12 +137,19 @@ function WorkspaceRow({
         )}
       </div>
       {unread && (
-        <span
-          className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground"
-          aria-label={`${unread} unread ${unread === "1" ? "chat" : "chats"}`}
+        // The count opens this workspace's inbox; the rest of the row opens
+        // Overview. The padding gives fingers a bigger target.
+        <button
+          type="button"
+          onClick={() => onOpen("/conversations")}
+          aria-label={`Open the inbox: ${unread} unread ${unread === "1" ? "chat" : "chats"}`}
+          title="Open the inbox"
+          className="group/unread relative z-10 -m-2 shrink-0 cursor-pointer rounded-full p-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          {unread}
-        </span>
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground transition group-hover/unread:ring-4 group-hover/unread:ring-primary/20">
+            {unread}
+          </span>
+        </button>
       )}
       <ChevronRight
         aria-hidden
@@ -155,7 +165,14 @@ function Workspaces() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<WorkspaceSort>("recent");
+  // The chosen sort is remembered in this browser (read after mount, so
+  // the server render can't disagree).
+  const [sort, setSortState] = useState<WorkspaceSort>("recent");
+  useEffect(() => setSortState(readWorkspaceSort()), []);
+  const setSort = (value: WorkspaceSort) => {
+    setSortState(value);
+    saveWorkspaceSort(value);
+  };
   const [needsSetupOnly, setNeedsSetupOnly] = useState(false);
   const user = useAuthStore((state) => state.user);
   const {
@@ -172,22 +189,26 @@ function Workspaces() {
     enabled: Boolean(user?._id)
   });
 
-  const { mutate: createOrganization, isPending: isCreating } = useMutation({
-    mutationFn: setupOrganization,
-    onSuccess: (data) => {
-      addOrganization(data.data.organization);
-      setName("");
-      setIsCreateOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["organizations", user?._id] });
-      toast.success("Workspace created");
-    }
-  });
-
   const handleOpen = (workspace: Organization, path = "/overview") => {
     setActiveOrganization(workspace);
     queryClient.invalidateQueries({ queryKey: ["membership"] });
     router.push(path);
   };
+
+  const { mutate: createOrganization, isPending: isCreating } = useMutation({
+    mutationFn: setupOrganization,
+    onSuccess: (data) => {
+      const created = data.data.organization;
+      addOrganization(created);
+      setName("");
+      setIsCreateOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["organizations", user?._id] });
+      toast.success("Workspace created");
+      // Straight into it, on the connect-a-number step: the person who
+      // adds a workspace is its owner.
+      handleOpen(created, NEW_WORKSPACE_PATH);
+    }
+  });
 
   const handleCreate = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -376,7 +397,7 @@ function Workspaces() {
           <DialogHeader>
             <DialogTitle>Add a workspace</DialogTitle>
             <DialogDescription>
-              Start with a name. You can connect WhatsApp once you open it.
+              Start with a name. Next, you&apos;ll connect its WhatsApp number.
             </DialogDescription>
           </DialogHeader>
 
