@@ -16,7 +16,7 @@ const tabs: Array<{ value: AccountTab; label: string; href: string }> = [
 ];
 
 // The user's own account, outside any organisation: same top bar as
-// /organisations, so it works before an org exists.
+// /workspaces, so it works before an org exists.
 export default function AccountLayout({
   activeTab,
   children
@@ -32,7 +32,7 @@ export default function AccountLayout({
     <div className="min-h-screen bg-[#f7faf8] text-foreground">
       <header className="sticky top-0 z-20 bg-white/95 shadow-xs backdrop-blur">
         <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/organisations">
+          <Link href="/workspaces">
             <Image
               src={assets.whatchingLogo}
               alt="Whatching"
@@ -46,7 +46,7 @@ export default function AccountLayout({
 
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-6">
         <Link
-          href={hasActiveOrganization ? "/overview" : "/organisations"}
+          href={hasActiveOrganization ? "/overview" : "/workspaces"}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />

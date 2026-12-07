@@ -153,6 +153,13 @@ export interface Organization {
   activePhoneNumberCount?: number;
   /** From GET /my-organizations, after the backend deploy. */
   unreadConversationCount?: number;
+  /** From GET /my-organizations: the first three active numbers, default first. */
+  activePhoneNumbers?: {
+    displayPhoneNumber?: string | null;
+    verifiedName?: string | null;
+  }[];
+  /** From GET /my-organizations: the latest chat message, or null for none. */
+  lastMessageAt?: string | null;
 }
 
 export interface IntegrationStatus {
@@ -294,7 +301,7 @@ export const useOrganizationStore = create<OrganizationState>()(
         if (state) {
           // Saved organisations only belong to a known user. Older sessions
           // never stored an owner, which wiped the active organisation on
-          // every full page load (and sent direct URLs to /organisations).
+          // every full page load (and sent direct URLs to /workspaces).
           // Login already clears state that belonged to someone else, so the
           // signed-in user saved by the auth store is the right owner.
           if (

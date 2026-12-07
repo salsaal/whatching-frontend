@@ -71,6 +71,7 @@ import {
 } from "@/components/ui/tooltip";
 import { StoreUseBadge } from "@/components/templates/StoreUseBadge";
 import { TemplateRejectionCallout } from "@/components/templates/TemplateRejection";
+import { WhatsAppNumberSwitcher } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { formatFileSize, formatRelative } from "@/lib/displayFormat";
 import { STOP_PROMOTIONS_LABEL } from "@/lib/drips";
@@ -117,6 +118,7 @@ import {
   mapDraftToTemplate
 } from "./templateUtils";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { useTemplateNumber } from "@/hooks/useTemplateNumber";
 
 const DEFAULT_FOOTER_TEXT = "Reply STOP to opt out";
 
@@ -422,16 +424,32 @@ export default function TemplateCreateForm({
     () => ["template-drafts", activeOrgId] as const,
     [activeOrgId]
   );
+  // Numbers on two or more WhatsApp Business accounts: a new template goes
+  // to the chosen number's account. Edits stay on the template's own.
+  const templateNumber = useTemplateNumber();
+  const newTemplateNumber = isEditing
+    ? {}
+    : templateNumber.phoneNumberId
+      ? { phoneNumberId: templateNumber.phoneNumberId }
+      : {};
   const refreshTemplateListCaches = useCallback(async () => {
     if (!activeOrgId) return;
+    // The Templates page's per-number lists load fresh when it opens.
+    queryClient.removeQueries({
+      predicate: (query) =>
+        (query.queryKey[0] === "templates" ||
+          query.queryKey[0] === "template-drafts") &&
+        query.queryKey[1] === activeOrgId &&
+        query.queryKey.length > 2
+    });
     await Promise.all([
       queryClient.fetchQuery({
         queryKey: templatesQueryKey,
-        queryFn: getAllTemplates
+        queryFn: () => getAllTemplates()
       }),
       queryClient.fetchQuery({
         queryKey: templateDraftsQueryKey,
-        queryFn: getAllDraftTemplates
+        queryFn: () => getAllDraftTemplates()
       })
     ]);
   }, [activeOrgId, queryClient, templateDraftsQueryKey, templatesQueryKey]);
@@ -657,7 +675,8 @@ export default function TemplateCreateForm({
       language,
       category: category as TemplateCategory,
       allowCategoryChange: true,
-      components: composeTemplateComponents(editorState)
+      components: composeTemplateComponents(editorState),
+      ...newTemplateNumber
     };
   };
 
@@ -668,7 +687,8 @@ export default function TemplateCreateForm({
       language,
       category: category as TemplateCategory,
       allowCategoryChange: true,
-      components: composeTemplateComponents(editorState)
+      components: composeTemplateComponents(editorState),
+      ...newTemplateNumber
     };
     if (!payload.name) {
       setFormError({
@@ -979,7 +999,12 @@ export default function TemplateCreateForm({
             onClick={() =>
               router.push({
                 pathname: "/templates/create",
-                query: { fresh: Date.now() }
+                query: {
+                  fresh: Date.now(),
+                  ...(templateNumber.phoneNumberId
+                    ? { number: templateNumber.phoneNumberId }
+                    : {})
+                }
               })
             }
           >
@@ -1028,6 +1053,15 @@ export default function TemplateCreateForm({
             </h1>
             {isMetaTemplateEdit && <StoreUseBadge uses={storeUses} />}
           </div>
+          {!isEditing && templateNumber.choices.length > 0 && (
+            <WhatsAppNumberSwitcher
+              className="mt-2"
+              includeAll={false}
+              prefix="For:"
+              value={templateNumber.phoneNumberId}
+              onValueChange={templateNumber.choose}
+            />
+          )}
         </div>
         <ol className="flex gap-1.5 overflow-x-auto">
           {SECTIONS.map((section, index) => (

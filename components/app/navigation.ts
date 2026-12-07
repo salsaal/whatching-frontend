@@ -7,7 +7,6 @@ import {
   Images,
   Instagram,
   LayoutDashboard,
-  LifeBuoy,
   Megaphone,
   MessageCircle,
   Settings,
@@ -40,7 +39,11 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     key: "home",
     label: null,
-    items: [{ label: "Overview", href: "/overview", icon: LayoutDashboard }]
+    // Results first: Analytics sits right under Overview.
+    items: [
+      { label: "Overview", href: "/overview", icon: LayoutDashboard },
+      { label: "Analytics", href: "/analytics", icon: BarChart3 }
+    ]
   },
   {
     key: "inbox",
@@ -54,9 +57,9 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "messaging",
     label: "Messaging",
     items: [
+      { label: "Templates", href: "/templates", icon: FileText },
       { label: "Broadcasts", href: "/broadcasts", icon: Megaphone },
-      { label: "Drip campaigns", href: "/drips", icon: Droplets },
-      { label: "Templates", href: "/templates", icon: FileText }
+      { label: "Drip campaigns", href: "/drips", icon: Droplets }
     ]
   },
   {
@@ -76,11 +79,6 @@ export const NAV_GROUPS: NavGroup[] = [
     ]
   },
   {
-    key: "insights",
-    label: "Insights",
-    items: [{ label: "Analytics", href: "/analytics", icon: BarChart3 }]
-  },
-  {
     key: "more",
     label: null,
     items: [
@@ -89,12 +87,11 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Settings",
         href: "/settings",
         icon: Settings,
-        // Help lives under /settings but has its own link.
+        // Help lives under /settings but is reached from the account menu.
         match: (pathname) =>
           (pathname === "/settings" || pathname.startsWith("/settings/")) &&
           pathname !== HELP_PATH
-      },
-      { label: "Help", href: HELP_PATH, icon: LifeBuoy }
+      }
     ]
   }
 ];
@@ -112,6 +109,21 @@ export const visibleNavGroups = (isStoreAvailable: boolean) =>
     items: group.items.filter((item) => !item.needsStore || isStoreAvailable)
   })).filter((group) => group.items.length > 0);
 
+/**
+ * Pages that need the whole width: the inbox and the two flow editors
+ * (WhatsApp bot and Instagram; a new flow opens in the same editor). The
+ * sidebar shows icons there whatever was saved, and opening it lays it
+ * over the page for that visit instead of squeezing the page.
+ */
+export const FULL_WIDTH_ROUTES = [
+  "/conversations",
+  "/bot/flows/[canvasId]",
+  "/instagram/[canvasId]"
+];
+
+export const isFullWidthPage = (pathname: string) =>
+  FULL_WIDTH_ROUTES.includes(pathname);
+
 // Pages under Settings, and pages outside the sidebar, by their own name.
 const PAGE_NAMES: Record<string, string> = {
   "/settings/general": "General",
@@ -119,6 +131,7 @@ const PAGE_NAMES: Record<string, string> = {
   "/settings/agents": "Agents",
   "/settings/ai": "AI",
   "/settings/quick-replies": "Quick replies",
+  [HELP_PATH]: "Help",
   "/plans": "Plans",
   "/checkout": "Checkout",
   "/congratulations": "Plan"

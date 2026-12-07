@@ -109,7 +109,7 @@ export default function SettingsPage() {
     onSuccess: () => {
       toast.success("Workspace deleted.");
       clearOrganizations();
-      router.push("/organisations");
+      router.push("/workspaces");
     },
     onError: (error: AxiosError<{ message?: string }>) => {
       toast.error(

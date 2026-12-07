@@ -32,7 +32,7 @@ This note is a durable working map for future Codex turns in this repository. It
   - `/auth/reset-password`
   - `/auth/verify`
 - Non-public pages require hydrated auth state plus token.
-- The login page redirects authenticated users to `/organisations`.
+- The login page redirects authenticated users to `/workspaces`.
 - Most app API behavior requires an active organization because `x-org-id` is attached from organization state.
 
 ## Global Query Behavior
@@ -58,7 +58,7 @@ This note is a durable working map for future Codex turns in this repository. It
   6. Media
   7. Settings
 - Keep the sidebar light themed. Current pattern is white rail, muted labels, subtle hover backgrounds, and primary-tinted active state.
-- `AppLayout` fetches the selected organization and integration status, upserts them into the organization store, and redirects to `/organisations` if there is no active organization after hydration.
+- `AppLayout` fetches the selected organization and integration status, upserts them into the organization store, and redirects to `/workspaces` if there is no active organization after hydration.
 - `AppLayout` also handles plan gating and subscription purchase via organization billing endpoints.
 
 ## Endpoint Map
@@ -118,7 +118,7 @@ Endpoint constants live in `api/endpoints/index.ts`.
   - Builds signup payload as `{ name, email, phoneNumber, password, passwordConfirm }`.
   - After signup, shows email verification state with resend timer.
 - `pages/auth/login.tsx`
-  - On success, calls `setAuth`, clears React Query cache, and redirects to `next` query or `/organisations`.
+  - On success, calls `setAuth`, clears React Query cache, and redirects to `next` query or `/workspaces`.
 - `pages/auth/verify.tsx`
   - Reads `token` and optional `email` query params.
   - Verifies once per token using refs.
@@ -129,7 +129,7 @@ Endpoint constants live in `api/endpoints/index.ts`.
 
 ## Organizations
 
-- `pages/organisations.tsx` is the workspace picker.
+- `pages/workspaces.tsx` is the workspace picker.
 - It loads user organizations with `getMyOrganizations`, stores them, and lets the user create a new organization with `setupOrganization`.
 - Selecting an organization calls `setActiveOrganization`, writes `localStorage.orgId`, then navigates to `/overview`.
 - Logging out clears auth plus organization state.

@@ -201,7 +201,7 @@ export function ConnectedStore({
 
   const { data: templatesData } = useQuery({
     queryKey: ["templates", organizationId],
-    queryFn: getAllTemplates,
+    queryFn: () => getAllTemplates(),
     enabled: Boolean(organizationId)
   });
   const allTemplates = useMemo(

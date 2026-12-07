@@ -89,6 +89,7 @@ import {
   VariableMapping
 } from "@/lib/templateVariables";
 import { whatsappContactName } from "@/lib/inbox";
+import { isTemplateForAccount } from "@/lib/templateNumbers";
 import { cn } from "@/lib/utils";
 import { useWorkspacePaused } from "@/lib/workspacePause";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -174,22 +175,10 @@ export function CreateBroadcastWizard({
   // ---------- data ----------
   const { data: templatesData, isLoading: isTemplatesLoading } = useQuery({
     queryKey: ["templates", orgId],
-    queryFn: getAllTemplates,
+    queryFn: () => getAllTemplates(),
     enabled: open && Boolean(orgId) && can("templates:view"),
     refetchOnMount: "always"
   });
-  const templates = useMemo(
-    () =>
-      (templatesData?.data.templates || []).filter(
-        (template) => template.status.toUpperCase() === "APPROVED"
-      ),
-    [templatesData?.data.templates]
-  );
-  const template: MessageTemplate | undefined = templates.find(
-    (item) => item.templateId === templateId
-  );
-  const isMarketing = template?.category?.toUpperCase() === "MARKETING";
-
   const senders = useMemo(
     () => numbers.filter(isUsableWhatsAppNumber),
     [numbers]
@@ -203,6 +192,53 @@ export function CreateBroadcastWizard({
         : senders.find((number) => !isPaymentBlocked(number));
     if (preferred?.phoneNumberId) setSenderId(preferred.phoneNumberId);
   }, [effectiveNumber, senderId, senders]);
+
+  // Approved, and from the sender's WhatsApp account: a number can only
+  // send its own account's templates.
+  const approvedTemplates = useMemo(
+    () =>
+      (templatesData?.data.templates || []).filter(
+        (template) => template.status.toUpperCase() === "APPROVED"
+      ),
+    [templatesData?.data.templates]
+  );
+  const templates = useMemo(
+    () =>
+      approvedTemplates.filter((template) =>
+        isTemplateForAccount(template, sender?.wabaId)
+      ),
+    [approvedTemplates, sender?.wabaId]
+  );
+  const template: MessageTemplate | undefined = templates.find(
+    (item) => item.templateId === templateId
+  );
+  const isMarketing = template?.category?.toUpperCase() === "MARKETING";
+
+  // Opened with a template ("Use in broadcast"): if the first sender's
+  // account doesn't have it, start on a number whose account does.
+  const matchedLinkedTemplate = useRef(false);
+  useEffect(() => {
+    if (matchedLinkedTemplate.current || !initialTemplateId || duplicateFrom)
+      return;
+    if (!sender || !templatesData) return;
+    matchedLinkedTemplate.current = true;
+    const linked = approvedTemplates.find(
+      (item) => item.templateId === initialTemplateId
+    );
+    if (!linked || isTemplateForAccount(linked, sender.wabaId)) return;
+    const match = senders.find(
+      (number) =>
+        !isPaymentBlocked(number) && isTemplateForAccount(linked, number.wabaId)
+    );
+    if (match) setSenderId(match.phoneNumberId);
+  }, [
+    approvedTemplates,
+    duplicateFrom,
+    initialTemplateId,
+    sender,
+    senders,
+    templatesData
+  ]);
   const senderLabel = sender?.displayPhoneNumber || sender?.phoneNumberId || "";
   const flowName = sender ? effectiveCanvasFor(sender)?.name : undefined;
 
@@ -562,7 +598,11 @@ export function CreateBroadcastWizard({
                     selectedId={templateId}
                     isLoading={isTemplatesLoading}
                     onSelect={(picked) => setTemplateId(picked.templateId)}
-                    emptyText="No approved templates yet. Create one and wait for Meta's approval."
+                    emptyText={
+                      approvedTemplates.length > 0
+                        ? "This number has no approved templates yet. Each WhatsApp account has its own templates."
+                        : "No approved templates yet. Create one and wait for Meta's approval."
+                    }
                   />
                   {template?.category?.toUpperCase() === "UTILITY" && (
                     <p className="flex gap-1.5 text-xs text-muted-foreground">

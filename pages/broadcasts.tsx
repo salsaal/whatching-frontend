@@ -184,7 +184,7 @@ function BroadcastsPageContent() {
   // ---------- templates (for the "no approved template yet" nudge) ----------
   const { data: templatesData } = useQuery({
     queryKey: ["templates", orgId],
-    queryFn: getAllTemplates,
+    queryFn: () => getAllTemplates(),
     enabled: Boolean(orgId) && can("templates:view")
   });
   const hasApprovedTemplate = (templatesData?.data.templates || []).some(

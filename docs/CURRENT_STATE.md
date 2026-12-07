@@ -2,6 +2,15 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Navigation: owner feedback, Workspaces page
+
+- Not pushed when written; ships with the navigation rebuild below (both need the owner's yes).
+- Sidebar: Messaging is Templates, Broadcasts, Drip campaigns; Analytics moved under Overview; the Insights group and Help are gone (Help stays in the account menu); more space above groups and less under labels; no separate active bar. In windows under 800px tall, rows are 28px so all links fit at 1280×720; at 1440×800 they fit at full size.
+- The inbox and the two flow editors keep the sidebar as icons, and expanding it there lays it over the page. Other pages and the saved choice are unchanged.
+- Two numbers: Analytics shows "All numbers" again (2+ numbers). Templates gets a "Templates for" picker when numbers are on 2+ WhatsApp Business accounts; before this, the list mixed all accounts and sync/create always used the default number's. The broadcast wizard and the inbox's Send template now list only the sender's account's templates. The wizard used to offer every account's templates, so a broadcast could fail with "Template not found".
+- Workspaces page redesigned and moved to `/workspaces` (`/organisations` redirects): one list with numbers, last message, unread count and at most one next step, plus search/sort/"Needs setup" from 4 workspaces. Uses backend 61f768d (`activePhoneNumbers`, `lastMessageAt`), which was local only when written; the page works without it.
+- Checked locally with sample data (two numbers on two accounts, 12 workspaces, an unread count) at 1440×800, 1280×720 and 375px.
+
 ## 2026-12-07 — Navigation rebuilt
 
 - Owner-approved plan (items 1–27, no bottom tabs): a labelled, grouped sidebar with the workspace switcher at the top and the account menu pinned at the bottom; icons only below 1280px or when collapsed (remembered); a slim top bar (breadcrumb, inbox shortcut); the number picker moved into the Broadcasts header (Conversations already had its own); the plan moved into the account menu; one banner at a time, including a new "WhatsApp isn't connected" one; Help in the sidebar; the logo goes to Overview; one-workspace users skip the Workspaces page after login; a "Can't reach Whatching" message on the access check; Next's dev indicator off.

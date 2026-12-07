@@ -52,8 +52,10 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@/components/ui/tooltip";
+import { WhatsAppNumberSwitcher } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useStore } from "@/hooks/useStore";
+import { useTemplateNumber } from "@/hooks/useTemplateNumber";
 import { storeTemplateUses } from "@/lib/storePage";
 import AppLayout from "@/layouts/AppLayout";
 import { formatRelative } from "@/lib/displayFormat";
@@ -62,6 +64,10 @@ import {
   isTemplateInReview,
   isTemplateNeedingAttention
 } from "@/lib/statusPresentation";
+import {
+  templateDraftsQueryKey as templateDraftsQueryKeyFor,
+  templatesQueryKey as templatesQueryKeyFor
+} from "@/lib/templateNumbers";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { useTemplateStore } from "@/stores/templateStore";
@@ -210,15 +216,22 @@ function TemplatesPageContent() {
   const activeOrgId = useOrganizationStore(
     (state) => state.activeOrganization?._id
   );
+  // Numbers on two or more WhatsApp Business accounts: the page shows one
+  // number's templates at a time. With one account this is undefined.
+  const templateNumber = useTemplateNumber();
+  const { phoneNumberId } = templateNumber;
   const templatesQueryKey = useMemo(
-    () => ["templates", activeOrgId] as const,
-    [activeOrgId]
+    () => templatesQueryKeyFor(activeOrgId, phoneNumberId),
+    [activeOrgId, phoneNumberId]
   );
   const templateDraftsQueryKey = useMemo(
-    () => ["template-drafts", activeOrgId] as const,
-    [activeOrgId]
+    () => templateDraftsQueryKeyFor(activeOrgId, phoneNumberId),
+    [activeOrgId, phoneNumberId]
   );
-  const templateSyncSessionKey = `${TEMPLATE_SYNC_SESSION_KEY}:${activeOrgId || "none"}`;
+  const templateSyncSessionKey = `${TEMPLATE_SYNC_SESSION_KEY}:${activeOrgId || "none"}${phoneNumberId ? `:${phoneNumberId}` : ""}`;
+  const createHref = phoneNumberId
+    ? { pathname: "/templates/create", query: { number: phoneNumberId } }
+    : "/templates/create";
 
   const {
     data,
@@ -228,8 +241,8 @@ function TemplatesPageContent() {
     refetch: refetchTemplates
   } = useQuery({
     queryKey: templatesQueryKey,
-    queryFn: getAllTemplates,
-    enabled: Boolean(activeOrgId)
+    queryFn: () => getAllTemplates({ phoneNumberId }),
+    enabled: Boolean(activeOrgId) && templateNumber.ready
   });
 
   const {
@@ -238,13 +251,13 @@ function TemplatesPageContent() {
     refetch: refetchDrafts
   } = useQuery({
     queryKey: templateDraftsQueryKey,
-    queryFn: getAllDraftTemplates,
-    enabled: Boolean(activeOrgId) && canManageTemplates
+    queryFn: () => getAllDraftTemplates({ phoneNumberId }),
+    enabled: Boolean(activeOrgId) && canManageTemplates && templateNumber.ready
   });
 
   const { mutate: syncTemplatesMutate, mutateAsync: syncTemplatesAsync } =
     useMutation({
-      mutationFn: syncTemplates,
+      mutationFn: () => syncTemplates({ phoneNumberId }),
       // The page syncs quietly once per visit; only the Sync button says so.
       meta: { showToast: false },
       onSuccess: (response) =>
@@ -384,13 +397,14 @@ function TemplatesPageContent() {
 
   useEffect(() => {
     setTemplates([]);
+    setLastSyncedAt(null);
     bootstrappedOrgIdRef.current = null;
-  }, [activeOrgId, setTemplates]);
+  }, [activeOrgId, phoneNumberId, setTemplates]);
 
   useEffect(() => {
-    if (!activeOrgId || !canManageTemplates) return;
-    if (bootstrappedOrgIdRef.current === activeOrgId) return;
-    bootstrappedOrgIdRef.current = activeOrgId;
+    if (!activeOrgId || !canManageTemplates || !templateNumber.ready) return;
+    if (bootstrappedOrgIdRef.current === templateSyncSessionKey) return;
+    bootstrappedOrgIdRef.current = templateSyncSessionKey;
 
     if (sessionStorage.getItem(templateSyncSessionKey)) return;
 
@@ -406,6 +420,7 @@ function TemplatesPageContent() {
     refetchDrafts,
     refetchTemplates,
     syncTemplatesMutate,
+    templateNumber.ready,
     templateSyncSessionKey
   ]);
 
@@ -458,7 +473,8 @@ function TemplatesPageContent() {
       (item) => item.status.toUpperCase() === "REJECTED"
     ).length
   };
-  const isLoading = isTemplatesLoading || isDraftsLoading;
+  const isLoading =
+    isTemplatesLoading || isDraftsLoading || !templateNumber.ready;
 
   const handleSync = async () => {
     setIsSyncing(true);
@@ -503,7 +519,8 @@ function TemplatesPageContent() {
       pathname: "/templates/create",
       query: {
         duplicate: getTemplateEditId(template),
-        ...(template.source === "draft" ? { source: "draft" } : {})
+        ...(template.source === "draft" ? { source: "draft" } : {}),
+        ...(phoneNumberId ? { number: phoneNumberId } : {})
       }
     });
 
@@ -522,6 +539,15 @@ function TemplatesPageContent() {
             <p className="mt-1 text-sm text-muted-foreground">
               Approved templates can be sent in broadcasts and from the inbox.
             </p>
+            {templateNumber.choices.length > 0 && (
+              <WhatsAppNumberSwitcher
+                className="mt-3 h-9"
+                includeAll={false}
+                prefix="Templates for:"
+                value={phoneNumberId}
+                onValueChange={templateNumber.choose}
+              />
+            )}
             {!isLoading && (
               <p className="mt-2 text-xs text-muted-foreground">
                 {counts.approved} approved · {counts.review} in review ·{" "}
@@ -547,7 +573,7 @@ function TemplatesPageContent() {
             </Button>
             {canManageTemplates ? (
               <Button asChild className="whitespace-nowrap">
-                <Link href="/templates/create">
+                <Link href={createHref}>
                   <FilePlus2 className="size-4" />
                   Create template
                 </Link>
@@ -656,7 +682,7 @@ function TemplatesPageContent() {
             </p>
             {canManageTemplates && (
               <Button asChild>
-                <Link href="/templates/create">Create template</Link>
+                <Link href={createHref}>Create template</Link>
               </Button>
             )}
             <Tooltip>

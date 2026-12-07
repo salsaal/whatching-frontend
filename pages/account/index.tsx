@@ -26,7 +26,7 @@ export default function AccountProfilePage() {
     queryFn: getMe,
     refetchOnMount: "always"
   });
-  // Same key as /organisations, so the list is usually already cached.
+  // Same key as /workspaces, so the list is usually already cached.
   const { data: organizationsData, isLoading: isOrganizationsLoading } =
     useQuery({
       queryKey: ["organizations", storedUser?._id],

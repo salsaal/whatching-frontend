@@ -63,7 +63,7 @@ export default function ResetPassword() {
 
       toast.success("Password reset successful 🔐");
 
-      router.push("/organisations");
+      router.push("/workspaces");
     },
 
     onError: (error: AxiosError<{ message?: string }>) => {

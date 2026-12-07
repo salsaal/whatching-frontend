@@ -185,7 +185,7 @@ const pageMeta: Record<string, PageMeta> = {
     description:
       "Your Whatching plan purchase is being confirmed. Continue to the dashboard or billing settings."
   },
-  "/organisations": {
+  "/workspaces": {
     title: "Workspaces | Whatching",
     description: "Choose or create a workspace for WhatsApp and Instagram."
   },

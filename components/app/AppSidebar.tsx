@@ -44,10 +44,11 @@ function NavLink({
       aria-current={active ? "page" : undefined}
       aria-label={collapsed ? item.label : undefined}
       className={cn(
-        "relative flex h-8 items-center gap-3 rounded-md text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        // Shorter rows in windows under 800px tall, so every link fits.
+        "relative flex h-8 items-center gap-2.5 rounded-md text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(max-height:799px)]:h-7",
         collapsed ? "justify-center" : "px-2.5",
         active
-          ? "bg-primary/10 font-semibold text-primary before:absolute before:top-1.5 before:bottom-1.5 before:-left-2 before:w-1 before:rounded-r before:bg-primary"
+          ? "bg-primary/10 font-semibold text-primary"
           : "font-medium text-slate-600 hover:bg-muted hover:text-foreground"
       )}
     >
@@ -169,7 +170,7 @@ export function AppSidebar({
       <nav
         aria-label="Main"
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto py-2",
+          "min-h-0 flex-1 overflow-y-auto py-2 [@media(max-height:799px)]:py-1.5",
           collapsed ? "px-3" : "px-2.5"
         )}
       >
@@ -177,12 +178,15 @@ export function AppSidebar({
           <div
             key={group.key}
             className={cn(
-              index > 0 && (collapsed ? "mt-2 border-t pt-2" : "mt-2"),
+              index > 0 &&
+                (collapsed
+                  ? "mt-2 border-t pt-2"
+                  : "mt-4 [@media(max-height:799px)]:mt-3"),
               index > 0 && !group.label && !collapsed && "border-t pt-2"
             )}
           >
             {group.label && !collapsed && (
-              <p className="px-2.5 pb-0.5 text-[11px] leading-4 font-semibold tracking-wide text-muted-foreground uppercase">
+              <p className="px-2.5 pb-1 text-[11px] leading-4 font-semibold tracking-wide text-slate-500 uppercase">
                 {group.label}
               </p>
             )}

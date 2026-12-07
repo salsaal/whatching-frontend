@@ -15,18 +15,42 @@ import {
 } from "../types/templates.type";
 import { ApiResponse } from "../types/api";
 
-export const getAllTemplates = async (): Promise<TemplatesResponse> => {
-  const res = await api.get<TemplatesResponse>(TEMPLATE_ENDPOINTS.GET_ALL);
+// Templates belong to a WhatsApp Business account. Passing a number picks
+// that number's account; without one the backend uses every account for
+// the list and the default number's account for sync and create.
+type TemplateAccountOptions = { phoneNumberId?: string };
+const accountParams = (options?: TemplateAccountOptions) =>
+  options?.phoneNumberId
+    ? { params: { phoneNumberId: options.phoneNumberId } }
+    : undefined;
+
+export const getAllTemplates = async (
+  options?: TemplateAccountOptions
+): Promise<TemplatesResponse> => {
+  const res = await api.get<TemplatesResponse>(
+    TEMPLATE_ENDPOINTS.GET_ALL,
+    accountParams(options)
+  );
   return res.data;
 };
 
-export const syncTemplates = async (): Promise<SyncTemplatesResponse> => {
-  const res = await api.post<SyncTemplatesResponse>(TEMPLATE_ENDPOINTS.SYNC);
+export const syncTemplates = async (
+  options?: TemplateAccountOptions
+): Promise<SyncTemplatesResponse> => {
+  const res = await api.post<SyncTemplatesResponse>(
+    TEMPLATE_ENDPOINTS.SYNC,
+    options?.phoneNumberId ? { phoneNumberId: options.phoneNumberId } : {}
+  );
   return res.data;
 };
 
-export const getAllDraftTemplates = async (): Promise<DraftsResponse> => {
-  const res = await api.get<DraftsResponse>(TEMPLATE_ENDPOINTS.DRAFTS);
+export const getAllDraftTemplates = async (
+  options?: TemplateAccountOptions
+): Promise<DraftsResponse> => {
+  const res = await api.get<DraftsResponse>(
+    TEMPLATE_ENDPOINTS.DRAFTS,
+    accountParams(options)
+  );
   return res.data;
 };
 

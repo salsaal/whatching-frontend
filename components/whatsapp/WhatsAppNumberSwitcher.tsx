@@ -133,13 +133,16 @@ export function WhatsAppNumberSwitcher({
   includeAll = true,
   value,
   onValueChange,
-  showManage = false
+  showManage = false,
+  prefix
 }: {
   className?: string;
   includeAll?: boolean;
   value?: string;
   onValueChange?: (value: string) => void;
   showManage?: boolean;
+  /** Words before the number, e.g. "Templates for:". */
+  prefix?: string;
 }) {
   const router = useRouter();
   const {
@@ -168,7 +171,7 @@ export function WhatsAppNumberSwitcher({
     >
       <SelectTrigger
         className={cn("w-auto max-w-72 min-w-44 bg-white", className)}
-        aria-label="WhatsApp number"
+        aria-label={prefix ? `${prefix} WhatsApp number` : "WhatsApp number"}
         title={
           current
             ? `${numberName(current)} · ${current.displayPhoneNumber || ""}`
@@ -176,6 +179,9 @@ export function WhatsAppNumberSwitcher({
         }
       >
         <MessageCircle className="size-4 shrink-0 text-emerald-600" />
+        {prefix && (
+          <span className="shrink-0 text-muted-foreground">{prefix}</span>
+        )}
         <SelectValue
           placeholder={isLoading ? "Loading numbers..." : "Choose a number"}
         >

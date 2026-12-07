@@ -63,7 +63,7 @@ export default function LoginPage() {
 
       // 🔥 REDIRECT
       // The Workspaces page opens the only workspace straight away.
-      router.push((router.query.next as string) || "/organisations?from=login");
+      router.push((router.query.next as string) || "/workspaces?from=login");
     },
 
     onError: async (error: AxiosError<{ message?: string }>, variables) => {

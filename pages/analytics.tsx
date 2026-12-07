@@ -40,6 +40,7 @@ import { SpendHeroCard } from "@/components/analytics/SpendHeroCard";
 import { TemplateResultsCard } from "@/components/analytics/TemplateResultsCard";
 import { VolumeSummaryCard } from "@/components/analytics/VolumeSummaryCard";
 import { PermissionGate } from "@/components/common/NoAccess";
+import { useWhatsAppNumberContext } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
@@ -73,6 +74,8 @@ function AnalyticsPageContent() {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   const [range, setRange] = useState<AnalyticsRange>("30d");
   const { isOwnerOrAdmin } = useCurrentMembership();
+  // With two or more numbers, say this page adds them all up.
+  const { numbers } = useWhatsAppNumberContext();
   const timezone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     []
@@ -120,6 +123,14 @@ function AnalyticsPageContent() {
             <p className="mt-1 text-sm text-muted-foreground">
               How your messages and broadcasts did
             </p>
+            {numbers.length > 1 && (
+              <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                  All numbers
+                </span>
+                Every number in this workspace, together.
+              </p>
+            )}
           </div>
           <div
             role="group"

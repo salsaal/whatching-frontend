@@ -235,7 +235,7 @@ export function WorkspaceSwitcher({
           )}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => router.push("/organisations")}>
+        <DropdownMenuItem onSelect={() => router.push("/workspaces")}>
           All workspaces
         </DropdownMenuItem>
       </DropdownMenuContent>

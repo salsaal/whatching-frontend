@@ -60,6 +60,12 @@ const nextConfig: NextConfig = {
         destination: "https://wordpress.org/plugins/whatching-cart-recovery/",
         permanent: false
       },
+      // The workspace list's address (bookmarks and older links).
+      {
+        source: "/organisations",
+        destination: "/workspaces",
+        permanent: true
+      },
       // Profile and password moved out of the org into the account area.
       { source: "/profile", destination: "/account", permanent: true },
       {

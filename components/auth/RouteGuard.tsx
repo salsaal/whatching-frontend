@@ -44,7 +44,7 @@ export default function RouteGuard({ children }: RouteGuardProps) {
     }
 
     if (isAuthenticated && token) {
-      router.replace("/organisations");
+      router.replace("/workspaces");
     }
   }, [hasHydrated, isAuthenticated, publicRoute, router, token]);
 

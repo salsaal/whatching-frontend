@@ -55,8 +55,14 @@ vi.mock("@/layouts/AppLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>
 }));
 
-const { breadcrumbFor, isNavItemActive, NAV_GROUPS, visibleNavGroups } =
-  await import("@/components/app/navigation");
+const {
+  breadcrumbFor,
+  FULL_WIDTH_ROUTES,
+  isFullWidthPage,
+  isNavItemActive,
+  NAV_GROUPS,
+  visibleNavGroups
+} = await import("@/components/app/navigation");
 const { pickAppBanner } = await import("@/lib/appBanner");
 const sidebar = await import("@/lib/sidebarState");
 const { WorkspaceSwitcher } = await import(
@@ -113,24 +119,25 @@ afterEach(() => {
 });
 
 describe("the sidebar's groups", () => {
-  it("puts Overview first, then Inbox, Messaging, Automation, Growth, Insights", () => {
+  it("puts Overview and Analytics first, then Inbox, Messaging, Automation, Growth", () => {
     expect(NAV_GROUPS.map((group) => group.label)).toEqual([
       null,
       "Inbox",
       "Messaging",
       "Automation",
       "Growth",
-      "Insights",
       null
     ]);
-    expect(NAV_GROUPS[1].items.map((item) => item.label)).toEqual([
-      "Conversations",
-      "Contacts"
-    ]);
-    expect(NAV_GROUPS[6].items.map((item) => item.label)).toEqual([
-      "Media",
-      "Settings",
-      "Help"
+    expect(
+      NAV_GROUPS.map((group) => group.items.map((item) => item.label))
+    ).toEqual([
+      ["Overview", "Analytics"],
+      ["Conversations", "Contacts"],
+      ["Templates", "Broadcasts", "Drip campaigns"],
+      ["WhatsApp bot", "Instagram"],
+      ["Meta Ads", "Store"],
+      // Help is in the account menu, not the sidebar.
+      ["Media", "Settings"]
     ]);
   });
 
@@ -143,13 +150,28 @@ describe("the sidebar's groups", () => {
     expect(growth(true)).toEqual(["Meta Ads", "Store"]);
   });
 
-  it("marks Help, not Settings, on the help page", () => {
-    const more = NAV_GROUPS[6].items;
-    const settings = more.find((item) => item.label === "Settings")!;
-    const help = more.find((item) => item.label === "Help")!;
+  it("marks nothing on the help page, which the account menu opens", () => {
+    const pathname = "/settings/help";
+    const settings = NAV_GROUPS.flatMap((group) => group.items).find(
+      (item) => item.label === "Settings"
+    )!;
     expect(isNavItemActive(settings, "/settings/billing")).toBe(true);
-    expect(isNavItemActive(settings, "/settings/help")).toBe(false);
-    expect(isNavItemActive(help, "/settings/help")).toBe(true);
+    expect(
+      NAV_GROUPS.flatMap((group) => group.items).some((item) =>
+        isNavItemActive(item, pathname)
+      )
+    ).toBe(false);
+  });
+
+  it("lays the sidebar over the inbox and the flow editors", () => {
+    expect(FULL_WIDTH_ROUTES).toEqual([
+      "/conversations",
+      "/bot/flows/[canvasId]",
+      "/instagram/[canvasId]"
+    ]);
+    expect(isFullWidthPage("/bot/flows/[canvasId]")).toBe(true);
+    expect(isFullWidthPage("/bot/flows")).toBe(false);
+    expect(isFullWidthPage("/drips/new")).toBe(false);
   });
 
   it("says where you are in the top bar", () => {
@@ -159,6 +181,7 @@ describe("the sidebar's groups", () => {
       "Broadcasts"
     ]);
     expect(breadcrumbFor("/overview")).toEqual(["Overview"]);
+    expect(breadcrumbFor("/analytics")).toEqual(["Analytics"]);
     expect(breadcrumbFor("/settings/billing")).toEqual([
       "Settings",
       "Plan & billing"
@@ -306,7 +329,7 @@ describe("the workspace switcher", () => {
 });
 
 describe("the sidebar", () => {
-  it("groups the links, marks the page, counts unread chats and links Help", async () => {
+  it("groups the links, marks the page and counts unread chats", async () => {
     withQueries(<AppSidebar isStoreAvailable={false} unreadBadge="3" />);
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByText("Messaging")).toBeTruthy();
@@ -316,9 +339,7 @@ describe("the sidebar", () => {
         .getAttribute("aria-current")
     ).toBe("page");
     expect(within(nav).getByLabelText("3 unread chats")).toBeTruthy();
-    expect(
-      within(nav).getByRole("link", { name: "Help" }).getAttribute("href")
-    ).toBe("/settings/help");
+    expect(within(nav).queryByRole("link", { name: "Help" })).toBe(null);
     expect(within(nav).queryByText("Store")).toBe(null);
     // The logo goes home.
     expect(

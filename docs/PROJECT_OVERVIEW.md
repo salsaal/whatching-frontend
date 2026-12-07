@@ -98,7 +98,7 @@ Current route files:
 - `/` redirects to `/overview`.
 - `/auth/login`, `/auth/signup`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/verify`.
 - `/verify/[token]` and `/reset-password/[token]` handle token links from backend emails.
-- `/organisations` manages organization selection/setup.
+- `/workspaces` manages organization selection/setup.
 - `/overview` shows workspace overview and Meta/WhatsApp embedded signup integration.
 - `/templates` and `/templates/create`, `/templates/[templateId]`.
 - `/broadcasts` and `/broadcasts/[broadcastId]`.

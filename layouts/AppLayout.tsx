@@ -10,7 +10,7 @@ import {
 } from "@/client-api/functions/organizations";
 import { UserAvatar, UserMenu } from "@/components/account/UserMenu";
 import { AppSidebar } from "@/components/app/AppSidebar";
-import { breadcrumbFor } from "@/components/app/navigation";
+import { breadcrumbFor, isFullWidthPage } from "@/components/app/navigation";
 import { WorkspacePausedNotice } from "@/components/app/WorkspacePausedNotice";
 import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
 import { Button } from "@/components/ui/button";
@@ -201,7 +201,7 @@ export default function AppLayout({
     }
   }, [integrationData, setIntegration]);
 
-  // A full page load (typing /broadcasts) must not bounce to /organisations
+  // A full page load (typing /broadcasts) must not bounce to /workspaces
   // just because the selection wasn't in the store yet. Wait for both
   // persisted stores, try to restore the last organisation (from the saved
   // list, else the server), and only then redirect.
@@ -223,7 +223,7 @@ export default function AppLayout({
       return;
     }
     if (!savedId || !hasToken) {
-      router.replace("/organisations");
+      router.replace("/workspaces");
       return;
     }
     getMyOrganizations()
@@ -232,9 +232,9 @@ export default function AppLayout({
         const found = list.find((item) => item._id === savedId);
         setOrganizations(list);
         if (found) setActiveOrganization(found);
-        else router.replace("/organisations");
+        else router.replace("/workspaces");
       })
-      .catch(() => router.replace("/organisations"));
+      .catch(() => router.replace("/workspaces"));
   }, [
     activeOrganization,
     authHydrated,
@@ -251,7 +251,42 @@ export default function AppLayout({
   const unreadChatBadge = formatUnreadBadge(
     useInboxUnreadStore(selectUnreadChatCount)
   );
-  const collapsed = useSidebarCollapsed();
+  const savedCollapsed = useSidebarCollapsed();
+  // The inbox and flow editors keep the sidebar as icons; "Show labels"
+  // there lays it over the page until a click back on the page, Escape or
+  // leaving. The saved choice for other pages isn't touched.
+  const isFullWidth = isFullWidthPage(router.pathname);
+  const [sidebarOverlay, setSidebarOverlay] = useState(false);
+  const collapsed = isFullWidth ? !sidebarOverlay : savedCollapsed;
+  const asideRef = useRef<HTMLElement>(null);
+  const overlayWasOpen = useRef(false);
+  useEffect(() => {
+    if (!sidebarOverlay) {
+      // Closed after being open: back to the button that opened it.
+      if (overlayWasOpen.current) {
+        overlayWasOpen.current = false;
+        asideRef.current
+          ?.querySelector<HTMLElement>('[aria-label="Show labels"]')
+          ?.focus();
+      }
+      return;
+    }
+    overlayWasOpen.current = true;
+    // Into the links: the current page's, else the first.
+    const links = asideRef.current?.querySelector("nav");
+    (
+      links?.querySelector<HTMLElement>('[aria-current="page"]') ||
+      links?.querySelector<HTMLElement>("a")
+    )?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      // A menu open inside the sidebar handles its own Escape first.
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setSidebarOverlay(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOverlay]);
   const crumbs = breadcrumbFor(router.pathname);
   // "Plan: Pro · Change" in the account menu (Shopify: manage it there).
   const planMenu = {
@@ -396,16 +431,29 @@ export default function AppLayout({
   return (
     <AppMenuProvider value={openMobileMenu}>
       <div className="min-h-screen bg-[#f7faf8] text-foreground">
+        {isFullWidth && sidebarOverlay && (
+          <div
+            aria-hidden
+            className="fixed inset-0 z-30 hidden bg-slate-900/10 lg:block"
+            onClick={() => setSidebarOverlay(false)}
+          />
+        )}
         <aside
+          ref={asideRef}
           aria-label="Sidebar"
           className={cn(
             "fixed inset-y-0 left-0 z-40 hidden border-r bg-white transition-[width] duration-200 lg:block",
-            collapsed ? "w-[72px]" : "w-60"
+            collapsed ? "w-[72px]" : "w-60",
+            isFullWidth && sidebarOverlay && "shadow-xl"
           )}
         >
           <AppSidebar
             collapsed={collapsed}
-            onToggle={toggleSidebar}
+            onToggle={
+              isFullWidth
+                ? () => setSidebarOverlay((open) => !open)
+                : toggleSidebar
+            }
             unreadBadge={unreadChatBadge}
             isStoreAvailable={isStoreAvailable}
             plan={planMenu}
@@ -415,7 +463,7 @@ export default function AppLayout({
         <div
           className={cn(
             "transition-[padding] duration-200",
-            collapsed ? "lg:pl-[72px]" : "lg:pl-60",
+            isFullWidth || collapsed ? "lg:pl-[72px]" : "lg:pl-60",
             pausedOnFullPage && "flex h-dvh flex-col"
           )}
         >

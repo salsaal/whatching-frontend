@@ -22,7 +22,7 @@ Browser UI:
 - `NuqsAdapter`;
 - `RouteGuard`.
 
-`components/auth/RouteGuard.tsx` treats auth pages, `/verify/*`, `/reset-password/*`, and `/404` as public. Authenticated users on `/auth/login` are redirected to `/organisations`; unauthenticated users on private pages are redirected to login with `next`.
+`components/auth/RouteGuard.tsx` treats auth pages, `/verify/*`, `/reset-password/*`, and `/404` as public. Authenticated users on `/auth/login` are redirected to `/workspaces`; unauthenticated users on private pages are redirected to login with `next`.
 
 `layouts/AppLayout.tsx` is the authenticated shell. It owns the sidebar, mobile nav, organization/integration refresh, no-plan/cancelled-plan banners, logout confirmation, and global WhatsApp number switcher in the header. Plan selection and billing checkout are route-owned by `pages/plans.tsx`, `pages/checkout.tsx`, and `pages/congratulations.tsx`.
 

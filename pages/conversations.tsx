@@ -206,6 +206,7 @@ import {
   insertQuickReply,
   matchQuickReplies
 } from "@/lib/quickReplies";
+import { isTemplateForAccount } from "@/lib/templateNumbers";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { MobileMenuButton } from "@/layouts/AppMenuContext";
@@ -1622,7 +1623,7 @@ function ConversationsPageContent() {
     // Same org-scoped key as the Templates page, refetched on open so a
     // just-approved template shows up.
     queryKey: ["templates", activeOrganization?._id],
-    queryFn: getAllTemplates,
+    queryFn: () => getAllTemplates(),
     enabled:
       Boolean(activeOrganization?._id && isTemplateModalOpen) &&
       can("templates:view"),
@@ -2331,6 +2332,21 @@ function ConversationsPageContent() {
         ? selectedPhoneNumberId
         : undefined
       : conversationSenderPhoneNumberId;
+  // A number sends only its own WhatsApp account's templates.
+  const templateSenderWabaId =
+    numbers.find(
+      (number) => number.phoneNumberId === templateSenderPhoneNumberId
+    )?.wabaId ||
+    (templateMode === "contact"
+      ? undefined
+      : contextConversation?.whatsappSender?.wabaId);
+  const senderTemplates = useMemo(
+    () =>
+      approvedTemplates.filter((template) =>
+        isTemplateForAccount(template, templateSenderWabaId)
+      ),
+    [approvedTemplates, templateSenderWabaId]
+  );
   const { data: templateTriggersData, error: templateTriggersError } = useQuery(
     {
       queryKey: ["bot-canvas-triggers", templateSenderPhoneNumberId],
@@ -2567,6 +2583,10 @@ function ConversationsPageContent() {
   const submitTemplate = () => {
     if (!selectedTemplate) {
       toast.error("Select an approved template first.");
+      return;
+    }
+    if (!isTemplateForAccount(selectedTemplate, templateSenderWabaId)) {
+      toast.error("Pick one of this number's templates.");
       return;
     }
 
@@ -4053,7 +4073,7 @@ function ConversationsPageContent() {
             <div className="space-y-2">
               <Label>Template</Label>
               <TemplatePickerList
-                templates={approvedTemplates}
+                templates={senderTemplates}
                 selectedId={selectedTemplate?.templateId}
                 isLoading={isTemplatesLoading}
                 onSelect={(template) => handleTemplateChange(template._id)}

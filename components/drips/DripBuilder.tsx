@@ -262,7 +262,7 @@ export function DripBuilder({
   // ---------- templates ----------
   const { data: templatesData, isLoading: isTemplatesLoading } = useQuery({
     queryKey: ["templates", orgId],
-    queryFn: getAllTemplates,
+    queryFn: () => getAllTemplates(),
     enabled: Boolean(orgId) && can("templates:view"),
     refetchOnMount: "always"
   });
