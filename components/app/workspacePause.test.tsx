@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Broadcast } from "@/client-api/types/broadcasts.type";
 import { WorkspacePausedNotice } from "@/components/app/WorkspacePausedNotice";
-import { setBroadcastRetryPreference } from "@/lib/broadcastRetryPreference";
+import { formatDateTime } from "@/lib/displayFormat";
 import { isWorkspacePaused, useWorkspacePaused } from "@/lib/workspacePause";
 import { Organization, useOrganizationStore } from "@/stores/organizationStore";
 
@@ -23,7 +23,7 @@ vi.mock("@/client-api/functions/broadcasts", () => ({
   startBroadcast: vi.fn()
 }));
 
-const { useAutoConsentRetry } = await import(
+const { messagingLimitResumeText, useRetryConsent } = await import(
   "@/components/broadcasts/BroadcastActions"
 );
 
@@ -76,24 +76,46 @@ describe("paused workspace", () => {
     ).toBe("/settings/help");
   });
 
-  it("holds an automatic broadcast retry until the workspace is unpaused", async () => {
-    const waiting = [
-      {
-        _id: "b1",
-        status: "paused_limit",
-        messagingLimitRetry: { status: "awaiting_consent" }
-      } as Broadcast
-    ];
-    setBroadcastRetryPreference("b1", true);
+  it("holds Retry while the workspace is paused, and never resumes on its own", async () => {
     setPaused("2026-11-27T10:00:00.000Z");
-
-    const { result } = renderHook(() => useAutoConsentRetry(waiting), {
-      wrapper
-    });
+    const { result } = renderHook(() => useRetryConsent(), { wrapper });
     expect(result.current.isPaused).toBe(true);
-    expect(consent).not.toHaveBeenCalled();
 
     setPaused(null);
+    expect(result.current.isPaused).toBe(false);
+    // The server approves broadcasts set to retry; the app never does.
+    expect(consent).not.toHaveBeenCalled();
+    act(() => result.current.consent("b1"));
     await vi.waitFor(() => expect(consent).toHaveBeenCalledWith("b1"));
+  });
+
+  it("says when a broadcast paused at Meta's limit resumes", () => {
+    const scheduledAt = "2026-12-08T09:30:00.000Z";
+    expect(
+      messagingLimitResumeText({
+        status: "paused_limit",
+        messagingLimitRetry: {
+          status: "scheduled",
+          scheduledAt,
+          detectedAt: "2026-12-07T09:30:00.000Z",
+          eligibleAt: scheduledAt,
+          attempt: 1
+        }
+      } as Broadcast)
+    ).toBe(
+      `Paused at Meta's daily limit. Resumes automatically on ${formatDateTime(scheduledAt)}.`
+    );
+    // Waiting for Retry: no date to give.
+    expect(
+      messagingLimitResumeText({
+        status: "paused_limit",
+        messagingLimitRetry: {
+          status: "awaiting_consent",
+          detectedAt: "2026-12-07T09:30:00.000Z",
+          eligibleAt: scheduledAt,
+          attempt: 1
+        }
+      } as Broadcast)
+    ).toBe(null);
   });
 });

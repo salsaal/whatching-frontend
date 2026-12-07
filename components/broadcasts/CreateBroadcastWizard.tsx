@@ -76,7 +76,6 @@ import {
   hasAudienceSelection,
   warningText
 } from "@/lib/broadcastAudience";
-import { setBroadcastRetryPreference } from "@/lib/broadcastRetryPreference";
 import { isStopPromotionsLabel } from "@/lib/drips";
 import { formatCount, humanizeTemplateName } from "@/lib/displayFormat";
 import {
@@ -160,7 +159,10 @@ export function CreateBroadcastWizard({
   );
   const [mappings, setMappings] = useState<Record<string, VariableMapping>>({});
   const [routePicks, setRoutePicks] = useState<Record<number, string>>({});
-  const [retryOnLimit, setRetryOnLimit] = useState(true);
+  // On by default; a duplicate keeps the original's choice.
+  const [retryOnLimit, setRetryOnLimit] = useState(
+    duplicateFrom?.retryOnMessagingLimit ?? true
+  );
   const [retryOnEngagement, setRetryOnEngagement] = useState(true);
   const [schedule, setSchedule] = useState<ScheduleValue>(DEFAULT_SCHEDULE);
   const [previewContactId, setPreviewContactId] = useState(SAMPLE_CONTACT);
@@ -370,6 +372,8 @@ export function CreateBroadcastWizard({
         retryOnRecipientEngagementLimit: isMarketing
           ? retryOnEngagement
           : false,
+        // The server approves each messaging-limit pause when this is on.
+        retryOnMessagingLimit: retryOnLimit,
         ...(quickReplyButtons.length
           ? {
               quickReplyRoutes: resolveQuickReplyRoutes(
@@ -382,7 +386,6 @@ export function CreateBroadcastWizard({
           : {})
       });
       const broadcastId = created.data.broadcast._id;
-      setBroadcastRetryPreference(broadcastId, retryOnLimit);
       if (mode === "draft") return { broadcastId, started: false, message: "" };
       try {
         const started = await startBroadcast({

@@ -38,7 +38,7 @@ import {
   CancelBroadcastDialog,
   retryingPillClass,
   StartBroadcastDialog,
-  useAutoConsentRetry
+  useRetryConsent
 } from "@/components/broadcasts/BroadcastActions";
 import { CreateBroadcastWizard } from "@/components/broadcasts/CreateBroadcastWizard";
 import { PermissionGate } from "@/components/common/NoAccess";
@@ -235,7 +235,7 @@ function BroadcastsPageContent() {
       .forEach((broadcast) => unique.set(broadcast._id, broadcast));
     return Array.from(unique.values());
   }, [data?.pages]);
-  const { consent, isConsenting, isPaused } = useAutoConsentRetry(broadcasts);
+  const { consent, isConsenting, isPaused } = useRetryConsent();
 
   useEffect(() => {
     const sentinel = loadMoreRef.current;

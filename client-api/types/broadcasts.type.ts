@@ -65,6 +65,11 @@ export interface Broadcast {
     lastFailureMessage?: string;
   };
   retryOnRecipientEngagementLimit?: boolean;
+  /**
+   * "Retry after a Meta messaging-limit pause": the server approves each
+   * pause at once, for the end of Meta's 24-hour window.
+   */
+  retryOnMessagingLimit?: boolean;
   createdBy?: {
     _id: string;
     name: string;
@@ -178,6 +183,7 @@ export interface CreateBroadcastPayload {
     triggerKey: string;
   }>;
   retryOnRecipientEngagementLimit?: boolean;
+  retryOnMessagingLimit?: boolean;
 }
 
 export interface BroadcastListParams {

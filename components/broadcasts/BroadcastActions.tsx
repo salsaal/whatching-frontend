@@ -38,12 +38,8 @@ import {
   DialogTitle
 } from "@/components/ui/dialog";
 import { describeAudience, warningText } from "@/lib/broadcastAudience";
-import {
-  hasBroadcastRetryPreference,
-  setBroadcastRetryPreference
-} from "@/lib/broadcastRetryPreference";
 import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
-import { formatCount } from "@/lib/displayFormat";
+import { formatCount, formatDateTime } from "@/lib/displayFormat";
 import { isBroadcastSending } from "@/lib/statusPresentation";
 import { cn } from "@/lib/utils";
 import { useWorkspacePaused } from "@/lib/workspacePause";
@@ -340,42 +336,41 @@ export function CancelBroadcastDialog({
 }
 
 /**
- * Grants the messaging-limit retry for broadcasts created with "Retry after
- * a Meta messaging-limit pause" on (a per-browser preference), as soon as
- * the backend asks for consent.
+ * "Retry unfinished" for a broadcast Meta paused at its messaging limit
+ * ("awaiting_consent"). Broadcasts created with the retry switch on are
+ * approved by the server, so they never wait here.
  */
-export function useAutoConsentRetry(broadcasts: Broadcast[]) {
+export function useRetryConsent() {
   const queryClient = useQueryClient();
-  // While the workspace is paused the consent would only get a 403 and
-  // drop the preference; holding off keeps it for after the unpause.
+  // While the workspace is paused the backend refuses (403).
   const isPaused = useWorkspacePaused();
   const { mutate, isPending } = useMutation({
     mutationFn: consentToBroadcastMessagingLimitRetry,
     meta: { showToast: false },
     onSuccess: async (response) => {
       toast.success(response.message);
-      setBroadcastRetryPreference(response.data.broadcastId, false);
       await queryClient.invalidateQueries({ queryKey: ["broadcasts"] });
       await queryClient.invalidateQueries({ queryKey: ["broadcast-detail"] });
     },
-    onError: (failure, broadcastId) => {
-      setBroadcastRetryPreference(broadcastId, false);
-      toast.error(errorMessage(failure, "Couldn't resume this broadcast."));
-    }
+    onError: (failure) =>
+      toast.error(errorMessage(failure, "Couldn't resume this broadcast."))
   });
-
-  useEffect(() => {
-    const candidate = broadcasts.find(
-      (broadcast) =>
-        broadcast.status === "paused_limit" &&
-        broadcast.messagingLimitRetry?.status === "awaiting_consent" &&
-        hasBroadcastRetryPreference(broadcast._id)
-    );
-    if (candidate && !isPending && !isPaused) mutate(candidate._id);
-  }, [broadcasts, isPaused, isPending, mutate]);
 
   return { consent: mutate, isConsenting: isPending, isPaused };
 }
+
+/**
+ * Paused at Meta's daily limit with the retry approved: when it resumes.
+ * Null otherwise.
+ */
+export const messagingLimitResumeText = (
+  broadcast: Pick<Broadcast, "status" | "messagingLimitRetry">
+) =>
+  broadcast.status === "paused_limit" &&
+  broadcast.messagingLimitRetry?.status === "scheduled" &&
+  broadcast.messagingLimitRetry.scheduledAt
+    ? `Paused at Meta's daily limit. Resumes automatically on ${formatDateTime(broadcast.messagingLimitRetry.scheduledAt)}.`
+    : null;
 
 /** Which actions a broadcast offers, by status (list and details agree). */
 export const broadcastActionsFor = (broadcast: Broadcast) => {

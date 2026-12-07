@@ -37,7 +37,8 @@ import {
   CancelBroadcastDialog,
   EstimatedAudience,
   StartBroadcastDialog,
-  useAutoConsentRetry
+  messagingLimitResumeText,
+  useRetryConsent
 } from "@/components/broadcasts/BroadcastActions";
 import { PermissionGate } from "@/components/common/NoAccess";
 import { BroadcastStatusBadge } from "@/components/shared/StatusBadges";
@@ -285,9 +286,7 @@ function BroadcastDetailsPageContent() {
   const actions = broadcast ? broadcastActionsFor(broadcast) : null;
   const failureReasons = firstPage?.failureReasons || [];
   const warnings = firstPage?.warnings || [];
-  const { consent, isConsenting, isPaused } = useAutoConsentRetry(
-    useMemo(() => (broadcast ? [broadcast] : []), [broadcast])
-  );
+  const { consent, isConsenting, isPaused } = useRetryConsent();
 
   const { data: templateData } = useQuery({
     queryKey: ["template-detail", "meta", broadcast?.template?.templateId],
@@ -535,6 +534,12 @@ function BroadcastDetailsPageContent() {
                 </div>
               </div>
 
+              {messagingLimitResumeText(broadcast) && (
+                <div className="mt-4 flex gap-2 rounded-md border bg-muted/40 p-3 text-sm">
+                  <PauseCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <p>{messagingLimitResumeText(broadcast)}</p>
+                </div>
+              )}
               {(broadcast.lastError ||
                 broadcast.messagingLimitRetry?.lastFailureMessage) && (
                 <div className="mt-4 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

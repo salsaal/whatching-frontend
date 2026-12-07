@@ -2,6 +2,12 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Messaging-limit retry approved by the server
+
+- For backend 65db571: the broadcast wizard sends `retryOnMessagingLimit`, and the server approves each Meta messaging-limit pause for those broadcasts, so nobody needs to open the app. The browser-storage preference (`lib/broadcastRetryPreference.ts`) and the app's automatic approval are removed; Retry stays for broadcasts waiting for it.
+- Broadcasts created before the backend deploy (or before this change) don't carry the flag, so a limit pause on them waits for Retry, even where this browser used to approve it.
+- The detail page says when a paused broadcast resumes. Duplicate keeps the retry choice.
+
 ## 2026-12-07 — Why Meta rejected a template
 
 - For backend 0093e94 (the owner's request): rejected templates show Meta's reason on the Templates list, and the edit page explains why and what to change, with links. Drafts whose submit failed show that reason too. Older rejections with only a code get it in words; with nothing, the old line stays.

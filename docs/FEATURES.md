@@ -68,6 +68,7 @@ This file lists functionality visible in the current frontend and contracts pres
 - The specific-subscriber picker scrolls inside the create form while the create/cancel actions remain fixed.
 - The audience picker is `components/broadcasts/AudiencePicker.tsx` (data in `useAudienceSources`), shared with drips.
 - A template's "Stop promotions" quick reply is never routed to a flow (wizard and inbox): a tap stops offers by itself.
+- "Retry after a Meta messaging-limit pause" (wizard, on by default; a duplicate keeps the original's choice) is sent as `retryOnMessagingLimit` on create (backend 65db571). The server approves each limit pause at once for the end of Meta's 24-hour window, and the detail page says "Paused at Meta's daily limit. Resumes automatically on {date}." Broadcasts without it wait in `awaiting_consent` for the Retry button (`useRetryConsent`, held while the workspace is paused). The old per-browser preference and the app's automatic approval are gone.
 
 ## Drip Campaigns
 
