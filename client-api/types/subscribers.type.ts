@@ -98,7 +98,8 @@ export interface UpdateSubscriberPayload extends Partial<SubscriberPayload> {
 export interface SubscriberPayload {
   phoneNumber: string;
   countryIso?: string;
-  firstName: string;
+  /** Optional: a contact can be saved with just a number. */
+  firstName?: string;
   lastName?: string;
   tags?: string[];
 }
@@ -106,6 +107,51 @@ export interface SubscriberPayload {
 export interface ImportSubscribersPayload {
   dryRun: boolean;
   subscribers: SubscriberPayload[];
+  /** The country for numbers written without a country code. */
+  countryIso?: string;
+}
+
+/** Why the import left a row out. */
+export type ImportSkipReason =
+  | "invalid_phone_number"
+  | "duplicate_in_batch"
+  | (string & {});
+
+export type ContactSort = "recent" | "name" | "added";
+
+/**
+ * The Contacts list's search and filters. The same fields go to the list,
+ * the export and "all matching" bulk actions, so they always agree.
+ */
+export interface ContactFilter {
+  channel?: "all" | "whatsapp" | "instagram";
+  /** Contacts with every one of these tags. */
+  tags?: string[];
+  q?: string;
+  broadcastEligibility?: "all" | "eligible" | "retained_only";
+}
+
+export type BulkContactAction = "add_tags" | "remove_tags" | "delete";
+
+export interface BulkContactActionPayload {
+  action: BulkContactAction;
+  tags?: string[];
+  /** The ticked contacts (up to 1,000)... */
+  subscriberIds?: string[];
+  /** ...or every contact matching the list's filter, with its count. */
+  filter?: Omit<ContactFilter, "q"> & { q?: string };
+  expectedCount?: number;
+}
+
+export interface BulkContactActionResponse {
+  status: string;
+  /** Plain words, e.g. "Added "VIP" to 2 contacts." Shown as the toast. */
+  message: string;
+  data: {
+    matched: number;
+    changed?: number;
+    deleted?: number;
+  };
 }
 
 export interface ImportSubscribersResponse {
@@ -117,7 +163,7 @@ export interface ImportSubscribersResponse {
       validRows: number;
       newSubscribers: number;
       updatedSubscribers: number;
-      skippedRows: unknown[];
+      skippedRows: Array<{ phoneNumber?: string; reason: ImportSkipReason }>;
       dryRun: boolean;
       currentSubscriberCount: number;
       reactivatedSubscribers?: number;

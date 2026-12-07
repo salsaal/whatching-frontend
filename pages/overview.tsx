@@ -27,6 +27,8 @@ import {
   syncMetaIntegration,
   testWhatsAppOutboundReadiness
 } from "@/client-api/functions/organizations";
+import { ConnectNumberChooser } from "@/components/whatsapp/ConnectNumberChooser";
+import { signupFeatureExtras } from "@/lib/embeddedSignup";
 import ManualConnectDialog from "@/components/whatsapp/ManualConnectDialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,7 +101,7 @@ const facebookGraphVersion =
   process.env.NEXT_PUBLIC_META_GRAPH_VERSION || "v20.0";
 const embeddedSignupVersion =
   process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_VERSION || "v4";
-const businessAppOnboardingFeatureType = "whatsapp_business_app_onboarding";
+
 const whatsappBusinessAppOnboardingEvent =
   "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
 
@@ -175,6 +177,8 @@ export default function OverviewPage() {
     useState("");
   const [lastSignupError, setLastSignupError] = useState("");
   const [isManualConnectOpen, setIsManualConnectOpen] = useState(false);
+  const [isChooserOpen, setIsChooserOpen] = useState(false);
+  const [isAdvancedConnectOpen, setIsAdvancedConnectOpen] = useState(false);
   const pendingAuthResponseRef = useRef<FacebookAuthResponse | null>(null);
   const signupSessionRef = useRef<EmbeddedSignupSession | null>(null);
   const isConnectingRef = useRef(false);
@@ -322,6 +326,9 @@ export default function OverviewPage() {
       onSuccess: async (data) => {
         const organization = data.data.organization;
         const connectedPhoneNumberId = signupSessionRef.current?.phoneNumberId;
+        const connectedBusinessApp = Boolean(
+          signupSessionRef.current?.coexistenceEnabled
+        );
         const connectedPaymentUrl =
           organization.messagingBilling?.paymentSetupUrl || null;
 
@@ -330,9 +337,10 @@ export default function OverviewPage() {
         setSignupSession(null);
         signupSessionRef.current = null;
         pendingAuthResponseRef.current = null;
-        toast.success("Meta integration connected");
-        toast.info(
-          "We initiated broadcast verification. Whatching will create a one-time template and send it to the configured test number to verify payment setup. The test costs approximately ₹0.115."
+        toast.success(
+          connectedBusinessApp
+            ? "Connected your WhatsApp Business app number. You can keep replying from your phone. We're bringing in the contacts saved on it."
+            : "WhatsApp connected."
         );
         setPaymentMethodUrl(connectedPaymentUrl);
         setIsPaymentPromptOpen(Boolean(connectedPaymentUrl));
@@ -547,7 +555,7 @@ export default function OverviewPage() {
     () => [
       { label: "Create workspace", done: Boolean(activeOrganization?._id) },
       {
-        label: "Connect WhatsApp Business API",
+        label: "Connect WhatsApp",
         done: isMetaReady
       },
       {
@@ -607,51 +615,56 @@ export default function OverviewPage() {
       window.removeEventListener("message", handleEmbeddedSignupMessage);
   }, [tryConnectMeta]);
 
-  const startEmbeddedSignup = useCallback(() => {
-    if (!metaAppId || !metaConfigId) {
-      setLastSignupError(
-        "Meta app id or embedded signup configuration id is missing."
-      );
-      return;
-    }
-
-    if (!window.FB || !isFacebookSdkReady) {
-      setLastSignupError("Meta SDK is still loading. Try again in a moment.");
-      return;
-    }
-
-    setLastSignupError("");
-    setSignupSession(null);
-    signupSessionRef.current = null;
-    pendingAuthResponseRef.current = null;
-    isConnectingRef.current = false;
-
-    window.FB.login(
-      (response) => {
-        if (!response.authResponse) {
-          setLastSignupError(
-            "Meta signup was closed before authorization completed."
-          );
-          return;
-        }
-
-        pendingAuthResponseRef.current = response.authResponse;
-        tryConnectMeta(signupSessionRef.current, response.authResponse);
-      },
-      {
-        config_id: metaConfigId,
-        response_type: "code",
-        override_default_response_type: true,
-        extras: {
-          version: embeddedSignupVersion,
-          setup: {},
-          featureType: businessAppOnboardingFeatureType,
-          feature_type: businessAppOnboardingFeatureType,
-          sessionInfoVersion: "3"
-        }
+  // The number on the WhatsApp Business app, or a new number: picked in
+  // the chooser first. Embedded Signup v4 turns the app option on with
+  // featureType; v5 has it on by default and turns it off with features.
+  const startEmbeddedSignup = useCallback(
+    (withBusinessApp: boolean) => {
+      if (!metaAppId || !metaConfigId) {
+        setLastSignupError(
+          "Meta app id or embedded signup configuration id is missing."
+        );
+        return;
       }
-    );
-  }, [isFacebookSdkReady, metaAppId, metaConfigId, tryConnectMeta]);
+
+      if (!window.FB || !isFacebookSdkReady) {
+        setLastSignupError("Meta SDK is still loading. Try again in a moment.");
+        return;
+      }
+
+      setLastSignupError("");
+      setSignupSession(null);
+      signupSessionRef.current = null;
+      pendingAuthResponseRef.current = null;
+      isConnectingRef.current = false;
+
+      window.FB.login(
+        (response) => {
+          if (!response.authResponse) {
+            setLastSignupError(
+              "Meta signup was closed before authorization completed."
+            );
+            return;
+          }
+
+          pendingAuthResponseRef.current = response.authResponse;
+          tryConnectMeta(signupSessionRef.current, response.authResponse);
+        },
+        {
+          config_id: metaConfigId,
+          response_type: "code",
+          override_default_response_type: true,
+          extras: {
+            version: embeddedSignupVersion,
+            setup: {},
+            sessionInfoVersion: "3",
+            ...signupFeatureExtras(embeddedSignupVersion, withBusinessApp)
+          }
+        }
+      );
+    },
+    [isFacebookSdkReady, metaAppId, metaConfigId, tryConnectMeta]
+  );
 
   useEffect(() => {
     if (
@@ -663,9 +676,9 @@ export default function OverviewPage() {
     }
 
     autoStartConnectRef.current = true;
-    startEmbeddedSignup();
+    setIsChooserOpen(true);
     router.replace("/overview", undefined, { shallow: true });
-  }, [isFacebookSdkReady, router, startEmbeddedSignup]);
+  }, [isFacebookSdkReady, router]);
 
   return (
     <AppLayout>
@@ -760,11 +773,10 @@ export default function OverviewPage() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2 className="font-heading text-xl font-semibold">
-                    WhatsApp Business API
+                    WhatsApp
                   </h2>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    Connect your customer&apos;s Meta Business and WhatsApp
-                    number through Embedded Signup.
+                    Connect your WhatsApp number
                   </p>
                 </div>
                 <div className="flex size-11 shrink-0 items-center justify-center rounded-sm bg-primary/10">
@@ -826,7 +838,7 @@ export default function OverviewPage() {
                             document
                               .getElementById("whatsapp-numbers")
                               ?.scrollIntoView({ behavior: "smooth" })
-                        : startEmbeddedSignup
+                        : () => setIsChooserOpen(true)
                     }
                   >
                     {isConnectingMeta ? (
@@ -834,7 +846,7 @@ export default function OverviewPage() {
                     ) : (
                       <Smartphone className="size-4" />
                     )}
-                    {isMetaReady ? "Manage numbers" : "Connect Meta"}
+                    {isMetaReady ? "Manage numbers" : "Connect WhatsApp"}
                   </Button>
                 )}
                 {canSyncIntegration && (
@@ -856,13 +868,31 @@ export default function OverviewPage() {
                 {isOwner && (
                   <button
                     type="button"
+                    aria-expanded={isAdvancedConnectOpen}
                     className="text-sm text-muted-foreground underline-offset-2 hover:text-primary hover:underline"
-                    onClick={() => setIsManualConnectOpen(true)}
+                    onClick={() => setIsAdvancedConnectOpen((value) => !value)}
                   >
-                    Connect manually
+                    Advanced
                   </button>
                 )}
               </div>
+              {isOwner && isAdvancedConnectOpen && (
+                <div className="mt-3 rounded-md bg-muted/50 p-3 text-sm">
+                  <p className="text-muted-foreground">
+                    Already have the account details from Meta? You can enter
+                    them yourself.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => setIsManualConnectOpen(true)}
+                  >
+                    Connect manually
+                  </Button>
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -926,7 +956,8 @@ export default function OverviewPage() {
         )}
         {canViewNumbers && (
           <WhatsAppNumbersPanel
-            onAddNumber={startEmbeddedSignup}
+            onAddNumber={() => setIsChooserOpen(true)}
+            onReconnect={() => startEmbeddedSignup(true)}
             addingNumber={isConnectingMeta}
           />
         )}
@@ -1001,6 +1032,17 @@ export default function OverviewPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConnectNumberChooser
+        open={isChooserOpen}
+        onOpenChange={setIsChooserOpen}
+        isStarting={isConnectingMeta}
+        error={isChooserOpen ? lastSignupError : undefined}
+        onChoose={(withBusinessApp) => {
+          setIsChooserOpen(false);
+          startEmbeddedSignup(withBusinessApp);
+        }}
+      />
 
       <ManualConnectDialog
         open={isManualConnectOpen}

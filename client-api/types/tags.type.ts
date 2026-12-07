@@ -26,6 +26,16 @@ export interface Tag {
   status: TagStatus;
   createdAt: string;
   updatedAt: string;
+  /**
+   * One of the tags Whatching adds by itself (General, Not on WhatsApp,
+   * Imported from WhatsApp app, Instagram, Store customer): it can be put
+   * on contacts by hand, but not deleted or given automatic rules.
+   */
+  addedByWhatching?: boolean;
+  /** For a Whatching tag: what it means, in one plain line. */
+  about?: string;
+  /** With ?withCounts=true: how many contacts have it. */
+  contactCount?: number;
 }
 
 export interface TagsResponse {

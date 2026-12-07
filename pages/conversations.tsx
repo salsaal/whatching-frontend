@@ -24,6 +24,7 @@ import {
   Search,
   Send,
   SlidersHorizontal,
+  Smartphone,
   Trash2,
   Video,
   X
@@ -75,6 +76,7 @@ import {
 } from "@/client-api/functions/bot";
 import {
   getAllSubscribers,
+  getSubscriberById,
   updateSubscriber
 } from "@/client-api/functions/subscribers";
 import { getAllTemplates } from "@/client-api/functions/templates";
@@ -183,6 +185,7 @@ import {
   formatClockTime,
   formatDayDivider,
   formatListTime,
+  formatPhoneNumber,
   formatUntil,
   getCarouselCards,
   getString,
@@ -930,10 +933,13 @@ function MessageBubble({
   onPreview,
   onReplyTo,
   replyContext,
-  replyPreview
+  replyPreview,
+  isAppNumber = false
 }: {
   message: ChatMessage;
   channel?: Conversation["channel"];
+  /** The chat's number is also used in the WhatsApp Business app. */
+  isAppNumber?: boolean;
   /** The customer's emoji reaction on this message, if any. */
   reaction?: string;
   onPreview: (preview: MessageMediaPreview) => void;
@@ -944,6 +950,10 @@ function MessageBubble({
   const isOutbound = message.direction === "outbound";
   const isSystem =
     message.direction === "system" || message.senderRole === "system";
+  const fromPhone =
+    isOutbound && Boolean(message.payload?.sentFromWhatsAppBusinessApp);
+  const isEdited = Boolean(message.payload?.edited);
+  const isDeleted = Boolean(message.payload?.revoked);
   const stickerUrl =
     message.displayType === "sticker"
       ? message.attachment?.mediaUrl || getString(message.payload?.mediaUrl)
@@ -993,6 +1003,35 @@ function MessageBubble({
           <span className="ml-1.5 opacity-70">
             {formatClockTime(messageTimestamp(message))}
           </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Deleted by the customer or in the phone app: the content is gone.
+  if (isDeleted) {
+    return (
+      <div className={cn("flex", isOutbound ? "justify-end" : "justify-start")}>
+        <div
+          className={cn(
+            "max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-xs",
+            isOutbound
+              ? "rounded-br-sm bg-primary/70 text-primary-foreground"
+              : "rounded-bl-sm bg-white text-muted-foreground"
+          )}
+        >
+          <p className="italic">This message was deleted</p>
+          <div
+            className={cn(
+              "mt-1 flex items-center justify-end gap-1 text-[10px]",
+              isOutbound
+                ? "text-primary-foreground/75"
+                : "text-muted-foreground"
+            )}
+          >
+            {fromPhone && <Smartphone className="size-3" aria-hidden />}
+            {formatClockTime(messageTimestamp(message))}
+          </div>
         </div>
       </div>
     );
@@ -1221,7 +1260,11 @@ function MessageBubble({
         )}
         {isUnsupported ? (
           <p className="text-muted-foreground italic">
-            {describeUnsupportedMessage(message.payload?.unsupported, channel)}
+            {describeUnsupportedMessage(
+              message.payload?.unsupported,
+              channel,
+              isAppNumber
+            )}
           </p>
         ) : (
           contacts.length === 0 &&
@@ -1262,6 +1305,13 @@ function MessageBubble({
             isOutbound ? "text-primary-foreground/75" : "text-muted-foreground"
           )}
         >
+          {fromPhone && (
+            <span className="mr-1 inline-flex items-center gap-0.5">
+              <Smartphone className="size-3" aria-hidden />
+              From your phone
+            </span>
+          )}
+          {isEdited && <span className="mr-1">Edited</span>}
           {formatClockTime(messageTimestamp(message))}
           {isOutbound && renderOutboundStatusIcon(message.status)}
         </div>
@@ -1481,6 +1531,16 @@ function ConversationsPageContent() {
     typeof searchRouter.query.search === "string"
       ? searchRouter.query.search
       : "";
+  // From Contacts: ?contact= shows that contact's chats (newest first, any
+  // number or status); ?startWith= opens "Start conversation" for them.
+  const linkedContactId =
+    typeof searchRouter.query.contact === "string"
+      ? searchRouter.query.contact
+      : "";
+  const startWithContactId =
+    typeof searchRouter.query.startWith === "string"
+      ? searchRouter.query.startWith
+      : "";
   useEffect(() => {
     if (linkedSearch) setSearch(linkedSearch);
   }, [linkedSearch]);
@@ -1539,6 +1599,34 @@ function ConversationsPageContent() {
   const [contactFirstName, setContactFirstName] = useState("");
   const [contactLastName, setContactLastName] = useState("");
 
+  // From Contacts with no chat yet: open "Start conversation" for them.
+  const startWithHandledRef = useRef("");
+  useEffect(() => {
+    if (
+      !startWithContactId ||
+      startWithHandledRef.current === startWithContactId
+    )
+      return;
+    startWithHandledRef.current = startWithContactId;
+    void getSubscriberById(startWithContactId)
+      .then((response) => {
+        const contact = response.data.subscriber;
+        setTemplateMode("contact");
+        // The picker searches; this makes sure the contact is in its list.
+        setContactSearch(contact.phoneNumber || contact.firstName || "");
+        setSelectedContactId(contact._id);
+        setSelectedTemplateId("");
+        setTemplateMappings({});
+        setTemplateButtonPayloads({});
+        setTemplateHeaderMedia(null);
+        setIsTemplateModalOpen(true);
+      })
+      .catch(() => toast.error("That contact couldn't be found."))
+      .finally(() =>
+        searchRouter.replace("/conversations", undefined, { shallow: true })
+      );
+  }, [searchRouter, startWithContactId]);
+
   const filterKey = useMemo(
     () =>
       JSON.stringify({
@@ -1546,7 +1634,9 @@ function ConversationsPageContent() {
         channel,
         status,
         mode,
+        subscriberId: linkedContactId || undefined,
         phoneNumberId:
+          !linkedContactId &&
           channel !== "instagram" &&
           selectedPhoneNumberId !== ALL_WHATSAPP_NUMBERS
             ? selectedPhoneNumberId
@@ -1563,7 +1653,8 @@ function ConversationsPageContent() {
       assignedTo,
       unreadOnly,
       pendingEscalation,
-      selectedPhoneNumberId
+      selectedPhoneNumberId,
+      linkedContactId
     ]
   );
 
@@ -1575,7 +1666,9 @@ function ConversationsPageContent() {
       channel,
       status,
       mode,
+      subscriberId: linkedContactId || undefined,
       phoneNumberId:
+        !linkedContactId &&
         channel !== "instagram" &&
         selectedPhoneNumberId !== ALL_WHATSAPP_NUMBERS
           ? selectedPhoneNumberId
@@ -1593,7 +1686,8 @@ function ConversationsPageContent() {
       assignedTo,
       unreadOnly,
       pendingEscalation,
-      selectedPhoneNumberId
+      selectedPhoneNumberId,
+      linkedContactId
     ]
   );
 
@@ -1700,6 +1794,12 @@ function ConversationsPageContent() {
 
   // The API filters by channel, so every loaded row belongs to this tab.
   const conversations = loadedConversations;
+  // From Contacts: the contact's WhatsApp chats, one per number.
+  const contactWhatsAppChats = linkedContactId
+    ? conversations.filter(
+        (conversation) => conversation.channel === "whatsapp"
+      )
+    : [];
   const selectedConversation =
     conversations.find((conversation) => conversation._id === selectedId) ||
     null;
@@ -1719,10 +1819,22 @@ function ConversationsPageContent() {
     }
     // Phones show the list or a chat, never both, so nothing opens on its
     // own there -- except a ?search= deep link, which asks for that chat.
-    if (!isDesktop && !(linkedSearch && search === linkedSearch)) return;
+    if (
+      !isDesktop &&
+      !(linkedSearch && search === linkedSearch) &&
+      !linkedContactId
+    )
+      return;
     setSelectedId(conversations[0]?._id || "");
     setIsSelectionDeliberate(false);
-  }, [conversations, isDesktop, linkedSearch, search, selectedId]);
+  }, [
+    conversations,
+    isDesktop,
+    linkedContactId,
+    linkedSearch,
+    search,
+    selectedId
+  ]);
 
   const currentConversationPage = conversationsData?.pagination.page || page;
   const totalConversationPages = conversationsData?.pagination.totalPages || 1;
@@ -2326,6 +2438,22 @@ function ConversationsPageContent() {
     contextData?.data.conversation || selectedConversation;
   const conversationSenderPhoneNumberId =
     contextConversation?.whatsappSender?.phoneNumberId;
+  // The chat's number is also used in the WhatsApp Business app.
+  const chatIsAppNumber =
+    contextConversation?.channel === "whatsapp" &&
+    Boolean(
+      numbers.find(
+        (number) => number.phoneNumberId === conversationSenderPhoneNumberId
+      )?.coexistenceEnabled
+    );
+  // A reply from the phone pauses the bot for an hour.
+  const phoneReplyPausedUntil =
+    contextConversation &&
+    contextConversation.mode === "agent_manual" &&
+    contextConversation.takeoverState?.manualTakeoverSource ===
+      "whatsapp_business_app"
+      ? botPausedUntil(contextConversation)
+      : null;
   const templateSenderPhoneNumberId =
     templateMode === "contact"
       ? selectedPhoneNumberId !== ALL_WHATSAPP_NUMBERS
@@ -3273,6 +3401,29 @@ function ConversationsPageContent() {
               </div>
             </div>
 
+            {linkedContactId && (
+              <div className="flex items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2 text-xs">
+                <span className="min-w-0 truncate">
+                  Chats with{" "}
+                  <b>
+                    {conversations[0]
+                      ? subscriberName(conversations[0])
+                      : "this contact"}
+                  </b>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    searchRouter.replace("/conversations", undefined, {
+                      shallow: true
+                    })
+                  }
+                  className="shrink-0 cursor-pointer font-medium text-primary hover:underline"
+                >
+                  Show all chats
+                </button>
+              </div>
+            )}
             <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
               {isConversationsError ? (
                 <div className="p-3">
@@ -3358,6 +3509,31 @@ function ConversationsPageContent() {
                       )}
                     </div>
                   </div>
+                  {linkedContactId && contactWhatsAppChats.length > 1 && (
+                    <Select
+                      value={selectedId}
+                      onValueChange={(value) => selectConversation(value)}
+                    >
+                      <SelectTrigger
+                        aria-label="Which number"
+                        className="h-8 w-auto gap-1 text-xs"
+                      >
+                        <span className="text-muted-foreground">On:</span>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {contactWhatsAppChats.map((chat) => (
+                          <SelectItem key={chat._id} value={chat._id}>
+                            {formatPhoneNumber(
+                              chat.whatsappSender?.displayPhoneNumber
+                            ) ||
+                              chat.whatsappSender?.verifiedName ||
+                              "WhatsApp"}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -3522,7 +3698,9 @@ function ConversationsPageContent() {
                       )}
                       {!hasOlderMessages && messages.length > 0 && (
                         <p className="py-2 text-center text-xs text-muted-foreground">
-                          Conversation start reached.
+                          {chatIsAppNumber
+                            ? "Earlier messages stay in the WhatsApp Business app."
+                            : "Conversation start reached."}
                         </p>
                       )}
                       {threadMessages.map((message, index) => {
@@ -3550,6 +3728,7 @@ function ConversationsPageContent() {
                               reaction={
                                 metaId ? reactions.get(metaId) : undefined
                               }
+                              isAppNumber={chatIsAppNumber}
                               onPreview={setPreviewMedia}
                               onReplyTo={selectReplyTarget}
                               replyContext={replyContext}
@@ -3570,6 +3749,27 @@ function ConversationsPageContent() {
                           </Fragment>
                         );
                       })}
+                      {phoneReplyPausedUntil && contextConversation && (
+                        <div className="flex justify-center">
+                          <div className="flex max-w-md flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-muted px-3 py-1.5 text-center text-xs text-muted-foreground">
+                            <Smartphone className="size-3.5" aria-hidden />
+                            <span>
+                              You replied from your phone. The bot is paused
+                              until {formatUntil(phoneReplyPausedUntil)}.
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isResumingBot}
+                              onClick={() =>
+                                resumeBotMutate(contextConversation._id)
+                              }
+                              className="cursor-pointer font-medium text-primary hover:underline disabled:opacity-60"
+                            >
+                              Turn the bot back on
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       <div ref={messagesEndRef} />
                     </div>
                   ) : (

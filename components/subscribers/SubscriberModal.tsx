@@ -1,49 +1,49 @@
 import { Fragment, useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { Plus, X } from "lucide-react";
 
 import { getSubscriberCampaignTouches } from "@/client-api/functions/campaigns";
-import {
-  broadcastRestrictionText,
-  customFieldRows,
-  storeOptInText
-} from "@/lib/contactText";
-import { formatDate } from "@/lib/displayFormat";
-import { formatWhatsAppUsername } from "@/lib/inbox";
-import { updateSubscriberBroadcastEligibility } from "@/client-api/functions/subscribers";
 import {
   Subscriber,
   SubscriberPayload
 } from "@/client-api/types/subscribers.type";
+import type { Tag } from "@/client-api/types/tags.type";
+import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
+import { BroadcastsControl } from "@/components/subscribers/BroadcastsControl";
+import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
 import { Button } from "@/components/ui/button";
-import PhoneNumberInput, {
-  buildInternationalPhoneNumber
-} from "@/components/ui/phone-number-input";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
+import PhoneNumberInput, {
+  buildInternationalPhoneNumber
+} from "@/components/ui/phone-number-input";
+import { customFieldRows, storeOptInText } from "@/lib/contactText";
+import { formatDate } from "@/lib/displayFormat";
+import { formatPhoneNumber, formatWhatsAppUsername } from "@/lib/inbox";
 
 interface SubscriberModalProps {
   open: boolean;
   subscriber?: Subscriber | null;
   isSaving: boolean;
-  availableTags?: string[];
+  /** The workspace's tags (names, or full tags with Whatching's marked). */
+  availableTags?: Array<string | Tag>;
   onOpenChange: (open: boolean) => void;
   onSave: (payload: SubscriberPayload) => void;
+  /** Creates a tag from the picker. */
+  onCreateTag?: (name: string) => Promise<unknown>;
+  isCreatingTag?: boolean;
 }
+
+const asTag = (tag: string | Tag): Tag =>
+  typeof tag === "string" ? ({ id: tag, _id: tag, name: tag } as Tag) : tag;
 
 export default function SubscriberModal({
   open,
@@ -51,7 +51,9 @@ export default function SubscriberModal({
   isSaving,
   availableTags = [],
   onOpenChange,
-  onSave
+  onSave,
+  onCreateTag,
+  isCreatingTag
 }: SubscriberModalProps) {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [countryCode, setCountryCode] = useState("+91");
@@ -61,7 +63,8 @@ export default function SubscriberModal({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
   useEffect(() => {
-    setPhoneNumber(subscriber?.phoneNumber || "");
+    if (!open) return;
+    setPhoneNumber("");
     setCountryCode("+91");
     setCountryIso("IN");
     setFirstName(subscriber?.firstName || "");
@@ -74,24 +77,17 @@ export default function SubscriberModal({
     queryFn: () => getSubscriberCampaignTouches(subscriber!._id),
     enabled: open && Boolean(subscriber?._id)
   });
-
-  const {
-    mutate: toggleBroadcastEligibility,
-    isPending: isTogglingEligibility
-  } = useMutation({
-    mutationFn: updateSubscriberBroadcastEligibility,
-    meta: { showToast: false, invalidateQueries: ["subscribers"] }
-  });
-
   const campaignSources = campaignTouchesData?.data.campaignSources || [];
   const campaignTouches = campaignTouchesData?.data.touches || [];
 
+  const tags = availableTags.map(asTag);
+  const tagByName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag]));
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     onSave({
       phoneNumber: subscriber
-        ? phoneNumber.trim()
+        ? subscriber.phoneNumber || ""
         : buildInternationalPhoneNumber(countryCode, phoneNumber),
       countryIso: subscriber ? undefined : countryIso,
       firstName: firstName.trim(),
@@ -102,157 +98,149 @@ export default function SubscriberModal({
 
   // Shown only: saving this form leaves custom fields as they are.
   const customFields = subscriber ? customFieldRows(subscriber.metadata) : [];
+  const whatsapp =
+    formatPhoneNumber(subscriber?.phoneNumber) ||
+    formatWhatsAppUsername(subscriber?.whatsappUsername);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {subscriber ? "Edit contact" : "Add contact"}
           </DialogTitle>
-          {storeOptInText(subscriber?.optInSource) && (
-            <p className="text-sm text-muted-foreground">
+          {storeOptInText(subscriber?.optInSource) ? (
+            <DialogDescription>
               {storeOptInText(subscriber?.optInSource)}
-            </p>
+            </DialogDescription>
+          ) : (
+            <DialogDescription className="sr-only">
+              {subscriber
+                ? "Change the contact's name and tags."
+                : "Add someone by their WhatsApp number."}
+            </DialogDescription>
           )}
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {subscriber &&
-            !subscriber.phoneNumber &&
-            subscriber.whatsappUsername ? (
+          {subscriber ? (
+            whatsapp && (
               <div>
-                <Label>WhatsApp username</Label>
-                <Input
-                  className="mt-2"
-                  value={formatWhatsAppUsername(subscriber.whatsappUsername)}
-                  disabled
-                  readOnly
+                <p className="text-sm font-medium">
+                  {subscriber.phoneNumber
+                    ? "WhatsApp number"
+                    : "WhatsApp username"}
+                </p>
+                <p className="mt-1 text-sm">{whatsapp}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {subscriber.phoneNumber
+                    ? "This is how WhatsApp knows them, so it can't be changed."
+                    : "This customer hasn't shared their phone number."}
+                </p>
+              </div>
+            )
+          ) : (
+            <div>
+              <Label htmlFor="contact-phone">WhatsApp number</Label>
+              <div className="mt-2">
+                <PhoneNumberInput
+                  id="contact-phone"
+                  countryCode={countryCode}
+                  countryIso={countryIso}
+                  phoneNumber={phoneNumber}
+                  onCountryCodeChange={setCountryCode}
+                  onCountryIsoChange={setCountryIso}
+                  onPhoneNumberChange={setPhoneNumber}
+                  placeholder="98765 43210"
                 />
-                <p className="mt-1 text-xs text-muted-foreground">
-                  This customer hasn&apos;t shared their phone number.
-                </p>
               </div>
-            ) : (
-              <div>
-                <Label>Phone number</Label>
-                <div className="mt-2">
-                  <PhoneNumberInput
-                    countryCode={countryCode}
-                    countryIso={countryIso}
-                    phoneNumber={phoneNumber}
-                    disabled={Boolean(subscriber)}
-                    onCountryCodeChange={setCountryCode}
-                    onCountryIsoChange={setCountryIso}
-                    onPhoneNumberChange={setPhoneNumber}
-                    placeholder="9876543210"
-                  />
-                </div>
-                {subscriber && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    This is the contact&apos;s WhatsApp identity, so it
-                    can&apos;t be changed.
-                  </p>
-                )}
-              </div>
-            )}
-            <div>
-              <Label>First name</Label>
-              <Input
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-                placeholder="John"
-                className="mt-2"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Label>Last name</Label>
-              <Input
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-                placeholder="Doe"
-                className="mt-2"
-              />
-            </div>
-            <div>
-              <Label>Tags</Label>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-2 w-full justify-start font-normal"
-                  >
-                    {selectedTags.length
-                      ? `${selectedTags.length} selected`
-                      : "Select tags"}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-64">
-                  {availableTags.length ? (
-                    availableTags.map((tag) => (
-                      <DropdownMenuCheckboxItem
-                        key={tag}
-                        checked={selectedTags.includes(tag)}
-                        onCheckedChange={(checked) =>
-                          setSelectedTags((current) =>
-                            checked
-                              ? [...current, tag]
-                              : current.filter((item) => item !== tag)
-                          )
-                        }
-                        onSelect={(event) => event.preventDefault()}
-                      >
-                        {tag}
-                      </DropdownMenuCheckboxItem>
-                    ))
-                  ) : (
-                    <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                      No tags found
-                    </p>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-
-          {subscriber && (
-            <div className="flex items-center justify-between rounded-sm border p-3">
-              <div>
-                <p className="text-sm font-medium">Exclude from broadcasts</p>
-                <p className="text-xs text-muted-foreground">
-                  {subscriber.broadcastEligibility === "retained_only"
-                    ? broadcastRestrictionText(
-                        subscriber.broadcastEligibilityReason
-                      )
-                    : "Currently eligible for broadcasts."}
-                </p>
-              </div>
-              <Switch
-                checked={subscriber.broadcastEligibilityMode === "excluded"}
-                disabled={isTogglingEligibility}
-                onCheckedChange={(checked) =>
-                  toggleBroadcastEligibility({
-                    subscriberId: subscriber._id,
-                    mode: checked ? "excluded" : "auto"
-                  })
-                }
-              />
             </div>
           )}
 
-          {subscriber && (subscriber.phoneNumber || subscriber.waId) && (
-            <OffersStoppedControl
-              subscriberId={subscriber._id}
-              initial={{
-                offersStopped: subscriber.offersStopped,
-                offersStoppedReason: subscriber.offersStoppedReason
-              }}
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="contact-first-name">First name</Label>
+              <Input
+                id="contact-first-name"
+                value={firstName}
+                onChange={(event) => setFirstName(event.target.value)}
+                placeholder="Emma"
+                className="mt-2"
+              />
+            </div>
+            <div>
+              <Label htmlFor="contact-last-name">Last name</Label>
+              <Input
+                id="contact-last-name"
+                value={lastName}
+                onChange={(event) => setLastName(event.target.value)}
+                placeholder="Brown"
+                className="mt-2"
+              />
+            </div>
+          </div>
+
+          <div>
+            <p className="text-sm font-medium">Tags</p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {selectedTags.map((name) => (
+                <span
+                  key={name}
+                  className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-0.5 pl-2 text-xs"
+                >
+                  {name}
+                  {tagByName.get(name.toLowerCase())?.addedByWhatching && (
+                    <WhatchingTagLabel className="bg-white" />
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${name}`}
+                    onClick={() =>
+                      setSelectedTags((current) =>
+                        current.filter((item) => item !== name)
+                      )
+                    }
+                    className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-white hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </span>
+              ))}
+              <TagPicker
+                tags={tags}
+                value={selectedTags}
+                onChange={setSelectedTags}
+                onCreate={onCreateTag}
+                isCreating={isCreatingTag}
+                trigger={
+                  <Button type="button" variant="outline" size="sm">
+                    <Plus className="size-3.5" />
+                    {selectedTags.length ? "Add or remove" : "Add tags"}
+                  </Button>
+                }
+              />
+            </div>
+          </div>
+
+          {subscriber && subscriber.phoneNumber && (
+            <div className="space-y-2">
+              <BroadcastsControl
+                subscriberId={subscriber._id}
+                initial={{
+                  broadcastEligibility: subscriber.broadcastEligibility,
+                  broadcastEligibilityReason:
+                    subscriber.broadcastEligibilityReason,
+                  broadcastEligibilityMode: subscriber.broadcastEligibilityMode
+                }}
+              />
+              <OffersStoppedControl
+                subscriberId={subscriber._id}
+                initial={{
+                  offersStopped: subscriber.offersStopped,
+                  offersStoppedReason: subscriber.offersStoppedReason
+                }}
+              />
+            </div>
           )}
 
           {customFields.length > 0 && (
@@ -274,7 +262,7 @@ export default function SubscriberModal({
           {subscriber &&
             (campaignSources.length > 0 || campaignTouches.length > 0) && (
               <div className="space-y-2 rounded-sm border p-3">
-                <p className="text-sm font-medium">Campaign attribution</p>
+                <p className="text-sm font-medium">Came from (ads)</p>
                 {campaignSources.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {campaignSources.map((source) => (
@@ -308,8 +296,12 @@ export default function SubscriberModal({
             >
               Cancel
             </Button>
-            <Button type="submit" isLoading={isSaving}>
-              Save
+            <Button
+              type="submit"
+              isLoading={isSaving}
+              disabled={!subscriber && !phoneNumber.trim()}
+            >
+              {subscriber ? "Save" : "Add contact"}
             </Button>
           </DialogFooter>
         </form>

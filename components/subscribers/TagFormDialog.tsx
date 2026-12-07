@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -27,6 +29,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 interface TagFormDialogProps {
   open: boolean;
@@ -36,46 +39,51 @@ interface TagFormDialogProps {
   onSave: (payload: CreateTagPayload | UpdateTagPayload) => void;
 }
 
-const parseKeywords = (value: string) =>
+const parseWords = (value: string) =>
   value
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
 
-type CooldownUnit = "seconds" | "minutes" | "hours" | "days";
+type WaitUnit = "hours" | "days";
+const UNIT_SECONDS: Record<WaitUnit, number> = { hours: 3600, days: 86400 };
+// The backend accepts whole seconds up to 30 days.
+const MAX_WAIT_SECONDS = 30 * UNIT_SECONDS.days;
+const DEFAULT_WAIT_SECONDS = 3600;
 
-const COOLDOWN_UNIT_SECONDS: Record<CooldownUnit, number> = {
-  seconds: 1,
-  minutes: 60,
-  hours: 3600,
-  days: 86400
-};
+// Shown in hours or days. A saved value that isn't whole hours (an older
+// setting in seconds) shows rounded up and is only sent if it's changed.
+const secondsToWait = (seconds: number): { value: number; unit: WaitUnit } =>
+  seconds > 0 && seconds % UNIT_SECONDS.days === 0
+    ? { value: seconds / UNIT_SECONDS.days, unit: "days" }
+    : { value: Math.ceil(seconds / UNIT_SECONDS.hours), unit: "hours" };
 
-// Backend accepts whole seconds in [0, 30 days].
-const MAX_COOLDOWN_SECONDS = 30 * COOLDOWN_UNIT_SECONDS.days;
-const DEFAULT_COOLDOWN_SECONDS = 3600;
-
-// Picks the largest unit that divides the saved value exactly, so a stored
-// value always round-trips unchanged (90 shows as "90 seconds", never "2
-// minutes").
-const secondsToCooldownDuration = (
-  totalSeconds: number
-): { value: number; unit: CooldownUnit } => {
-  for (const unit of ["days", "hours", "minutes"] as const) {
-    const size = COOLDOWN_UNIT_SECONDS[unit];
-    if (totalSeconds > 0 && totalSeconds % size === 0) {
-      return { value: totalSeconds / size, unit };
-    }
-  }
-  return { value: totalSeconds, unit: "seconds" };
-};
-
-const cooldownDurationToSeconds = (value: number, unit: CooldownUnit) =>
+const waitToSeconds = (value: number, unit: WaitUnit) =>
   Math.min(
-    MAX_COOLDOWN_SECONDS,
-    Math.max(0, Math.round(value * COOLDOWN_UNIT_SECONDS[unit]))
+    MAX_WAIT_SECONDS,
+    Math.max(0, Math.round(value * UNIT_SECONDS[unit]))
   );
 
+// "How sure the AI must be", in three steps instead of 0–1.
+const AI_LEVELS = [
+  { value: "low", label: "A little sure", threshold: 0.5 },
+  { value: "medium", label: "Fairly sure", threshold: 0.7 },
+  { value: "high", label: "Very sure", threshold: 0.9 }
+] as const;
+type AiLevel = (typeof AI_LEVELS)[number]["value"];
+const levelFor = (threshold: number): AiLevel =>
+  threshold >= 0.85 ? "high" : threshold >= 0.6 ? "medium" : "low";
+
+const TRIGGERS: Array<{ value: TagAutomationTrigger; label: string }> = [
+  { value: "keyword", label: "A message contains certain words" },
+  { value: "ai", label: "The AI decides from the chat" },
+  { value: "inactivity", label: "They haven't messaged for a while" }
+];
+
+/**
+ * Add or change a tag. Just a name to start; a note, which channel and
+ * adding it automatically are under "Advanced", in plain words.
+ */
 export default function TagFormDialog({
   open,
   tag,
@@ -87,17 +95,18 @@ export default function TagFormDialog({
   const [description, setDescription] = useState("");
   const [mode, setMode] = useState<TagMode>("manual");
   const [channelScope, setChannelScope] = useState<TagChannelScope>("all");
-  const [cooldownValue, setCooldownValue] = useState(1);
-  const [cooldownUnit, setCooldownUnit] = useState<CooldownUnit>("hours");
-  const [initialCooldownSeconds, setInitialCooldownSeconds] = useState(
-    DEFAULT_COOLDOWN_SECONDS
-  );
+  const [waitValue, setWaitValue] = useState(1);
+  const [waitUnit, setWaitUnit] = useState<WaitUnit>("hours");
+  const [initialWaitSeconds, setInitialWaitSeconds] =
+    useState(DEFAULT_WAIT_SECONDS);
   const [trigger, setTrigger] = useState<TagAutomationTrigger>("keyword");
-  const [addKeywords, setAddKeywords] = useState("");
-  const [removeKeywords, setRemoveKeywords] = useState("");
-  const [confidenceThreshold, setConfidenceThreshold] = useState(0.7);
+  const [addWords, setAddWords] = useState("");
+  const [removeWords, setRemoveWords] = useState("");
+  const [aiLevel, setAiLevel] = useState<AiLevel>("medium");
+  const [initialThreshold, setInitialThreshold] = useState(0.7);
   const [inactiveAfterDays, setInactiveAfterDays] = useState(30);
   const [reactivateOnReply, setReactivateOnReply] = useState(true);
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -105,265 +114,337 @@ export default function TagFormDialog({
     setDescription(tag?.description || "");
     setMode(tag?.mode || "manual");
     setChannelScope(tag?.channelScope || "all");
-    const savedCooldown = tag?.cooldownSeconds ?? DEFAULT_COOLDOWN_SECONDS;
-    const cooldown = secondsToCooldownDuration(savedCooldown);
-    setInitialCooldownSeconds(savedCooldown);
-    setCooldownValue(cooldown.value);
-    setCooldownUnit(cooldown.unit);
+    const saved = tag?.cooldownSeconds ?? DEFAULT_WAIT_SECONDS;
+    const wait = secondsToWait(saved);
+    setInitialWaitSeconds(saved);
+    setWaitValue(wait.value);
+    setWaitUnit(wait.unit);
     setTrigger(tag?.automation?.trigger || "keyword");
-    setAddKeywords((tag?.automation?.addKeywords || []).join(", "));
-    setRemoveKeywords((tag?.automation?.removeKeywords || []).join(", "));
-    setConfidenceThreshold(tag?.automation?.confidenceThreshold ?? 0.7);
+    setAddWords((tag?.automation?.addKeywords || []).join(", "));
+    setRemoveWords((tag?.automation?.removeKeywords || []).join(", "));
+    const threshold = tag?.automation?.confidenceThreshold ?? 0.7;
+    setInitialThreshold(threshold);
+    setAiLevel(levelFor(threshold));
     setInactiveAfterDays(tag?.automation?.inactiveAfterDays ?? 30);
     setReactivateOnReply(tag?.automation?.reactivateOnReply ?? true);
+    setIsAdvancedOpen(
+      Boolean(
+        tag &&
+          (tag.mode === "bot_decides" ||
+            tag.description ||
+            (tag.channelScope && tag.channelScope !== "all"))
+      )
+    );
   }, [tag, open]);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const waitSeconds = waitToSeconds(waitValue, waitUnit);
+    // Only for automatic tags, and only when changed, so editing a note
+    // never rewrites a saved wait.
+    const sendWait =
+      mode === "bot_decides" && (!tag || waitSeconds !== initialWaitSeconds);
+    const level = AI_LEVELS.find((item) => item.value === aiLevel)!;
+    const threshold =
+      levelFor(initialThreshold) === aiLevel
+        ? initialThreshold
+        : level.threshold;
 
-    const cooldownSeconds = cooldownDurationToSeconds(
-      cooldownValue,
-      cooldownUnit
-    );
-    // The cooldown only matters for bot_decides tags (it's only shown for
-    // them), and only goes out when it actually changed -- otherwise editing
-    // e.g. a manual tag's description would silently overwrite it.
-    const shouldSendCooldown =
-      mode === "bot_decides" &&
-      (!tag || cooldownSeconds !== initialCooldownSeconds);
-
-    const payload: CreateTagPayload | UpdateTagPayload = {
+    onSave({
       ...(tag ? {} : { name: name.trim() }),
       description: description.trim() || undefined,
       mode,
       channelScope,
-      ...(shouldSendCooldown ? { cooldownSeconds } : {}),
+      ...(sendWait ? { cooldownSeconds: waitSeconds } : {}),
       automation:
         mode === "bot_decides"
           ? {
               trigger,
               ...(trigger === "keyword"
                 ? {
-                    addKeywords: parseKeywords(addKeywords),
-                    removeKeywords: parseKeywords(removeKeywords)
+                    addKeywords: parseWords(addWords),
+                    removeKeywords: parseWords(removeWords)
                   }
                 : {}),
-              ...(trigger === "ai" ? { confidenceThreshold } : {}),
+              ...(trigger === "ai" ? { confidenceThreshold: threshold } : {}),
               ...(trigger === "inactivity"
                 ? { inactiveAfterDays, reactivateOnReply }
                 : {})
             }
           : undefined
-    };
-
-    onSave(payload);
+    });
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{tag ? "Edit tag" : "Add tag"}</DialogTitle>
+          <DialogTitle>{tag ? `Edit "${tag.name}"` : "Add tag"}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Name the tag. Adding it automatically is under Advanced.
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <Label>Tag name</Label>
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="VIP"
-              disabled={Boolean(tag)}
-              required={!tag}
-              className="mt-2"
-            />
-          </div>
-
-          <div>
-            <Label>Description</Label>
-            <Textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Optional note about when this tag applies"
-              className="mt-2 max-h-32"
-            />
-          </div>
-
-          <div>
-            <Label>Applies to</Label>
-            <Select
-              value={channelScope}
-              onValueChange={(value) =>
-                setChannelScope(value as TagChannelScope)
-              }
-            >
-              <SelectTrigger className="mt-2 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All channels</SelectItem>
-                <SelectItem value="whatsapp">WhatsApp only</SelectItem>
-                <SelectItem value="instagram">Instagram only</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-between rounded-sm border p-3">
+          {!tag && (
             <div>
-              <p className="text-sm font-medium">Automatic assignment</p>
-              <p className="text-xs text-muted-foreground">
-                Let the bot add or remove this tag on its own.
-              </p>
+              <Label htmlFor="tag-name">Name</Label>
+              <Input
+                id="tag-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="VIP"
+                required
+                autoFocus
+                className="mt-2"
+              />
             </div>
-            <Switch
-              checked={mode === "bot_decides"}
-              onCheckedChange={(checked) =>
-                setMode(checked ? "bot_decides" : "manual")
-              }
-            />
-          </div>
+          )}
 
-          {mode === "bot_decides" && (
-            <div className="space-y-4 rounded-sm border p-3">
-              <div>
-                <Label>Trigger</Label>
-                <Select
-                  value={trigger}
-                  onValueChange={(value) =>
-                    setTrigger(value as TagAutomationTrigger)
-                  }
-                >
-                  <SelectTrigger className="mt-2 w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="keyword">Keyword match</SelectItem>
-                    <SelectItem value="ai">AI decides</SelectItem>
-                    <SelectItem value="inactivity">Inactivity</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+          <div className="rounded-md border">
+            <button
+              type="button"
+              aria-expanded={isAdvancedOpen}
+              onClick={() => setIsAdvancedOpen((value) => !value)}
+              className="flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-sm font-medium"
+            >
+              Advanced
+              <ChevronDown
+                className={cn(
+                  "size-4 text-muted-foreground transition",
+                  isAdvancedOpen && "rotate-180"
+                )}
+              />
+            </button>
 
-              <div>
-                <Label>Wait before re-applying automatically</Label>
-                <div className="mt-2 flex gap-2">
-                  <Input
-                    type="number"
-                    min={0}
-                    max={
-                      MAX_COOLDOWN_SECONDS / COOLDOWN_UNIT_SECONDS[cooldownUnit]
-                    }
-                    value={cooldownValue}
-                    onChange={(event) => {
-                      const next = Number(event.target.value);
-                      const unitMax =
-                        MAX_COOLDOWN_SECONDS /
-                        COOLDOWN_UNIT_SECONDS[cooldownUnit];
-                      setCooldownValue(
-                        Number.isFinite(next)
-                          ? Math.min(unitMax, Math.max(0, next))
-                          : 0
-                      );
-                    }}
-                    className="w-24"
+            {isAdvancedOpen && (
+              <div className="space-y-4 border-t p-3">
+                <div>
+                  <Label htmlFor="tag-note">
+                    Note (only your team sees it)
+                  </Label>
+                  <Textarea
+                    id="tag-note"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Customers who bought the Linen Shirt"
+                    className="mt-2 max-h-32"
                   />
+                </div>
+
+                <div>
+                  <Label>For</Label>
                   <Select
-                    value={cooldownUnit}
-                    onValueChange={(value) => {
-                      const unit = value as CooldownUnit;
-                      const unitMax =
-                        MAX_COOLDOWN_SECONDS / COOLDOWN_UNIT_SECONDS[unit];
-                      setCooldownUnit(unit);
-                      setCooldownValue((current) => Math.min(unitMax, current));
-                    }}
+                    value={channelScope}
+                    onValueChange={(value) =>
+                      setChannelScope(value as TagChannelScope)
+                    }
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger className="mt-2 w-full" aria-label="For">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="seconds">Seconds</SelectItem>
-                      <SelectItem value="minutes">Minutes</SelectItem>
-                      <SelectItem value="hours">Hours</SelectItem>
-                      <SelectItem value="days">Days</SelectItem>
+                      <SelectItem value="all">
+                        WhatsApp and Instagram
+                      </SelectItem>
+                      <SelectItem value="whatsapp">WhatsApp only</SelectItem>
+                      <SelectItem value="instagram">Instagram only</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  After the bot adds or removes this tag, it won&apos;t
-                  re-evaluate the same contact for this trigger again until this
-                  much time has passed. Use 0 for no cooldown; the maximum is 30
-                  days.
-                </p>
-              </div>
 
-              {trigger === "keyword" && (
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <Label>Add on keywords</Label>
-                    <Input
-                      value={addKeywords}
-                      onChange={(event) => setAddKeywords(event.target.value)}
-                      placeholder="vip, premium"
-                      className="mt-2"
-                    />
+                    <p className="text-sm font-medium">Add automatically</p>
+                    <p className="text-xs text-muted-foreground">
+                      The bot adds and removes this tag by itself.
+                    </p>
                   </div>
-                  <div>
-                    <Label>Remove on keywords</Label>
-                    <Input
-                      value={removeKeywords}
-                      onChange={(event) =>
-                        setRemoveKeywords(event.target.value)
-                      }
-                      placeholder="unsubscribe"
-                      className="mt-2"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {trigger === "ai" && (
-                <div>
-                  <Label>Confidence threshold (0-1)</Label>
-                  <Input
-                    type="number"
-                    step={0.05}
-                    min={0}
-                    max={1}
-                    value={confidenceThreshold}
-                    onChange={(event) =>
-                      setConfidenceThreshold(Number(event.target.value) || 0)
+                  <Switch
+                    aria-label="Add automatically"
+                    checked={mode === "bot_decides"}
+                    onCheckedChange={(checked) =>
+                      setMode(checked ? "bot_decides" : "manual")
                     }
-                    className="mt-2"
                   />
                 </div>
-              )}
 
-              {trigger === "inactivity" && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <Label>Inactive after (days)</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={3650}
-                      value={inactiveAfterDays}
-                      onChange={(event) =>
-                        setInactiveAfterDays(Number(event.target.value) || 1)
-                      }
-                      className="mt-2"
-                    />
+                {mode === "bot_decides" && (
+                  <div className="space-y-4 rounded-md bg-muted/40 p-3">
+                    <div>
+                      <Label>When</Label>
+                      <Select
+                        value={trigger}
+                        onValueChange={(value) =>
+                          setTrigger(value as TagAutomationTrigger)
+                        }
+                      >
+                        <SelectTrigger
+                          className="mt-2 w-full bg-white"
+                          aria-label="When"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {TRIGGERS.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {trigger === "keyword" && (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <Label htmlFor="tag-add-words">
+                            Add when a message contains
+                          </Label>
+                          <Input
+                            id="tag-add-words"
+                            value={addWords}
+                            onChange={(event) =>
+                              setAddWords(event.target.value)
+                            }
+                            placeholder="price, linen shirt"
+                            className="mt-2 bg-white"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="tag-remove-words">
+                            Remove when a message contains
+                          </Label>
+                          <Input
+                            id="tag-remove-words"
+                            value={removeWords}
+                            onChange={(event) =>
+                              setRemoveWords(event.target.value)
+                            }
+                            placeholder="stop"
+                            className="mt-2 bg-white"
+                          />
+                        </div>
+                        <p className="text-xs text-muted-foreground sm:col-span-2">
+                          Separate words with commas.
+                        </p>
+                      </div>
+                    )}
+
+                    {trigger === "ai" && (
+                      <div>
+                        <Label>How sure the AI must be</Label>
+                        <Select
+                          value={aiLevel}
+                          onValueChange={(value) =>
+                            setAiLevel(value as AiLevel)
+                          }
+                        >
+                          <SelectTrigger
+                            className="mt-2 w-full bg-white"
+                            aria-label="How sure the AI must be"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {AI_LEVELS.map((item) => (
+                              <SelectItem key={item.value} value={item.value}>
+                                {item.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    {trigger === "inactivity" && (
+                      <div className="space-y-3">
+                        <div>
+                          <Label htmlFor="tag-inactive-days">
+                            Add after this many days without a message
+                          </Label>
+                          <Input
+                            id="tag-inactive-days"
+                            type="number"
+                            min={1}
+                            max={3650}
+                            value={inactiveAfterDays}
+                            onChange={(event) =>
+                              setInactiveAfterDays(
+                                Number(event.target.value) || 1
+                              )
+                            }
+                            className="mt-2 w-28 bg-white"
+                          />
+                        </div>
+                        <label className="flex items-center justify-between gap-3 text-sm">
+                          Take it off when they message again
+                          <Switch
+                            aria-label="Take it off when they message again"
+                            checked={reactivateOnReply}
+                            onCheckedChange={setReactivateOnReply}
+                          />
+                        </label>
+                      </div>
+                    )}
+
+                    <div>
+                      <Label htmlFor="tag-wait">
+                        After it changes, leave the same contact alone for
+                      </Label>
+                      <div className="mt-2 flex gap-2">
+                        <Input
+                          id="tag-wait"
+                          type="number"
+                          min={0}
+                          max={MAX_WAIT_SECONDS / UNIT_SECONDS[waitUnit]}
+                          value={waitValue}
+                          onChange={(event) => {
+                            const next = Number(event.target.value);
+                            const max =
+                              MAX_WAIT_SECONDS / UNIT_SECONDS[waitUnit];
+                            setWaitValue(
+                              Number.isFinite(next)
+                                ? Math.min(max, Math.max(0, next))
+                                : 0
+                            );
+                          }}
+                          className="w-24 bg-white"
+                        />
+                        <Select
+                          value={waitUnit}
+                          onValueChange={(value) => {
+                            const unit = value as WaitUnit;
+                            setWaitUnit(unit);
+                            setWaitValue((current) =>
+                              Math.min(
+                                MAX_WAIT_SECONDS / UNIT_SECONDS[unit],
+                                current
+                              )
+                            );
+                          }}
+                        >
+                          <SelectTrigger
+                            className="w-full bg-white"
+                            aria-label="Hours or days"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="hours">Hours</SelectItem>
+                            <SelectItem value="days">Days</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        0 means it can change again any time. Up to 30 days.
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <Label>Reactivate on reply</Label>
-                    <Switch
-                      checked={reactivateOnReply}
-                      onCheckedChange={setReactivateOnReply}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
+          </div>
 
           <DialogFooter>
             <Button
@@ -374,7 +455,7 @@ export default function TagFormDialog({
               Cancel
             </Button>
             <Button type="submit" isLoading={isSaving}>
-              {tag ? "Update tag" : "Create tag"}
+              {tag ? "Save" : "Add tag"}
             </Button>
           </DialogFooter>
         </form>

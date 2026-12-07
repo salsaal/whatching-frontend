@@ -298,11 +298,16 @@ const UNSUPPORTED_BY_ORIGINAL_TYPE: Record<string, string> = {
  */
 export const describeUnsupportedMessage = (
   details?: Partial<UnsupportedMessageDetails> | null,
-  channel: ConversationChannel = "whatsapp"
+  channel: ConversationChannel = "whatsapp",
+  /** The chat's number is also used in the WhatsApp Business app. */
+  isAppNumber = true
 ) => {
   if (channel === "instagram") return INSTAGRAM_UNSUPPORTED_FALLBACK;
   if (details?.errorCode === "131060") {
-    return "This message couldn't be loaded here. Open the WhatsApp Business app on your phone to see it.";
+    // Only a number in the WhatsApp Business app has an app to look in.
+    return isAppNumber
+      ? "This message couldn't be loaded here. Open the WhatsApp Business app on your phone to see it."
+      : WHATSAPP_UNSUPPORTED_FALLBACK;
   }
   if (details?.metaType === "revoke") return "The customer deleted a message.";
   const byType =

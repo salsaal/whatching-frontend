@@ -55,10 +55,10 @@ export default function ManualConnectDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Use this only if Embedded Signup isn&apos;t available. You&apos;ll
-            need the WhatsApp Business Account ID, phone number ID, and a Meta
-            system-user access token with permission for this WhatsApp Business
-            Account.
+            Use this only if connecting through Meta&apos;s window doesn&apos;t
+            work. You&apos;ll need the WhatsApp Business Account ID, phone
+            number ID, and a Meta system-user access token with permission for
+            this WhatsApp Business Account.
           </p>
 
           <div>
@@ -101,7 +101,7 @@ export default function ManualConnectDialog({
                 setCoexistenceEnabled(Boolean(checked))
               }
             />
-            This number uses WhatsApp Business App coexistence
+            This number is also used in the WhatsApp Business app
           </label>
 
           <DialogFooter>

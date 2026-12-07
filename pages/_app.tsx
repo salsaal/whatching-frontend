@@ -123,8 +123,7 @@ const pageMeta: Record<string, PageMeta> = {
   },
   "/contacts": {
     title: "Contacts | Whatching",
-    description:
-      "Manage subscribers, tags, imports, exports, and WhatsApp Business App contact sync."
+    description: "Your contacts, tags, imports and exports."
   },
   "/conversations": {
     title: "Conversations | Whatching",

@@ -282,8 +282,20 @@ export function DripBuilder({
   // ---------- tags (starting tag and goal) ----------
   const { data: tagsData } = useQuery({
     queryKey: ["subscriber-tags"],
-    queryFn: getTags
+    queryFn: () => getTags()
   });
+  // Whatching's own tags are marked wherever a tag is picked.
+  const whatchingTags = useMemo(
+    () =>
+      new Set(
+        (tagsData?.data.tags || [])
+          .filter((tag) => tag.addedByWhatching)
+          .map((tag) => tag.name)
+      ),
+    [tagsData?.data.tags]
+  );
+  const tagLabel = (tag: string) =>
+    whatchingTags.has(tag) ? `${tag} · Added by Whatching` : tag;
   const tagNames = useMemo(() => {
     const names = (tagsData?.data.tags || []).map((tag) => tag.name);
     // A saved tag stays selectable even if the list no longer has it.
@@ -615,7 +627,7 @@ export function DripBuilder({
                       value={triggerTag}
                       onChange={(value) => value && changeTriggerTag(value)}
                       options={tagNames.map((tag) => ({
-                        label: tag,
+                        label: tagLabel(tag),
                         value: tag
                       }))}
                       placeholder="Choose a tag"
@@ -1080,7 +1092,7 @@ export function DripBuilder({
                 <MultiSelect
                   options={tagNames
                     .filter((tag) => tag !== (isTagTrigger ? triggerTag : ""))
-                    .map((tag) => ({ label: tag, value: tag }))}
+                    .map((tag) => ({ label: tagLabel(tag), value: tag }))}
                   value={stopTags}
                   onChange={(next) => setStopTags(next.slice(0, MAX_GOAL_TAGS))}
                   placeholder="No goal (optional)"

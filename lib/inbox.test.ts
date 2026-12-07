@@ -300,7 +300,7 @@ describe("describeUnsupportedMessage", () => {
     );
   });
 
-  it("sends 'unavailable' messages to the phone app", () => {
+  it("sends 'unavailable' messages to the phone app, only for app numbers", () => {
     expect(
       describeUnsupportedMessage({
         ...details,
@@ -308,6 +308,13 @@ describe("describeUnsupportedMessage", () => {
         originalType: "gif"
       })
     ).toMatch(/WhatsApp Business app on your phone/);
+    expect(
+      describeUnsupportedMessage(
+        { ...details, errorCode: "131060", originalType: "gif" },
+        "whatsapp",
+        false
+      )
+    ).not.toMatch(/WhatsApp Business app/);
   });
 
   it("falls back for unknown kinds and older messages", () => {

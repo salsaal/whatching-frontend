@@ -2,6 +2,14 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Contacts rebuilt; Whatching tags; WhatsApp Business app
+
+- Owner-approved combined spec, for backend a0760df + 43e7479 (local when written; the backend deploys first). Not pushed when written.
+- Contacts: all 13 bugs from the review fixed (server search, hidden-selection deletes, the broadcasts switch, import names/reset/batches, +91 on every number, stale counts, workspace flash, hover-only tag buttons, the old import box). New header, phone cards, contact panel with Open chat, bulk bar with "all matching", Broadcasts column, server tag filter with counts, sort, three-step import, server export, plain tag dialog. No new limit bar (paused by the owner).
+- Whatching's own tags are labelled and can't be edited or deleted here.
+- WhatsApp Business app: a chooser before Meta's window, the number card's badge / Unlinked / import line / Try now / 14-day tip, the Contacts import box replaced by a quiet line, and in the inbox "From your phone", the bot-pause line, "Earlier messages stay in the WhatsApp Business app", and edited/deleted messages.
+- Checked in the preview with sample data (the dev workspaces have no linked number or contacts) at 1440×800 and 375px.
+
 ## 2026-12-07 — Workspaces page: owner's picks
 
 - Approved ideas 1, 3 and 4: the unread count on a row opens that workspace's Conversations (the rest of the row still opens Overview); the sort is remembered in this browser; a new workspace opens straight on its connect-a-number step. Meta's signup window opens by itself there, as with "Connect now"; if the browser blocks it, Overview's Connect button is right there.

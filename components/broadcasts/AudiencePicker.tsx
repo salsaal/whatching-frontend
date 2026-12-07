@@ -35,7 +35,7 @@ export function useAudienceSources(
 
   const { data: tagsData } = useQuery({
     queryKey: ["subscriber-tags"],
-    queryFn: getTags,
+    queryFn: () => getTags(),
     enabled: enabled && audience.mode === "tags"
   });
   const { data: campaignsData } = useQuery({
@@ -183,6 +183,11 @@ export function AudiencePicker({
                   )}
                 >
                   {tag.name}
+                  {tag.addedByWhatching && (
+                    <span className="ml-1.5 text-[10px] text-muted-foreground">
+                      Added by Whatching
+                    </span>
+                  )}
                 </button>
               );
             })}

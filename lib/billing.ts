@@ -73,7 +73,7 @@ export const plans: PlanDefinition[] = [
       "1M AI Message Tokens",
       "Owner + 2 Team Members",
       "Role-Based Team Permissions",
-      "Sync WhatsApp Business App",
+      "Keep using the WhatsApp Business app on your phone",
       "Single Phone Number Integration",
       "Messaging Template Management",
       "Analytics Dashboard",

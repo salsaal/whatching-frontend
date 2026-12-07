@@ -48,6 +48,7 @@ const number = (extra: Partial<WhatsAppPhoneNumber>): WhatsAppPhoneNumber => ({
 
 const numbers: { list: WhatsAppPhoneNumber[] } = { list: [] };
 const setPhoneContactsImport = vi.fn();
+const requestCoexistenceContactSync = vi.fn();
 vi.mock("@/client-api/functions/organizations", () => ({
   getWhatsAppPhoneNumbers: () =>
     Promise.resolve({
@@ -61,6 +62,8 @@ vi.mock("@/client-api/functions/organizations", () => ({
       }
     }),
   setPhoneContactsImport: (args: unknown) => setPhoneContactsImport(args),
+  requestCoexistenceContactSync: (args: unknown) =>
+    requestCoexistenceContactSync(args),
   activateWhatsAppPhoneNumber: vi.fn(),
   deactivateWhatsAppPhoneNumber: vi.fn(),
   replaceWhatsAppPhoneNumber: vi.fn(),
@@ -100,6 +103,7 @@ const { default: WhatsAppNumbersPanel } = await import(
 );
 
 const LABEL = "Import contacts saved on your phone";
+const onReconnect = vi.fn();
 
 const renderPanel = () =>
   render(
@@ -108,7 +112,7 @@ const renderPanel = () =>
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <WhatsAppNumbersPanel onAddNumber={vi.fn()} />
+      <WhatsAppNumbersPanel onAddNumber={vi.fn()} onReconnect={onReconnect} />
     </QueryClientProvider>
   );
 
@@ -257,5 +261,94 @@ describe("importing contacts saved on the phone", () => {
     ).toBeGreaterThan(0);
     fireEvent.click(toggle);
     expect(setPhoneContactsImport).not.toHaveBeenCalled();
+  });
+});
+
+describe("a number also used in the WhatsApp Business app", () => {
+  const appNumber = (extra: Partial<WhatsAppPhoneNumber> = {}) =>
+    number({
+      coexistenceEnabled: true,
+      coexistenceStatus: "enabled",
+      phoneContactsImport: true,
+      ...extra
+    });
+
+  it("says so, says how the import went, and gives the 14-day tip", async () => {
+    numbers.list = [
+      appNumber({
+        phoneContactsImportState: {
+          status: "done",
+          canStart: false,
+          importedCount: 1204,
+          lastAt: "2026-12-08T10:00:00.000Z"
+        }
+      })
+    ];
+    renderPanel();
+    expect(await screen.findByText("WhatsApp Business app")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Brought in 1,204 contacts from your phone on 8 Dec. New contacts you save on your phone come in by themselves."
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Meta unlinks the number after about 14 days/)
+    ).toBeTruthy();
+  });
+
+  it("offers Try now while Meta hasn't started, and shows its answer", async () => {
+    requestCoexistenceContactSync.mockResolvedValue({
+      message: "We asked Meta for the contacts on your phone."
+    });
+    numbers.list = [
+      appNumber({
+        phoneContactsImportState: {
+          status: "retrying",
+          canStart: true,
+          importedCount: 0,
+          windowEndsAt: "2026-12-08T11:00:00.000Z"
+        }
+      })
+    ];
+    renderPanel();
+    expect(
+      await screen.findByText(
+        /Couldn't start bringing in your phone contacts yet/
+      )
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try now" }));
+    await waitFor(() =>
+      expect(requestCoexistenceContactSync).toHaveBeenCalledWith({
+        phoneNumberRecordId: "n1"
+      })
+    );
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "We asked Meta for the contacts on your phone."
+      )
+    );
+  });
+
+  it("shows Unlinked with the reason and Connect again, without the switch", async () => {
+    numbers.list = [
+      appNumber({
+        coexistenceStatus: "disconnected",
+        activeAlerts: [
+          {
+            code: "COEXISTENCE_DISCONNECTED",
+            severity: "critical",
+            message:
+              "Meta unlinked this number from Whatching because the WhatsApp Business app on your phone wasn't opened for about 14 days. Open the app on your phone, then connect the number again."
+          }
+        ]
+      })
+    ];
+    renderPanel();
+    expect(await screen.findAllByText("Unlinked")).toHaveLength(2);
+    expect(screen.queryByText("Ready")).toBeNull();
+    expect(screen.getByText(/wasn't opened for about 14 days/)).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: LABEL })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connect again" }));
+    expect(onReconnect).toHaveBeenCalled();
   });
 });

@@ -1,34 +1,35 @@
 "use client";
 
 import {
-  Contact as ContactIcon,
-  RefreshCw,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient
+} from "@tanstack/react-query";
+import { AxiosError } from "axios";
+import {
   Download,
-  Edit3,
+  HelpCircle,
   Instagram,
   Loader2,
+  MoreHorizontal,
   Plus,
   Search,
-  Tag as TagIcon,
-  Trash2,
-  Upload
+  Smartphone,
+  Upload,
+  Users
 } from "lucide-react";
+import Link from "next/link";
 import { ElementType, useEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { AxiosError } from "axios";
-import { toast } from "sonner";
 import { FaWhatsapp } from "react-icons/fa";
+import { toast } from "sonner";
 
 import {
-  getWhatsAppPhoneNumbers,
-  requestCoexistenceContactSync
-} from "@/client-api/functions/organizations";
-import {
   addSubscriberTags,
-  bulkDeleteSubscribers,
+  bulkContactAction,
   createTag,
   deleteTag,
-  deleteSubscriber,
+  exportContacts,
   getAllSubscribers,
   getTags,
   importSubscribers,
@@ -36,8 +37,10 @@ import {
   updateSubscriber,
   updateTag
 } from "@/client-api/functions/subscribers";
-import { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
 import {
+  BulkContactActionPayload,
+  ContactFilter,
+  ContactSort,
   Subscriber,
   SubscriberPayload
 } from "@/client-api/types/subscribers.type";
@@ -46,7 +49,15 @@ import {
   Tag,
   UpdateTagPayload
 } from "@/client-api/types/tags.type";
-import { EmptyState } from "@/components/shared/EmptyState";
+import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
+import {
+  BulkBar,
+  BulkTagDialog,
+  BulkTagMode
+} from "@/components/contacts/BulkBar";
+import { ContactPanel } from "@/components/contacts/ContactPanel";
+import { ContactsList } from "@/components/contacts/ContactsList";
+import { TagStrip } from "@/components/contacts/TagStrip";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import ImportSubscribersModal from "@/components/subscribers/ImportSubscribersModal";
 import SubscriberModal from "@/components/subscribers/SubscriberModal";
@@ -62,7 +73,20 @@ import {
   AlertDialogTitle
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -71,1036 +95,809 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useWhatsAppNumberContext } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import AppLayout from "@/layouts/AppLayout";
-import { describePermission } from "@/lib/permissions";
-import { isPhoneContactsImportOff } from "@/lib/phoneContactsImport";
-import { cn } from "@/lib/utils";
-import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
-import { broadcastListLine, contactDeleteNote } from "@/lib/contactText";
-import { formatCount, formatDate } from "@/lib/displayFormat";
 import {
-  contactFullName,
-  formatPhoneNumber,
-  formatWhatsAppUsername
-} from "@/lib/inbox";
+  bulkFilterFrom,
+  contactsSummaryLine,
+  contactTitle,
+  IMPORT_SAMPLE_CSV,
+  isFiltering
+} from "@/lib/contacts";
+import { formatCount } from "@/lib/displayFormat";
+import { describePermission } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
+import { hasWorkspacePlan } from "@/lib/workspaces";
+import { useOrganizationStore } from "@/stores/organizationStore";
 
-type ContactChannel = "all" | "whatsapp" | "instagram";
-const CONTACTS_PAGE_SIZE = 50;
-
+type Channel = "all" | "whatsapp" | "instagram";
 type BroadcastFilter = "all" | "eligible" | "retained_only";
 
-// "Left out" also covers contacts who unsubscribed or were excluded by hand.
-const broadcastFilterOptions: Array<{ value: BroadcastFilter; label: string }> =
-  [
-    { value: "all", label: "All" },
-    { value: "eligible", label: "Included" },
-    { value: "retained_only", label: "Left out" }
-  ];
+const PAGE_SIZE = 50;
+const NO_PLAN_TEXT =
+  "Choose a plan to add contacts. Your saved contacts and chats are safe.";
+const DELETE_NOTE =
+  "Their chats go too. They're removed for good after 30 days.";
 
-const contactChannelOptions: Array<{
-  value: ContactChannel;
-  label: string;
-  icon: ElementType;
-}> = [
-  { value: "all", label: "All", icon: TagIcon },
+const CHANNELS: Array<{ value: Channel; label: string; icon: ElementType }> = [
+  { value: "all", label: "All", icon: Users },
   { value: "whatsapp", label: "WhatsApp", icon: FaWhatsapp },
   { value: "instagram", label: "Instagram", icon: Instagram }
 ];
 
-const getContactSyncState = (number?: WhatsAppPhoneNumber) => {
-  if (!number) return undefined;
-  if (number.coexistenceContactSync) return number.coexistenceContactSync;
+const BROADCAST_FILTERS: Array<{ value: BroadcastFilter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "eligible", label: "Included" },
+  { value: "retained_only", label: "Left out" }
+];
 
-  const status = number.coexistenceContactSyncStatus || "not_requested";
-  return {
-    requestId: number.coexistenceContactSyncRequestId || null,
-    status,
-    lastReceivedAt: number.coexistenceContactSyncLastReceivedAt || null,
-    lastProcessedAt: number.coexistenceContactSyncLastProcessedAt || null,
-    lastError: number.coexistenceContactSyncLastError || null,
-    contactsActive: number.coexistenceContactsAdded || 0,
-    contactsRemoved: number.coexistenceContactsRemoved || 0,
-    contactsSkipped: number.coexistenceContactsSkipped || 0,
-    recoveredContactChanges: 0,
-    warning: null,
-    maxAttempts: 1,
-    attemptsUsed: number.coexistenceContactSyncRequestAttempts || 0,
-    attemptsRemaining:
-      status === "not_requested" &&
-      (number.coexistenceContactSyncRequestAttempts || 0) === 0
-        ? 1
-        : 0
-  };
+const SORTS: Array<{ value: ContactSort; label: string }> = [
+  { value: "recent", label: "Recent" },
+  { value: "name", label: "Name" },
+  { value: "added", label: "Date added" }
+];
+
+const messageOf = (error: unknown, fallback: string) =>
+  (error as AxiosError<{ message?: string }>)?.response?.data?.message ||
+  fallback;
+
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 };
 
 function ContactsPageContent() {
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  // Viewing needs contacts:view (the page gate); changing contacts, tags, or
-  // syncing Business App contacts each need their own grant.
-  const { can, permissionSchema } = useCurrentMembership();
+  const queryClient = useQueryClient();
+  const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
+  const organization = useOrganizationStore(
+    (state) => state.activeOrganization
+  );
+  const { can, isOwner, permissionSchema } = useCurrentMembership();
   const canManageContacts = can("contacts:manage");
   const canManageTags = can("tags:manage");
-  const canSyncContacts = canManageContacts && can("integrations:manage");
+  const planPrompt = usePlanPrompt();
+  const hasPlan = organization ? hasWorkspacePlan(organization) : true;
+  const { numbers } = useWhatsAppNumberContext();
+  const hasAppNumber = numbers.some((number) => number.coexistenceEnabled);
   const lockedReason = (permission: string) =>
     `You need ${describePermission(permission, permissionSchema)} access`;
-  const [query, setQuery] = useState("");
-  const [channel, setChannel] = useState<ContactChannel>("all");
+
+  // ---------- filters ----------
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const [channel, setChannel] = useState<Channel>("all");
   const [broadcastFilter, setBroadcastFilter] =
     useState<BroadcastFilter>("all");
-  const [selectedSubscriber, setSelectedSubscriber] =
-    useState<Subscriber | null>(null);
-  const [isSubscriberModalOpen, setIsSubscriberModalOpen] = useState(false);
-  const [isImportOpen, setIsImportOpen] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [selectedTagFilters, setSelectedTagFilters] = useState<string[]>([]);
-  const [editingTag, setEditingTag] = useState<Tag | null>(null);
-  const [deleteTagTarget, setDeleteTagTarget] = useState<Tag | null>(null);
-  // Shown in the dialog, e.g. a drip still uses the tag (409).
-  const [deleteTagError, setDeleteTagError] = useState("");
-  const [deleteSubscriberTarget, setDeleteSubscriberTarget] =
-    useState<Subscriber | null>(null);
-  const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
-  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
-  const [selectedSyncNumberId, setSelectedSyncNumberId] = useState("");
-  const [isExporting, setIsExporting] = useState(false);
+  const [sort, setSort] = useState<ContactSort>("recent");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const filter: ContactFilter = useMemo(
+    () => ({
+      channel,
+      q,
+      tags: selectedTags,
+      broadcastEligibility: broadcastFilter
+    }),
+    [broadcastFilter, channel, q, selectedTags]
+  );
+  const filtering = isFiltering(filter);
+  const clearFilters = () => {
+    setSearch("");
+    setQ("");
+    setChannel("all");
+    setBroadcastFilter("all");
+    setSelectedTags([]);
+  };
 
-  const primaryTagFilter = selectedTagFilters[0] || "";
-  const remainingTagFilters = selectedTagFilters.slice(1);
+  // ---------- selection (cleared whenever the filter changes) ----------
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [allMatching, setAllMatching] = useState(false);
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setAllMatching(false);
+  };
+  useEffect(() => {
+    setSelectedIds([]);
+    setAllMatching(false);
+  }, [filter]);
+
+  // ---------- data (kept per workspace) ----------
+  const listKey = ["subscribers", orgId, "list", filter, sort] as const;
   const {
     data,
     isLoading,
     isError,
     isFetchingNextPage,
     hasNextPage,
-    fetchNextPage,
-    refetch
+    fetchNextPage
   } = useInfiniteQuery({
-    queryKey: [
-      "subscribers",
-      channel,
-      query.trim(),
-      primaryTagFilter,
-      remainingTagFilters,
-      broadcastFilter
-    ],
+    queryKey: listKey,
     queryFn: ({ pageParam }) =>
       getAllSubscribers({
         channel,
-        q: query,
-        tag: primaryTagFilter,
+        q,
+        tags: selectedTags,
         broadcastEligibility: broadcastFilter,
+        sort,
         page: pageParam,
-        limit: CONTACTS_PAGE_SIZE
+        limit: PAGE_SIZE
       }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage) => {
-      const currentPage = lastPage.pagination.page;
-      return currentPage < lastPage.pagination.totalPages
-        ? currentPage + 1
-        : undefined;
-    },
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.page < lastPage.pagination.totalPages
+        ? lastPage.pagination.page + 1
+        : undefined,
+    enabled: Boolean(orgId),
     refetchOnMount: "always"
   });
-  const { data: allCountData } = useQuery({
-    queryKey: ["subscribers-count", "all"],
-    queryFn: () => getAllSubscribers({ channel: "all", limit: 1 }),
-    refetchOnMount: "always"
-  });
-  const { data: whatsappCountData } = useQuery({
-    queryKey: ["subscribers-count", "whatsapp"],
-    queryFn: () => getAllSubscribers({ channel: "whatsapp", limit: 1 }),
-    refetchOnMount: "always"
-  });
-  const { data: instagramCountData } = useQuery({
-    queryKey: ["subscribers-count", "instagram"],
-    queryFn: () => getAllSubscribers({ channel: "instagram", limit: 1 }),
-    refetchOnMount: "always"
-  });
-
-  const {
-    data: tagsData,
-    isLoading: isTagsLoading,
-    refetch: refetchTags
-  } = useQuery({
-    queryKey: ["subscriber-tags"],
-    queryFn: getTags,
-    refetchOnMount: "always"
-  });
-  const { data: phoneNumbersData, refetch: refetchPhoneNumbers } = useQuery({
-    enabled: can("whatsapp_numbers:view"),
-    queryKey: ["whatsapp-phone-numbers", "contacts-sync"],
-    queryFn: getWhatsAppPhoneNumbers,
-    refetchOnMount: "always"
-  });
-
-  const subscribers = useMemo(() => {
-    const uniqueSubscribers = new Map<string, Subscriber>();
+  const contacts = useMemo(() => {
+    const byId = new Map<string, Subscriber>();
     data?.pages
       .flatMap((page) => page.data?.subscribers || [])
-      .forEach((subscriber) =>
-        uniqueSubscribers.set(subscriber._id, subscriber)
-      );
-    return Array.from(uniqueSubscribers.values());
+      .forEach((contact) => byId.set(contact._id, contact));
+    return Array.from(byId.values());
   }, [data?.pages]);
-  // Counted over every contact, whatever the filters.
-  const broadcastLine = broadcastListLine(allCountData?.data.summary);
-  const channelCounts = {
-    all: allCountData?.pagination.total,
-    whatsapp: whatsappCountData?.pagination.total,
-    instagram: instagramCountData?.pagination.total
+  const totalMatching = data?.pages[0]?.pagination.total ?? 0;
+  // The summary counts every contact, whatever the filters.
+  const summary = data?.pages[0]?.data.summary;
+  const channelCounts: Record<Channel, number | undefined> = {
+    all: summary?.total,
+    whatsapp: summary?.whatsapp,
+    instagram: summary?.instagram
   };
-  const availableTags = useMemo(
-    () => tagsData?.data.tags || [],
-    [tagsData?.data.tags]
-  );
-  const coexistenceNumbers = useMemo(
-    () =>
-      (phoneNumbersData?.data.phoneNumbers || []).filter(
-        (number) =>
-          number.coexistenceEnabled &&
-          number.status === "active" &&
-          number.connectionStatus === "ready"
-      ),
-    [phoneNumbersData?.data.phoneNumbers]
-  );
-  const syncEligibleNumbers = useMemo(
-    () =>
-      coexistenceNumbers.filter((number) => {
-        // Turned off on the WhatsApp numbers card: the backend refuses (409).
-        if (isPhoneContactsImportOff(number)) return false;
-        const sync = getContactSyncState(number);
-        return sync?.status === "not_requested" && sync.attemptsUsed === 0;
-      }),
-    [coexistenceNumbers]
-  );
-  const selectedSyncNumber =
-    syncEligibleNumbers.find((number) => number.id === selectedSyncNumberId) ||
-    syncEligibleNumbers[0];
-  const selectedContactSyncState = selectedSyncNumber
-    ? getContactSyncState(selectedSyncNumber)
-    : null;
-  const filteredSubscribers = useMemo(() => {
-    const value = query.trim().toLowerCase();
+  const isEmptyWorkspace = !isLoading && summary?.total === 0 && !filtering;
 
-    return subscribers.filter((subscriber) => {
-      const matchesTags =
-        !remainingTagFilters.length ||
-        remainingTagFilters.every((tag) => subscriber.tags.includes(tag));
+  const tagsKey = ["contact-tags", orgId] as const;
+  const { data: tagsData, isLoading: isTagsLoading } = useQuery({
+    queryKey: tagsKey,
+    queryFn: () => getTags({ withCounts: true }),
+    enabled: Boolean(orgId),
+    refetchOnMount: "always"
+  });
+  const tags = useMemo(() => tagsData?.data.tags || [], [tagsData?.data.tags]);
 
-      const matchesQuery =
-        !value ||
-        [
-          subscriber.phoneNumber,
-          subscriber.firstName,
-          subscriber.lastName,
-          subscriber.waId,
-          subscriber.whatsappUsername,
-          subscriber.instagramUsername,
-          subscriber.instagramUserId,
-          subscriber.tags.join(",")
-        ]
-          .filter(Boolean)
-          .some((item) => String(item).toLowerCase().includes(value));
+  // Counts, chips and the list after any change.
+  const refreshContacts = () => {
+    queryClient.invalidateQueries({ queryKey: ["subscribers", orgId] });
+    queryClient.invalidateQueries({ queryKey: ["contact-tags", orgId] });
+    queryClient.invalidateQueries({ queryKey: ["subscriber-tags"] });
+  };
 
-      return matchesTags && matchesQuery;
-    });
-  }, [query, remainingTagFilters, subscribers]);
-  const selectedVisibleIds = useMemo(
-    () =>
-      filteredSubscribers
-        .filter((subscriber) => selectedIds.includes(subscriber._id))
-        .map((subscriber) => subscriber._id),
-    [filteredSubscribers, selectedIds]
-  );
-  const loadedSubscriberCount =
-    data?.pages.reduce((total, page) => total + page.results, 0) || 0;
-  const totalSubscriberCount =
-    data?.pages[data.pages.length - 1]?.pagination.total || 0;
-  const isFilteringContacts = Boolean(
-    query.trim() || selectedTagFilters.length || broadcastFilter !== "all"
-  );
-  const describeContacts = (count: number) =>
-    `${formatCount(count)} ${isFilteringContacts ? "matching " : ""}contact${
-      count === 1 ? "" : "s"
-    }`;
-  // Search and the first tag are filtered by the server, so its total is
-  // exact; further tags are only applied to the contacts loaded so far.
-  const contactsSummary = remainingTagFilters.length
-    ? hasNextPage
-      ? `${describeContacts(filteredSubscribers.length)} so far. Scroll down to load more.`
-      : `${describeContacts(filteredSubscribers.length)}.`
-    : hasNextPage
-      ? `Showing ${formatCount(filteredSubscribers.length)} of ${describeContacts(totalSubscriberCount)}. Scroll down to load more.`
-      : `${describeContacts(totalSubscriberCount || filteredSubscribers.length)}.`;
-
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const sentinel = loadMoreRef.current;
     if (!sentinel || !hasNextPage) return;
-
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && !isFetchingNextPage) {
-          fetchNextPage();
-        }
+        if (entry.isIntersecting && !isFetchingNextPage) fetchNextPage();
       },
       { rootMargin: "240px 0px" }
     );
-
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
-  const { mutate: saveSubscriber, isPending: isSaving } = useMutation({
+  // ---------- panel, edit, import ----------
+  const [panelId, setPanelId] = useState<string | null>(null);
+  // Always the latest copy from the list, so changes show at once.
+  const panelContact = contacts.find((item) => item._id === panelId) || null;
+  const [editTarget, setEditTarget] = useState<Subscriber | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isImportHelpOpen, setIsImportHelpOpen] = useState(false);
+
+  const openAdd = () => {
+    setEditTarget(null);
+    setIsEditOpen(true);
+  };
+
+  const { mutate: saveContact, isPending: isSavingContact } = useMutation({
     mutationFn: async (payload: SubscriberPayload) => {
-      if (selectedSubscriber) {
-        // The general update endpoint silently drops `tags` -- it's
-        // deliberately only settable through the dedicated attach/detach
-        // routes below, so a full desired-state array has to be diffed
-        // against what the subscriber already has.
-        // phoneNumber is the contact's WhatsApp identity and can't change
-        // after creation (the backend ignores it anyway), so it never goes
-        // out on an update.
-        const nextTags = payload.tags;
-        const result = await updateSubscriber({
-          subscriberId: selectedSubscriber._id,
-          payload: {
-            firstName: payload.firstName,
-            lastName: payload.lastName
-          }
-        });
-
-        if (nextTags) {
-          const previousTags = selectedSubscriber.tags || [];
-          const tagsToAdd = nextTags.filter(
-            (tag) => !previousTags.includes(tag)
-          );
-          const tagsToRemove = previousTags.filter(
-            (tag) => !nextTags.includes(tag)
-          );
-
-          if (tagsToAdd.length) {
-            await addSubscriberTags({
-              subscriberId: selectedSubscriber._id,
-              tags: tagsToAdd
-            });
-          }
-          for (const tag of tagsToRemove) {
-            await removeSubscriberTag({
-              subscriberId: selectedSubscriber._id,
-              tag
-            });
-          }
-        }
-
-        return result;
+      if (!editTarget) {
+        return importSubscribers({ dryRun: false, subscribers: [payload] });
       }
-
-      return importSubscribers({
-        dryRun: false,
-        subscribers: [payload]
+      // Tags change through their own routes, so compare with what's saved.
+      // The number is how WhatsApp knows them and never changes here.
+      const result = await updateSubscriber({
+        subscriberId: editTarget._id,
+        payload: { firstName: payload.firstName, lastName: payload.lastName }
       });
+      const before = editTarget.tags || [];
+      const next = payload.tags || [];
+      const added = next.filter((tag) => !before.includes(tag));
+      const removed = before.filter((tag) => !next.includes(tag));
+      if (added.length) {
+        await addSubscriberTags({ subscriberId: editTarget._id, tags: added });
+      }
+      for (const tag of removed) {
+        await removeSubscriberTag({ subscriberId: editTarget._id, tag });
+      }
+      return result;
     },
     onSuccess: () => {
-      setIsSubscriberModalOpen(false);
-      setSelectedSubscriber(null);
-      refetch();
-      refetchTags();
+      setIsEditOpen(false);
+      setEditTarget(null);
+      refreshContacts();
     }
   });
 
-  const { mutate: importBulk, isPending: isImporting } = useMutation({
-    mutationFn: (subscribersPayload: SubscriberPayload[]) =>
-      importSubscribers({
-        dryRun: false,
-        subscribers: subscribersPayload
-      }),
-    onSuccess: () => {
-      setIsImportOpen(false);
-      refetch();
-      refetchTags();
-    }
-  });
-  const { mutate: syncCoexistenceContacts, isPending: isSyncingContacts } =
+  const { mutateAsync: createTagFromPicker, isPending: isCreatingTag } =
     useMutation({
-      mutationFn: (phoneNumber: WhatsAppPhoneNumber) =>
-        requestCoexistenceContactSync({ phoneNumberRecordId: phoneNumber.id }),
+      mutationFn: (name: string) => createTag(name),
       meta: { showToast: false },
-      onSuccess: async (response) => {
-        toast.success(response.message || "Contact sync requested.");
-        await Promise.all([refetch(), refetchPhoneNumbers()]);
-      },
-      onError: (error: AxiosError<{ message?: string }>) => {
-        toast.error(
-          error.response?.data?.message ||
-            "Coexistence contacts could not be synced."
-        );
-      }
+      onSuccess: () => refreshContacts(),
+      onError: (error) =>
+        toast.error(messageOf(error, "The tag couldn't be created."))
     });
+  const onCreateTag = canManageTags
+    ? (name: string) => createTagFromPicker(name)
+    : undefined;
+
+  // ---------- tags: add, edit, delete ----------
+  const [tagDialog, setTagDialog] = useState<{
+    open: boolean;
+    tag: Tag | null;
+  }>({ open: false, tag: null });
+  const [deleteTagTarget, setDeleteTagTarget] = useState<Tag | null>(null);
+  const [deleteTagError, setDeleteTagError] = useState("");
 
   const { mutate: saveTag, isPending: isSavingTag } = useMutation({
     mutationFn: (payload: CreateTagPayload | UpdateTagPayload) =>
-      editingTag
-        ? updateTag({ tagId: editingTag.id, payload })
+      tagDialog.tag
+        ? updateTag({ tagId: tagDialog.tag.id, payload })
         : createTag(payload as CreateTagPayload),
     meta: { showToast: false },
     onSuccess: () => {
-      setEditingTag(null);
-      setIsTagsModalOpen(false);
-      refetchTags();
-      toast.success(editingTag ? "Tag updated." : "Tag added.");
+      toast.success(tagDialog.tag ? "Tag saved." : "Tag added.");
+      setTagDialog({ open: false, tag: null });
+      refreshContacts();
     },
-    onError: (error: AxiosError<{ message?: string }>) => {
-      toast.error(error.response?.data?.message || "Unable to save tag.");
-    }
+    onError: (error) =>
+      toast.error(messageOf(error, "The tag couldn't be saved."))
   });
 
   const { mutate: removeTag, isPending: isDeletingTag } = useMutation({
     mutationFn: (tag: Tag) => deleteTag(tag.name),
     meta: { showToast: false },
-    onSuccess: (_, tag) => {
-      if (editingTag?.id === tag.id) resetTagForm();
+    onSuccess: (_response, tag) => {
+      toast.success(`Deleted "${tag.name}".`);
       setDeleteTagTarget(null);
       setDeleteTagError("");
-      refetchTags();
+      setSelectedTags((current) =>
+        current.filter((name) => name.toLowerCase() !== tag.name.toLowerCase())
+      );
+      refreshContacts();
+      // The tag comes off contacts in the background; look again shortly.
+      setTimeout(refreshContacts, 4000);
     },
-    onError: (error: AxiosError<{ message?: string }>) =>
-      setDeleteTagError(
-        error.response?.data?.message ||
-          "The tag couldn't be deleted. Please try again."
-      )
+    // e.g. a drip still uses it, or it's one Whatching adds (409).
+    onError: (error) =>
+      setDeleteTagError(messageOf(error, "The tag couldn't be deleted."))
   });
 
-  const { mutate: deleteSelectedSubscribers, isPending: isDeletingSelected } =
-    useMutation({
-      mutationFn: bulkDeleteSubscribers,
-      onSuccess: () => {
-        setSelectedIds([]);
-        setIsBulkDeleteOpen(false);
-        refetch();
-      }
-    });
+  // ---------- bulk actions and deletes ----------
+  const selectedCount = allMatching ? totalMatching : selectedIds.length;
+  const [bulkTagMode, setBulkTagMode] = useState<BulkTagMode | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    { kind: "one"; contact: Subscriber } | { kind: "selected" } | null
+  >(null);
 
-  const { mutate: deleteSingleSubscriber, isPending: isDeletingSubscriber } =
-    useMutation({
-      mutationFn: deleteSubscriber,
-      onSuccess: () => {
-        setDeleteSubscriberTarget(null);
-        setSelectedIds((current) =>
-          current.filter((item) => item !== deleteSubscriberTarget?._id)
-        );
-        refetch();
-      }
-    });
+  const bulkPayload = (
+    action: BulkContactActionPayload["action"],
+    tagNames?: string[]
+  ): BulkContactActionPayload => ({
+    action,
+    ...(tagNames ? { tags: tagNames } : {}),
+    ...(allMatching
+      ? { filter: bulkFilterFrom(filter), expectedCount: totalMatching }
+      : { subscriberIds: selectedIds })
+  });
 
-  const toggleSubscriber = (subscriberId: string) => {
-    setSelectedIds((current) =>
-      current.includes(subscriberId)
-        ? current.filter((item) => item !== subscriberId)
-        : [...current, subscriberId]
+  const { mutate: runBulk, isPending: isBulkRunning } = useMutation({
+    mutationFn: bulkContactAction,
+    meta: { showToast: false },
+    onSuccess: (response, payload) => {
+      toast.success(response.message);
+      setBulkTagMode(null);
+      setDeleteTarget(null);
+      if (payload.action === "delete") {
+        clearSelection();
+        setPanelId(null);
+      }
+      refreshContacts();
+    },
+    onError: (error) => {
+      // 409: the list changed since it was shown. Show the new count.
+      toast.error(messageOf(error, "That didn't work. Please try again."));
+      if ((error as AxiosError)?.response?.status === 409) refreshContacts();
+    }
+  });
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    runBulk(
+      deleteTarget.kind === "one"
+        ? { action: "delete", subscriberIds: [deleteTarget.contact._id] }
+        : bulkPayload("delete")
     );
   };
 
-  const toggleAllVisible = () => {
-    if (selectedVisibleIds.length === filteredSubscribers.length) {
-      setSelectedIds((current) =>
-        current.filter((item) => !selectedVisibleIds.includes(item))
+  const toggleOne = (id: string) => {
+    if (allMatching) {
+      // Unticking one leaves "all matching": keep the rest that are shown.
+      setAllMatching(false);
+      setSelectedIds(
+        contacts.map((item) => item._id).filter((item) => item !== id)
       );
       return;
     }
-
     setSelectedIds((current) =>
-      Array.from(
-        new Set([...current, ...filteredSubscribers.map((item) => item._id)])
-      )
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id]
     );
   };
-
-  const openEditTag = (tag: Tag) => {
-    setEditingTag(tag);
-    setIsTagsModalOpen(true);
+  const pageTicked =
+    contacts.length > 0 &&
+    (allMatching || contacts.every((item) => selectedIds.includes(item._id)));
+  const toggleAllShown = () => {
+    if (pageTicked) return clearSelection();
+    setSelectedIds(contacts.map((item) => item._id));
   };
 
-  const resetTagForm = () => {
-    setEditingTag(null);
-  };
-
-  const toggleTagFilter = (tag: string) => {
-    setSelectedTagFilters((current) =>
-      current.includes(tag)
-        ? current.filter((item) => item !== tag)
-        : [...current, tag]
-    );
-  };
-
-  const exportContacts = async () => {
+  // ---------- export ----------
+  const [isExporting, setIsExporting] = useState(false);
+  const runExport = async () => {
     setIsExporting(true);
     try {
-      const first = await getAllSubscribers({
+      const file = await exportContacts({
         channel,
-        q: query,
-        tag: primaryTagFilter,
+        q,
+        tags: selectedTags,
         broadcastEligibility: broadcastFilter,
-        page: 1,
-        limit: 100
+        sort
       });
-      const pages = Array.from(
-        { length: Math.max(0, first.pagination.totalPages - 1) },
-        (_, index) => index + 2
+      downloadBlob(file.blob, file.filename);
+      const count = file.total ?? totalMatching;
+      toast.success(
+        `Exported ${formatCount(count)} contact${count === 1 ? "" : "s"}.`
       );
-      const remaining = [];
-      for (let index = 0; index < pages.length; index += 5) {
-        const batch = await Promise.all(
-          pages.slice(index, index + 5).map((page) =>
-            getAllSubscribers({
-              channel,
-              q: query,
-              tag: primaryTagFilter,
-              broadcastEligibility: broadcastFilter,
-              page,
-              limit: 100
-            })
-          )
-        );
-        remaining.push(...batch);
+    } catch (error) {
+      // Errors come back as JSON inside the blob.
+      let message = "The contacts couldn't be exported.";
+      const blob = (error as AxiosError<Blob>)?.response?.data;
+      if (blob instanceof Blob) {
+        try {
+          message = JSON.parse(await blob.text()).message || message;
+        } catch {
+          // keep the general message
+        }
       }
-      const rows = [
-        ...(first.data?.subscribers || []),
-        ...remaining.flatMap((response) => response.data?.subscribers || [])
-      ].filter(
-        (subscriber) =>
-          !selectedTagFilters.length ||
-          selectedTagFilters.every((tag) => subscriber.tags?.includes(tag))
-      );
-      const escapeCsv = (value: unknown) =>
-        `"${String(value ?? "").replace(/"/g, '""')}"`;
-      const csv = [
-        [
-          "First name",
-          "Last name",
-          "Phone",
-          "WhatsApp ID",
-          "Instagram",
-          "Tags"
-        ],
-        ...rows.map((subscriber) => [
-          subscriber.firstName,
-          subscriber.lastName,
-          subscriber.phoneNumber,
-          subscriber.waId,
-          subscriber.instagramUsername || subscriber.instagramUserId,
-          subscriber.tags?.join("; ")
-        ])
-      ]
-        .map((row) => row.map(escapeCsv).join(","))
-        .join("\n");
-      const url = URL.createObjectURL(
-        new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" })
-      );
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `whatching-contacts-${new Date()
-        .toISOString()
-        .slice(0, 10)}.csv`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      toast.success(`Exported ${rows.length} contacts.`);
-    } catch {
-      toast.error("Contacts could not be exported.");
+      toast.error(message);
     } finally {
       setIsExporting(false);
     }
   };
 
+  const downloadSample = () =>
+    downloadBlob(
+      new Blob([`﻿${IMPORT_SAMPLE_CSV}`], { type: "text/csv;charset=utf-8" }),
+      "contacts-sample.csv"
+    );
+
+  const toggleTag = (name: string) =>
+    setSelectedTags((current) =>
+      current.some((item) => item.toLowerCase() === name.toLowerCase())
+        ? current.filter((item) => item.toLowerCase() !== name.toLowerCase())
+        : [...current, name]
+    );
+
+  const summaryLine = contactsSummaryLine(summary);
+  const canAdd = canManageContacts && hasPlan;
+  const addButton = canAdd ? (
+    <Button onClick={openAdd}>
+      <Plus className="size-4" />
+      Add contact
+    </Button>
+  ) : (
+    <LockedButton
+      reason={
+        hasPlan
+          ? lockedReason("contacts:manage")
+          : "Choose a plan to add contacts"
+      }
+    >
+      <Plus className="size-4" />
+      Add contact
+    </LockedButton>
+  );
+  const exportLabel = `Export ${formatCount(totalMatching)} contact${totalMatching === 1 ? "" : "s"}`;
+
   return (
     <AppLayout>
-      <div className="mx-auto max-w-7xl space-y-6">
-        <section className="flex flex-col gap-4 rounded-lg bg-white p-5 shadow-xs lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-          {/* The title keeps its width; the buttons wrap beside it. */}
-          <div className="lg:w-80 lg:shrink-0">
-            <p className="text-sm font-medium text-primary">Contacts</p>
-            <h1 className="mt-1 font-heading text-3xl font-semibold">
-              Your contacts
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Manage WhatsApp subscribers, tags, and opt-in records.
-            </p>
-            {broadcastLine && (
-              <p className="mt-1 text-sm font-medium text-foreground">
-                {broadcastLine}
+      <div
+        className={cn(
+          "mx-auto max-w-7xl space-y-4",
+          selectedCount > 0 && "pb-28"
+        )}
+      >
+        {/* ---------- header ---------- */}
+        <section className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-heading text-2xl font-semibold">Contacts</h1>
+            {summaryLine && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {summaryLine}
               </p>
             )}
           </div>
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
-            {selectedIds.length > 0 && canManageContacts && (
-              <Button
-                variant="outline"
-                className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => setIsBulkDeleteOpen(true)}
-              >
-                <Trash2 className="size-4" />
-                Delete selected
-              </Button>
+          {/* A new workspace has the same buttons in the middle of the page. */}
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-2",
+              isEmptyWorkspace && "hidden"
             )}
-            {syncEligibleNumbers.length > 0 && canSyncContacts && (
-              <div className="flex min-w-0 flex-col gap-2">
-                <div className="flex min-w-0 flex-wrap gap-2">
-                  {syncEligibleNumbers.length > 1 && (
-                    <Select
-                      value={selectedSyncNumber?.id || ""}
-                      onValueChange={(value) => setSelectedSyncNumberId(value)}
-                    >
-                      <SelectTrigger className="w-full sm:w-56">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {syncEligibleNumbers.map((number) => (
-                          <SelectItem key={number.id} value={number.id}>
-                            {number.displayPhoneNumber ||
-                              number.verifiedName ||
-                              number.phoneNumberId}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                  <Button
-                    variant="outline"
-                    disabled={!selectedSyncNumber || isSyncingContacts}
-                    isLoading={isSyncingContacts}
-                    onClick={() =>
-                      selectedSyncNumber &&
-                      syncCoexistenceContacts(selectedSyncNumber)
-                    }
-                  >
-                    <RefreshCw className="size-4" />
-                    Sync WhatsApp Business contacts
-                  </Button>
-                </div>
-                {selectedContactSyncState && (
-                  <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs">
-                    <p className="font-medium">
-                      Business App contact sync:{" "}
-                      <span className="capitalize">
-                        {selectedContactSyncState.status}
-                      </span>
-                    </p>
-                    <p className="mt-1 text-muted-foreground">
-                      Active {selectedContactSyncState.contactsActive || 0},
-                      removed {selectedContactSyncState.contactsRemoved || 0},
-                      skipped {selectedContactSyncState.contactsSkipped || 0}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-            {canManageContacts ? (
-              <Button variant="outline" onClick={() => setIsImportOpen(true)}>
-                <Upload className="size-4" />
-                Import bulk
-              </Button>
-            ) : (
-              <LockedButton
-                variant="outline"
-                reason={lockedReason("contacts:manage")}
-              >
-                <Upload className="size-4" />
-                Import bulk
-              </LockedButton>
-            )}
-            <Button
-              variant="outline"
-              isLoading={isExporting}
-              onClick={exportContacts}
-            >
-              <Download className="size-4" />
-              Export CSV
-            </Button>
-            {canManageContacts ? (
-              <Button
-                onClick={() => {
-                  setSelectedSubscriber(null);
-                  setIsSubscriberModalOpen(true);
-                }}
-              >
-                <Plus className="size-4" />
-                Add contact
-              </Button>
-            ) : (
-              <LockedButton reason={lockedReason("contacts:manage")}>
-                <Plus className="size-4" />
-                Add contact
-              </LockedButton>
-            )}
-          </div>
-        </section>
-
-        <section className="rounded-lg bg-white p-4 shadow-xs">
-          <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)_auto] lg:items-center">
-            <div className="grid w-full grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-              {contactChannelOptions.map((option) => {
-                const Icon = option.icon;
-                const count = channelCounts[option.value];
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => {
-                      setChannel(option.value);
-                      setSelectedIds([]);
-                    }}
-                    className={cn(
-                      "flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium text-muted-foreground transition",
-                      channel === option.value &&
-                        "bg-white text-foreground shadow-xs"
-                    )}
-                  >
-                    <Icon className="size-3.5" />
-                    {option.label}
-                    {typeof count === "number" && (
-                      <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px]">
-                        {count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="relative w-full">
-              <Search className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search by name, phone, Instagram, or tag"
-                className="h-12 rounded-sm border-0 bg-muted/70 pl-9 shadow-none"
-              />
-            </div>
-            <Select
-              value={broadcastFilter}
-              onValueChange={(value) => {
-                setBroadcastFilter(value as BroadcastFilter);
-                setSelectedIds([]);
-              }}
-            >
-              <SelectTrigger
-                aria-label="Broadcasts"
-                className="h-12 w-full lg:w-52"
-              >
-                <span className="text-muted-foreground">Broadcasts:</span>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {broadcastFilterOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
-            {isTagsLoading ? (
-              <Skeleton className="h-10 w-32 shrink-0" />
-            ) : availableTags.length ? (
-              availableTags.map((item) => (
-                <div
-                  key={item.id}
-                  className={cn(
-                    "group inline-flex h-10 shrink-0 items-center gap-1 rounded-sm pr-1 text-sm font-medium text-muted-foreground transition",
-                    "hover:bg-accent hover:text-accent-foreground",
-                    selectedTagFilters.includes(item.name) &&
-                      "bg-primary/10 text-primary shadow-xs"
-                  )}
+          >
+            {addButton}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More">
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem
+                  disabled={!canAdd}
+                  onSelect={() => setIsImportOpen(true)}
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleTagFilter(item.name)}
-                    className="inline-flex h-full cursor-pointer items-center gap-2 pl-3"
-                  >
-                    <TagIcon className="size-4" />
-                    {item.name}
-                    {item.mode === "bot_decides" && (
-                      <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
-                        Auto
-                      </span>
-                    )}
-                  </button>
-                  {canManageTags && (
-                    <>
-                      <button
-                        type="button"
-                        className="hidden shrink-0 cursor-pointer rounded-sm p-1 hover:text-primary group-hover:inline-flex"
-                        onClick={() => openEditTag(item)}
-                      >
-                        <Edit3 className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="hidden shrink-0 cursor-pointer rounded-sm p-1 hover:text-destructive group-hover:inline-flex"
-                        onClick={() => setDeleteTagTarget(item)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </>
+                  <Upload className="size-4" />
+                  Import contacts
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={isExporting || totalMatching === 0}
+                  onSelect={() => void runExport()}
+                >
+                  {isExporting ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Download className="size-4" />
                   )}
-                </div>
-              ))
-            ) : (
-              <span className="inline-flex h-10 items-center text-sm text-muted-foreground">
-                No tags found
-              </span>
-            )}
+                  {exportLabel}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setIsImportHelpOpen(true)}>
+                  <HelpCircle className="size-4" />
+                  Import help
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Checkbox
-                checked={
-                  filteredSubscribers.length > 0 &&
-                  selectedVisibleIds.length === filteredSubscribers.length
-                }
-                disabled={!filteredSubscribers.length}
-                onCheckedChange={toggleAllVisible}
-              />
-              Select all visible
-            </label>
-            {canManageTags ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                onClick={() => {
-                  resetTagForm();
-                  setIsTagsModalOpen(true);
-                }}
-              >
-                <Plus className="size-4" />
-                Add tag
-              </Button>
-            ) : (
-              <LockedButton
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                reason={lockedReason("tags:manage")}
-              >
-                <Plus className="size-4" />
-                Add tag
-              </LockedButton>
-            )}
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            {contactsSummary}
-          </p>
         </section>
 
-        {isError && (
-          <QueryErrorState message="Contacts could not be loaded for this workspace." />
+        {!hasPlan && (
+          <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+            <p>{NO_PLAN_TEXT}</p>
+            {isOwner && (
+              <Button size="sm" className="shrink-0" onClick={planPrompt.open}>
+                {planPrompt.label("Choose a plan")}
+              </Button>
+            )}
+          </div>
         )}
 
-        <section className="rounded-lg bg-white p-2 shadow-xs">
-          {isLoading ? (
-            <div className="space-y-3 p-3">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <div key={index} className="grid gap-4 md:grid-cols-6">
-                  <Skeleton className="h-5" />
-                  <Skeleton className="h-5" />
-                  <Skeleton className="h-5" />
-                  <Skeleton className="h-5" />
-                  <Skeleton className="h-5" />
-                  <Skeleton className="h-5" />
-                </div>
-              ))}
+        {hasAppNumber && (
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <Smartphone className="mt-0.5 size-4 shrink-0" />
+            <span>
+              Contacts from your WhatsApp Business app come in by themselves.{" "}
+              <Link
+                href="/overview#whatsapp-numbers"
+                className="font-medium text-primary hover:underline"
+              >
+                See the number on Overview
+              </Link>
+              .
+            </span>
+          </p>
+        )}
+
+        {isError && (
+          <QueryErrorState message="Contacts couldn't be loaded. Please try again." />
+        )}
+
+        {isEmptyWorkspace ? (
+          <section className="flex flex-col items-center gap-4 rounded-lg bg-white px-6 py-14 text-center shadow-xs">
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Add your first contact, or import them from a spreadsheet.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {addButton}
+              {canAdd && (
+                <Button variant="outline" onClick={() => setIsImportOpen(true)}>
+                  <Upload className="size-4" />
+                  Import contacts
+                </Button>
+              )}
             </div>
-          ) : filteredSubscribers.length === 0 ? (
-            <EmptyState
-              icon={ContactIcon}
-              title="No contacts found"
-              description="Import contacts or add one manually to start building your audience."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-primary">
-                    <th className="w-12 p-4"></th>
-                    <th className="p-4">Name</th>
-                    <th className="p-4">Contact</th>
-                    <th className="p-4">Tags</th>
-                    {channel !== "instagram" && <th className="p-4">Opt-in</th>}
-                    <th className="p-4">Last interaction</th>
-                    <th className="p-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredSubscribers.map((subscriber) => (
-                    <tr key={subscriber._id} className="border-t">
-                      <td className="p-4">
-                        <Checkbox
-                          checked={selectedIds.includes(subscriber._id)}
-                          onCheckedChange={() =>
-                            toggleSubscriber(subscriber._id)
-                          }
-                        />
-                      </td>
-                      <td className="p-4 font-medium">
-                        {contactFullName(subscriber) ||
-                          formatWhatsAppUsername(
-                            subscriber.whatsappUsername
-                          ) || (
-                            <span className="font-normal text-muted-foreground">
-                              No name
+          </section>
+        ) : (
+          <>
+            {/* ---------- search, filters, sort, tags ---------- */}
+            <section className="space-y-3 rounded-lg bg-white p-3 shadow-xs sm:p-4">
+              <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search name, number or tag"
+                    aria-label="Search contacts"
+                    className="h-10 pl-9"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <div
+                    role="group"
+                    aria-label="Channel"
+                    className="flex w-full rounded-md bg-muted p-1 sm:w-auto"
+                  >
+                    {CHANNELS.map((option) => {
+                      const Icon = option.icon;
+                      const count = channelCounts[option.value];
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={channel === option.value}
+                          onClick={() => setChannel(option.value)}
+                          className={cn(
+                            "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2 py-1 text-xs font-medium whitespace-nowrap text-muted-foreground transition sm:flex-none sm:px-2.5",
+                            channel === option.value &&
+                              "bg-white text-foreground shadow-xs"
+                          )}
+                        >
+                          <Icon className="hidden size-3.5 sm:block" />
+                          {option.label}
+                          {typeof count === "number" && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {formatCount(count)}
                             </span>
                           )}
-                      </td>
-                      <td className="p-4">
-                        <div className="space-y-1">
-                          {subscriber.phoneNumber ? (
-                            <p className="whitespace-nowrap">
-                              {formatPhoneNumber(subscriber.phoneNumber)}
-                            </p>
-                          ) : (
-                            subscriber.whatsappUsername && (
-                              <p
-                                className="whitespace-nowrap"
-                                title="WhatsApp username. This customer hasn't shared their phone number."
-                              >
-                                {formatWhatsAppUsername(
-                                  subscriber.whatsappUsername
-                                )}
-                              </p>
-                            )
-                          )}
-                          {(subscriber.instagramUsername ||
-                            subscriber.instagramUserId) && (
-                            <p className="text-xs text-muted-foreground">
-                              @
-                              {subscriber.instagramUsername ||
-                                subscriber.instagramUserId}
-                            </p>
-                          )}
-                          {!subscriber.phoneNumber &&
-                            !subscriber.whatsappUsername &&
-                            !subscriber.instagramUsername &&
-                            !subscriber.instagramUserId &&
-                            "-"}
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <div className="flex max-w-md flex-wrap gap-2">
-                          {subscriber.tags.length ? (
-                            subscriber.tags.map((tagName) => (
-                              <span
-                                key={tagName}
-                                className="inline-flex items-center rounded-sm bg-muted px-2 py-1 text-xs"
-                              >
-                                {tagName}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-muted-foreground">-</span>
-                          )}
-                        </div>
-                      </td>
-                      {channel !== "instagram" && (
-                        <td className="p-4">
-                          {subscriber.instagramUserId &&
-                          !subscriber.phoneNumber &&
-                          !subscriber.whatsappUsername
-                            ? "-"
-                            : subscriber.isOptedIn
-                              ? "Yes"
-                              : "No"}
-                        </td>
-                      )}
-                      <td className="p-4">
-                        {formatDate(subscriber.lastInteraction)}
-                      </td>
-                      <td className="p-4">
-                        {canManageContacts && (
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Edit contact"
-                              title="Edit contact"
-                              onClick={() => {
-                                setSelectedSubscriber(subscriber);
-                                setIsSubscriberModalOpen(true);
-                              }}
-                            >
-                              <Edit3 className="size-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Delete contact"
-                              title="Delete contact"
-                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                              onClick={() =>
-                                setDeleteSubscriberTarget(subscriber)
-                              }
-                            >
-                              <Trash2 className="size-4" />
-                            </Button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div ref={loadMoreRef} className="h-px" />
-              {isFetchingNextPage && (
-                <div className="space-y-3 border-t p-3">
-                  {Array.from({ length: 3 }).map((_, index) => (
-                    <div key={index} className="grid gap-4 md:grid-cols-6">
-                      <Skeleton className="h-5" />
-                      <Skeleton className="h-5" />
-                      <Skeleton className="h-5" />
-                      <Skeleton className="h-5" />
-                      <Skeleton className="h-5" />
-                      <Skeleton className="h-5" />
-                    </div>
-                  ))}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <Select
+                    value={broadcastFilter}
+                    onValueChange={(value) =>
+                      setBroadcastFilter(value as BroadcastFilter)
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label="Broadcasts"
+                      className="h-9 w-auto bg-white"
+                    >
+                      <span className="text-muted-foreground">Broadcasts:</span>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BROADCAST_FILTERS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={sort}
+                    onValueChange={(value) => setSort(value as ContactSort)}
+                  >
+                    <SelectTrigger
+                      aria-label="Sort"
+                      className="h-9 w-auto bg-white"
+                    >
+                      <span className="text-muted-foreground">Sort:</span>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="end">
+                      {SORTS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
-              {!hasNextPage && loadedSubscriberCount > 0 && (
-                <p className="border-t p-4 text-center text-xs text-muted-foreground">
-                  That&apos;s everyone.
+              </div>
+              <TagStrip
+                tags={tags}
+                selected={selectedTags}
+                isLoading={isTagsLoading}
+                canManage={canManageTags}
+                onToggle={toggleTag}
+                onEdit={(tag) => setTagDialog({ open: true, tag })}
+                onDelete={(tag) => {
+                  setDeleteTagError("");
+                  setDeleteTagTarget(tag);
+                }}
+                onAdd={
+                  canManageTags
+                    ? () => setTagDialog({ open: true, tag: null })
+                    : undefined
+                }
+              />
+              {filtering && !isLoading && (
+                <p className="text-xs text-muted-foreground">
+                  {formatCount(totalMatching)} matching contact
+                  {totalMatching === 1 ? "" : "s"}
+                  {" · "}
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="cursor-pointer font-medium text-primary hover:underline"
+                  >
+                    Clear filters
+                  </button>
                 </p>
               )}
-            </div>
-          )}
-        </section>
+            </section>
+
+            {/* ---------- the list ---------- */}
+            <section className="overflow-hidden rounded-lg bg-white shadow-xs">
+              {!isLoading && contacts.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+                  <p className="font-medium">No contacts match</p>
+                  <Button variant="outline" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <ContactsList
+                    contacts={contacts}
+                    selectedIds={selectedIds}
+                    allSelected={allMatching}
+                    isLoading={isLoading}
+                    canSelect={canManageContacts}
+                    onToggle={toggleOne}
+                    onToggleAll={toggleAllShown}
+                    onOpen={(contact) => setPanelId(contact._id)}
+                  />
+                  <div ref={loadMoreRef} className="h-px" />
+                  {isFetchingNextPage && (
+                    <p className="flex items-center justify-center gap-2 border-t p-3 text-xs text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Loading more…
+                    </p>
+                  )}
+                  {!hasNextPage && contacts.length > 0 && (
+                    <p className="border-t p-3 text-center text-xs text-muted-foreground">
+                      That&apos;s everyone.
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          </>
+        )}
       </div>
 
+      {canManageContacts && (
+        <BulkBar
+          count={selectedCount}
+          allMatching={allMatching}
+          canSelectAllMatching={pageTicked && totalMatching > contacts.length}
+          totalMatching={totalMatching}
+          onSelectAllMatching={() => setAllMatching(true)}
+          onAddTags={() => setBulkTagMode("add_tags")}
+          onRemoveTags={() => setBulkTagMode("remove_tags")}
+          onDelete={() => setDeleteTarget({ kind: "selected" })}
+          onClear={clearSelection}
+        />
+      )}
+
+      <BulkTagDialog
+        mode={bulkTagMode}
+        count={selectedCount}
+        tags={tags}
+        isSaving={isBulkRunning}
+        onOpenChange={(open) => !open && setBulkTagMode(null)}
+        onConfirm={(names) =>
+          bulkTagMode && runBulk(bulkPayload(bulkTagMode, names))
+        }
+        onCreateTag={onCreateTag}
+        isCreatingTag={isCreatingTag}
+      />
+
+      <ContactPanel
+        contact={panelContact}
+        open={Boolean(panelContact)}
+        onOpenChange={(open) => !open && setPanelId(null)}
+        tags={tags}
+        canManage={canManageContacts}
+        onEdit={(contact) => {
+          setEditTarget(contact);
+          setIsEditOpen(true);
+        }}
+        onDelete={(contact) => setDeleteTarget({ kind: "one", contact })}
+        onCreateTag={onCreateTag}
+        isCreatingTag={isCreatingTag}
+      />
+
       <SubscriberModal
-        open={isSubscriberModalOpen}
-        subscriber={selectedSubscriber}
-        isSaving={isSaving}
-        availableTags={availableTags.map((item) => item.name)}
-        onOpenChange={setIsSubscriberModalOpen}
-        onSave={saveSubscriber}
+        open={isEditOpen}
+        subscriber={editTarget}
+        isSaving={isSavingContact}
+        availableTags={tags}
+        onOpenChange={setIsEditOpen}
+        onSave={saveContact}
+        onCreateTag={onCreateTag}
+        isCreatingTag={isCreatingTag}
       />
 
       <ImportSubscribersModal
         open={isImportOpen}
-        isImporting={isImporting}
         onOpenChange={setIsImportOpen}
-        onImport={importBulk}
+        onImported={refreshContacts}
       />
 
+      <Dialog open={isImportHelpOpen} onOpenChange={setIsImportHelpOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Importing contacts</DialogTitle>
+            <DialogDescription>
+              Use a spreadsheet (.csv, .xls or .xlsx) with one row per contact.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            <li>
+              A <b>Phone</b> column is needed. Include the country code, or pick
+              the country while importing.
+            </li>
+            <li>
+              <b>First name</b>, <b>Last name</b> and <b>Tags</b> are optional.
+              Separate tags with commas.
+            </li>
+            <li>
+              Contacts already saved keep their tags; the file adds to them.
+            </li>
+            <li>Anyone who opted out stays opted out.</li>
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" onClick={downloadSample}>
+              <Download className="size-4" />
+              Download a sample file
+            </Button>
+            {canAdd && (
+              <Button
+                onClick={() => {
+                  setIsImportHelpOpen(false);
+                  setIsImportOpen(true);
+                }}
+              >
+                <Upload className="size-4" />
+                Import contacts
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <TagFormDialog
-        open={isTagsModalOpen}
-        tag={editingTag}
+        open={tagDialog.open}
+        tag={tagDialog.tag}
         isSaving={isSavingTag}
-        onOpenChange={(open) => {
-          setIsTagsModalOpen(open);
-          if (!open) resetTagForm();
-        }}
+        onOpenChange={(open) =>
+          !open && setTagDialog({ open: false, tag: null })
+        }
         onSave={saveTag}
       />
 
@@ -1114,10 +911,14 @@ function ContactsPageContent() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete tag?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Delete &quot;{deleteTagTarget?.name}&quot;?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This removes &quot;{deleteTagTarget?.name}&quot; from the
-              workspace tag list.
+              {typeof deleteTagTarget?.contactCount === "number" &&
+              deleteTagTarget.contactCount > 0
+                ? `It comes off ${formatCount(deleteTagTarget.contactCount)} contact${deleteTagTarget.contactCount === 1 ? "" : "s"}.`
+                : "No contacts have it."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {deleteTagError && (
@@ -1134,16 +935,12 @@ function ContactsPageContent() {
               className="bg-destructive text-white hover:bg-destructive/90"
               disabled={isDeletingTag}
               onClick={(event) => {
-                // Stays open until the tag is gone, to show any refusal.
+                // Stays open to show a refusal.
                 event.preventDefault();
-                if (!deleteTagTarget) return;
-                setDeleteTagError("");
-                removeTag(deleteTagTarget);
+                if (deleteTagTarget) removeTag(deleteTagTarget);
               }}
             >
-              {isDeletingTag ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : null}
+              {isDeletingTag && <Loader2 className="size-4 animate-spin" />}
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -1151,62 +948,29 @@ function ContactsPageContent() {
       </AlertDialog>
 
       <AlertDialog
-        open={Boolean(deleteSubscriberTarget)}
-        onOpenChange={(open) => !open && setDeleteSubscriberTarget(null)}
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete subscriber?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will delete{" "}
-              {contactFullName(deleteSubscriberTarget) ||
-                formatWhatsAppUsername(
-                  deleteSubscriberTarget?.whatsappUsername
-                ) ||
-                formatPhoneNumber(deleteSubscriberTarget?.phoneNumber) ||
-                "this contact"}
-              . {contactDeleteNote(1)}
-            </AlertDialogDescription>
+            <AlertDialogTitle>
+              {deleteTarget?.kind === "one"
+                ? `Delete ${contactTitle(deleteTarget.contact) || "this contact"}?`
+                : `Delete ${formatCount(selectedCount)} contact${selectedCount === 1 ? "" : "s"}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{DELETE_NOTE}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
-              disabled={isDeletingSubscriber}
-              onClick={() =>
-                deleteSubscriberTarget &&
-                deleteSingleSubscriber(deleteSubscriberTarget._id)
-              }
+              disabled={isBulkRunning}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmDelete();
+              }}
             >
-              {isDeletingSubscriber ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : null}
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={isBulkDeleteOpen} onOpenChange={setIsBulkDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete selected contacts?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will delete {selectedIds.length} selected contact
-              {selectedIds.length === 1 ? "" : "s"}.{" "}
-              {contactDeleteNote(selectedIds.length)}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              disabled={isDeletingSelected}
-              onClick={() => deleteSelectedSubscribers(selectedIds)}
-            >
-              {isDeletingSelected ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : null}
+              {isBulkRunning && <Loader2 className="size-4 animate-spin" />}
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

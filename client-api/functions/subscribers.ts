@@ -1,7 +1,10 @@
 import api from "../axiosInstance";
 import { SUBSCRIBER_ENDPOINTS } from "../endpoints";
 import {
+  BulkContactActionPayload,
+  BulkContactActionResponse,
   BulkDeleteSubscribersResponse,
+  ContactSort,
   ImportSubscribersPayload,
   ImportSubscribersResponse,
   SubscriberResponse,
@@ -15,30 +18,75 @@ import {
   UpdateTagPayload
 } from "../types/tags.type";
 
+export interface ContactListParams {
+  channel?: "all" | "whatsapp" | "instagram";
+  page?: number;
+  limit?: number;
+  q?: string;
+  /** One tag (older callers). */
+  tag?: string;
+  /** Contacts with every one of these tags. */
+  tags?: string[];
+  broadcastEligibility?: "all" | "eligible" | "retained_only";
+  sort?: ContactSort;
+}
+
+/** The list's query, shared by the list and the export. */
+const contactListQuery = (params: ContactListParams) => ({
+  ...(params.channel && params.channel !== "all"
+    ? { channel: params.channel }
+    : {}),
+  ...(params.page ? { page: params.page } : {}),
+  ...(params.limit ? { limit: params.limit } : {}),
+  ...(params.q?.trim() ? { q: params.q.trim() } : {}),
+  ...(params.tag?.trim() ? { tag: params.tag.trim() } : {}),
+  ...(params.tags?.length ? { tags: params.tags.join(",") } : {}),
+  ...(params.broadcastEligibility && params.broadcastEligibility !== "all"
+    ? { broadcastEligibility: params.broadcastEligibility }
+    : {}),
+  ...(params.sort && params.sort !== "recent" ? { sort: params.sort } : {})
+});
+
 export const getAllSubscribers = async (
-  params: {
-    channel?: "all" | "whatsapp" | "instagram";
-    page?: number;
-    limit?: number;
-    q?: string;
-    tag?: string;
-    broadcastEligibility?: "all" | "eligible" | "retained_only";
-  } = {}
+  params: ContactListParams = {}
 ): Promise<SubscribersResponse> => {
   const res = await api.get<SubscribersResponse>(SUBSCRIBER_ENDPOINTS.GET_ALL, {
-    params: {
-      ...(params.channel && params.channel !== "all"
-        ? { channel: params.channel }
-        : {}),
-      ...(params.page ? { page: params.page } : {}),
-      ...(params.limit ? { limit: params.limit } : {}),
-      ...(params.q?.trim() ? { q: params.q.trim() } : {}),
-      ...(params.tag?.trim() ? { tag: params.tag.trim() } : {}),
-      ...(params.broadcastEligibility && params.broadcastEligibility !== "all"
-        ? { broadcastEligibility: params.broadcastEligibility }
-        : {})
-    }
+    params: contactListQuery(params)
   });
+  return res.data;
+};
+
+/**
+ * Downloads every contact matching the list's filters as a CSV file,
+ * made on the server. Errors come back as JSON with a plain message.
+ */
+export const exportContacts = async (
+  params: Omit<ContactListParams, "page" | "limit">
+): Promise<{ blob: Blob; filename: string; total: number | null }> => {
+  const res = await api.get<Blob>(SUBSCRIBER_ENDPOINTS.EXPORT, {
+    params: contactListQuery(params),
+    responseType: "blob"
+  });
+  const disposition = String(res.headers["content-disposition"] || "");
+  const filename =
+    disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] ||
+    `contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+  const total = Number(res.headers["x-total-count"]);
+  return {
+    blob: res.data,
+    filename: decodeURIComponent(filename),
+    total: Number.isFinite(total) ? total : null
+  };
+};
+
+/** Add or remove tags, or delete: ticked contacts or all matching. */
+export const bulkContactAction = async (
+  payload: BulkContactActionPayload
+): Promise<BulkContactActionResponse> => {
+  const res = await api.post<BulkContactActionResponse>(
+    SUBSCRIBER_ENDPOINTS.BULK_ACTIONS,
+    payload
+  );
   return res.data;
 };
 
@@ -109,8 +157,13 @@ export const deleteSubscriber = async (
   return res.data;
 };
 
-export const getTags = async (): Promise<TagsResponse> => {
-  const res = await api.get<TagsResponse>(SUBSCRIBER_ENDPOINTS.TAGS);
+export const getTags = async (options?: {
+  /** Adds each tag's contactCount. */
+  withCounts?: boolean;
+}): Promise<TagsResponse> => {
+  const res = await api.get<TagsResponse>(SUBSCRIBER_ENDPOINTS.TAGS, {
+    params: options?.withCounts ? { withCounts: true } : undefined
+  });
   return res.data;
 };
 

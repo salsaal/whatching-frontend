@@ -507,11 +507,13 @@ describe("OffersStoppedControl", () => {
     expect(screen.getByText("Stopped offers")).toBeTruthy();
     expect(screen.getByText("Tapped Stop promotions")).toBeTruthy();
     expect(
-      screen.getByText("They'll still get order updates and replies.")
+      screen.getByText(
+        "They'll still get order updates and replies. Saves straight away."
+      )
     ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("switch", { name: "Stop offers for this contact" })
+      screen.getByRole("switch", { name: "Offers (marketing messages)" })
     );
     await waitFor(() =>
       expect(updateSubscriber).toHaveBeenCalledWith({
@@ -546,7 +548,7 @@ describe("OffersStoppedControl", () => {
     }
     wrap(<Dialog />);
     fireEvent.click(
-      screen.getByRole("switch", { name: "Stop offers for this contact" })
+      screen.getByRole("switch", { name: "Offers (marketing messages)" })
     );
     await screen.findByText("Marked by you");
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -555,9 +557,9 @@ describe("OffersStoppedControl", () => {
     expect(screen.getByText("Marked by you")).toBeTruthy();
     expect(
       screen
-        .getByRole("switch", { name: "Stop offers for this contact" })
+        .getByRole("switch", { name: "Offers (marketing messages)" })
         .getAttribute("aria-checked")
-    ).toBe("true");
+    ).toBe("false");
   });
 });
 

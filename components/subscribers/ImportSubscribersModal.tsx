@@ -1,164 +1,462 @@
-import { useMutation } from "@tanstack/react-query";
-import { Info, Upload } from "lucide-react";
-import { useState } from "react";
+import { AxiosError } from "axios";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Info,
+  Loader2,
+  Upload
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
 import * as XLSX from "xlsx";
 
 import { importSubscribers } from "@/client-api/functions/subscribers";
-import { SubscriberPayload } from "@/client-api/types/subscribers.type";
+import {
+  ImportSubscribersResponse,
+  SubscriberPayload
+} from "@/client-api/types/subscribers.type";
 import { Button } from "@/components/ui/button";
+import { CountryCodeSelect } from "@/components/ui/country-code-select";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import {
+  combineImportResults,
+  IMPORT_SAMPLE_CSV,
+  importBatches,
+  importResultMessage,
+  ImportTotals,
+  readImportRows,
+  skippedByReason
+} from "@/lib/contacts";
 import { importBroadcastListNote } from "@/lib/contactText";
+import { formatCount } from "@/lib/displayFormat";
+import { cn } from "@/lib/utils";
 
 interface ImportSubscribersModalProps {
   open: boolean;
-  isImporting: boolean;
   onOpenChange: (open: boolean) => void;
-  onImport: (subscribers: SubscriberPayload[]) => void;
+  /** After a finished import, so the page can refresh its list and counts. */
+  onImported?: (totals: ImportTotals) => void;
 }
 
-const normalizeRow = (
-  row: Record<string, unknown>
-): SubscriberPayload | null => {
-  const normalized = Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [
-      key.trim().toLowerCase().replace(/\s+/g, ""),
-      value
-    ])
-  );
-  const phoneNumber = String(
-    normalized.phonenumber || normalized.phone || normalized.mobile || ""
-  ).trim();
-  const firstName = String(
-    normalized.firstname || normalized.name || normalized.first || ""
-  ).trim();
+type Step = "file" | "check" | "done";
 
-  if (!phoneNumber || !firstName) return null;
+const PREVIEW_ROWS = 20;
 
-  return {
-    phoneNumber,
-    firstName,
-    lastName: String(normalized.lastname || normalized.last || "").trim(),
-    tags: String(normalized.tags || "")
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean)
-  };
+const messageOf = (error: unknown, fallback: string) =>
+  (error as AxiosError<{ message?: string }>)?.response?.data?.message ||
+  fallback;
+
+/** Sends every batch in turn (the backend takes 10,000 rows at a time). */
+const runBatches = async (
+  rows: SubscriberPayload[],
+  countryIso: string,
+  dryRun: boolean,
+  onProgress?: (done: number) => void
+) => {
+  const replies: ImportSubscribersResponse[] = [];
+  let done = 0;
+  for (const batch of importBatches(rows)) {
+    replies.push(
+      await importSubscribers({ dryRun, subscribers: batch, countryIso })
+    );
+    done += batch.length;
+    onProgress?.(done);
+  }
+  return combineImportResults(replies);
 };
 
+function StepDots({ step }: { step: Step }) {
+  const steps: Array<{ key: Step; label: string }> = [
+    { key: "file", label: "File" },
+    { key: "check", label: "Check" },
+    { key: "done", label: "Done" }
+  ];
+  const at = steps.findIndex((item) => item.key === step);
+  return (
+    <ol className="flex items-center gap-2 text-xs" aria-label="Steps">
+      {steps.map((item, index) => (
+        <li
+          key={item.key}
+          aria-current={index === at ? "step" : undefined}
+          className={cn(
+            "flex items-center gap-1.5 font-medium",
+            index <= at ? "text-primary" : "text-muted-foreground"
+          )}
+        >
+          <span
+            className={cn(
+              "flex size-5 items-center justify-center rounded-full border text-[11px]",
+              index < at && "border-primary bg-primary text-primary-foreground",
+              index === at && "border-primary"
+            )}
+          >
+            {index + 1}
+          </span>
+          {item.label}
+          {index < steps.length - 1 && (
+            <span className="mx-1 h-px w-4 bg-border" aria-hidden />
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * Import in three steps: choose a file (with a sample and the country for
+ * numbers without a code), check what will happen (a dry run), then the
+ * result. Only a phone number is needed. Starts over whenever it closes.
+ */
 export default function ImportSubscribersModal({
   open,
-  isImporting,
   onOpenChange,
-  onImport
+  onImported
 }: ImportSubscribersModalProps) {
+  const [step, setStep] = useState<Step>("file");
+  const [fileName, setFileName] = useState("");
   const [rows, setRows] = useState<SubscriberPayload[]>([]);
-  // A dry run of the file, only to say when it goes past the broadcast list
-  // size. Quiet on failure: the real import reports any problem.
-  const {
-    mutate: previewImport,
-    data: preview,
-    reset: resetPreview
-  } = useMutation({
-    mutationFn: (subscribers: SubscriberPayload[]) =>
-      importSubscribers({ dryRun: true, subscribers }),
-    meta: { showToast: false }
-  });
-  const broadcastListNote = importBroadcastListNote(preview?.data.summary);
+  const [withoutNumber, setWithoutNumber] = useState(0);
+  const [countryCode, setCountryCode] = useState("+91");
+  const [countryIso, setCountryIso] = useState("IN");
+  const [readError, setReadError] = useState("");
+  const [check, setCheck] = useState<ImportTotals | null>(null);
+  const [checkError, setCheckError] = useState("");
+  const [isChecking, setIsChecking] = useState(false);
+  const [result, setResult] = useState<ImportTotals | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const reset = () => {
+    setStep("file");
+    setFileName("");
+    setRows([]);
+    setWithoutNumber(0);
+    setReadError("");
+    setCheck(null);
+    setCheckError("");
+    setIsChecking(false);
+    setResult(null);
+    setIsImporting(false);
+    setProgress(0);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const close = (next: boolean) => {
+    if (next) return onOpenChange(true);
+    if (isImporting) return; // finishes first
+    reset();
+    onOpenChange(false);
+  };
+
+  const runCheck = async (parsed: SubscriberPayload[], iso: string) => {
+    setIsChecking(true);
+    setCheck(null);
+    setCheckError("");
+    try {
+      setCheck(await runBatches(parsed, iso, true));
+    } catch (error) {
+      setCheckError(
+        messageOf(error, "The file couldn't be checked. You can still try.")
+      );
+    } finally {
+      setIsChecking(false);
+    }
+  };
 
   const handleFile = async (file?: File) => {
     if (!file) return;
-
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer);
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
-    const parsed = rawRows
-      .map(normalizeRow)
-      .filter(Boolean) as SubscriberPayload[];
-    setRows(parsed);
-    resetPreview();
-    if (parsed.length) previewImport(parsed);
+    setReadError("");
+    try {
+      // raw: a CSV's "+91 98765 43210" or "098…" stays text, not a number.
+      const workbook = XLSX.read(await file.arrayBuffer(), { raw: true });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const parsed = readImportRows(
+        XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet)
+      );
+      if (!parsed.rows.length) {
+        setReadError(
+          "No phone numbers found. Put them in a column called Phone."
+        );
+        return;
+      }
+      setFileName(file.name);
+      setRows(parsed.rows);
+      setWithoutNumber(parsed.withoutNumber);
+      setStep("check");
+      void runCheck(parsed.rows, countryIso);
+    } catch {
+      setReadError(
+        "This file couldn't be read. Use a .csv, .xls or .xlsx file."
+      );
+    }
   };
 
+  const startImport = async () => {
+    setIsImporting(true);
+    setProgress(0);
+    try {
+      const sent = await runBatches(rows, countryIso, false, setProgress);
+      // Rows without a number never went to the server; count them too.
+      const totals = { ...sent, skipped: sent.skipped + withoutNumber };
+      setResult(totals);
+      setStep("done");
+      toast.success(importResultMessage(totals));
+      onImported?.(totals);
+    } catch (error) {
+      toast.error(messageOf(error, "The contacts couldn't be imported."));
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const downloadSample = () => {
+    const url = URL.createObjectURL(
+      new Blob([`﻿${IMPORT_SAMPLE_CSV}`], {
+        type: "text/csv;charset=utf-8"
+      })
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "contacts-sample.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const listNote = check
+    ? importBroadcastListNote({
+        contactsAfterImport: check.contactsAfterImport,
+        subscriberLimit: check.subscriberLimit ?? undefined
+      })
+    : null;
+  const skipped = check
+    ? skippedByReason(check.skippedRows, withoutNumber)
+    : [];
+  const resultSkipped = result
+    ? skippedByReason(result.skippedRows, withoutNumber)
+    : [];
+  const toImport = check ? check.added + check.updated : rows.length;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader className="gap-3">
           <DialogTitle>Import contacts</DialogTitle>
+          <DialogDescription className="sr-only">
+            Add contacts from a spreadsheet in three steps.
+          </DialogDescription>
+          <StepDots step={step} />
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div className="rounded-lg bg-muted/50 p-4">
-            <Input
-              type="file"
-              accept=".csv,.xls,.xlsx"
-              onChange={(event) => handleFile(event.target.files?.[0])}
-            />
-            <p className="mt-2 text-xs text-muted-foreground">
-              Required columns: phoneNumber and firstName. Optional columns:
-              lastName, tags.
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Existing contacts keep their tags and fields; the file adds to
-              them. Contacts who unsubscribed stay unsubscribed.
-            </p>
+        {step === "file" && (
+          <div className="space-y-4">
+            <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-4 py-8 text-center hover:bg-muted/60 focus-within:ring-2 focus-within:ring-ring">
+              <FileSpreadsheet className="size-8 text-primary" />
+              <span className="text-sm font-medium">Choose a spreadsheet</span>
+              <span className="text-xs text-muted-foreground">
+                .csv, .xls or .xlsx
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.xls,.xlsx"
+                aria-label="Choose a spreadsheet"
+                className="sr-only"
+                onChange={(event) => handleFile(event.target.files?.[0])}
+              />
+            </label>
+            {readError && (
+              <p role="alert" className="text-sm text-destructive">
+                {readError}
+              </p>
+            )}
+            <div className="space-y-1 text-sm text-muted-foreground">
+              <p>
+                One row per contact, with a <b>Phone</b> column. First name,
+                last name and tags are optional.
+              </p>
+              <p>
+                Contacts already saved keep their tags; the file adds to them.
+                Anyone who opted out stays opted out.
+              </p>
+              <button
+                type="button"
+                onClick={downloadSample}
+                className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary hover:underline"
+              >
+                <Download className="size-4" />
+                Download a sample file
+              </button>
+            </div>
+            <div className="flex flex-col gap-2 rounded-md bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm">Numbers without a country code are from</p>
+              <CountryCodeSelect
+                value={countryCode}
+                onValueChange={setCountryCode}
+                onCountryIsoChange={setCountryIso}
+                className="h-9 w-full sm:w-56"
+              />
+            </div>
           </div>
+        )}
 
-          {rows.length > 0 && broadcastListNote && (
-            <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-              <Info className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              {broadcastListNote}
+        {step === "check" && (
+          <div className="space-y-4">
+            <p className="text-sm">
+              <span className="font-medium">{fileName}</span>{" "}
+              <span className="text-muted-foreground">
+                · {formatCount(rows.length + withoutNumber)} rows
+              </span>
             </p>
-          )}
 
-          {rows.length > 0 && (
-            <div className="max-h-80 overflow-auto rounded-lg bg-white shadow-xs">
+            {isChecking ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" />
+                Checking the file…
+              </p>
+            ) : check ? (
+              <dl className="grid grid-cols-3 gap-2 text-center">
+                {[
+                  ["New contacts", check.added],
+                  ["Already saved", check.updated],
+                  ["Skipped", check.skipped + withoutNumber]
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-md bg-muted/50 p-3">
+                    <dd className="font-heading text-xl font-semibold">
+                      {formatCount(Number(value))}
+                    </dd>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+
+            {checkError && (
+              <p
+                role="alert"
+                className="rounded-md bg-amber-50 p-3 text-sm text-amber-900"
+              >
+                {checkError}
+              </p>
+            )}
+
+            {skipped.length > 0 && (
+              <ul className="space-y-1 text-sm text-muted-foreground">
+                {skipped.map((item) => (
+                  <li key={item.reason}>
+                    Skipped: {item.text} ({formatCount(item.count)})
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {listNote && (
+              <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                <Info className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                {listNote}
+              </p>
+            )}
+
+            <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-muted-foreground">
-                    <th className="p-3">Phone</th>
-                    <th className="p-3">First name</th>
-                    <th className="p-3">Last name</th>
-                    <th className="p-3">Tags</th>
+                  <tr className="text-left text-xs text-muted-foreground">
+                    <th className="px-3 py-2 font-medium">Phone</th>
+                    <th className="px-3 py-2 font-medium">Name</th>
+                    <th className="px-3 py-2 font-medium">Tags</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row, index) => (
+                  {rows.slice(0, PREVIEW_ROWS).map((row, index) => (
                     <tr
                       key={`${row.phoneNumber}-${index}`}
                       className="border-t"
                     >
-                      <td className="p-3">{row.phoneNumber}</td>
-                      <td className="p-3">{row.firstName}</td>
-                      <td className="p-3">{row.lastName || "-"}</td>
-                      <td className="p-3">{row.tags?.join(", ") || "-"}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {row.phoneNumber}
+                      </td>
+                      <td className="px-3 py-2">
+                        {[row.firstName, row.lastName]
+                          .filter(Boolean)
+                          .join(" ") || (
+                          <span className="text-muted-foreground">No name</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {row.tags?.join(", ") || (
+                          <span className="text-muted-foreground">–</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {rows.length > PREVIEW_ROWS && (
+                <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+                  And {formatCount(rows.length - PREVIEW_ROWS)} more rows.
+                </p>
+              )}
             </div>
-          )}
-        </div>
+
+            {isImporting && rows.length > 10_000 && (
+              <p className="text-sm text-muted-foreground">
+                Importing {formatCount(progress)} of {formatCount(rows.length)}…
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === "done" && result && (
+          <div className="space-y-3 text-center">
+            <CheckCircle2 className="mx-auto size-10 text-primary" />
+            <p className="font-medium">{importResultMessage(result)}</p>
+            {resultSkipped.length > 0 && (
+              <ul className="space-y-1 text-sm text-muted-foreground">
+                {resultSkipped.map((item) => (
+                  <li key={item.reason}>
+                    Skipped: {item.text} ({formatCount(item.count)})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!rows.length}
-            isLoading={isImporting}
-            onClick={() => onImport(rows)}
-          >
-            <Upload className="size-4" />
-            Import {rows.length || ""}
-          </Button>
+          {step === "file" && (
+            <Button variant="outline" onClick={() => close(false)}>
+              Cancel
+            </Button>
+          )}
+          {step === "check" && (
+            <>
+              <Button variant="outline" disabled={isImporting} onClick={reset}>
+                <ArrowLeft className="size-4" />
+                Choose another file
+              </Button>
+              <Button
+                disabled={isChecking || isImporting || toImport === 0}
+                isLoading={isImporting}
+                onClick={startImport}
+              >
+                <Upload className="size-4" />
+                Import {formatCount(toImport)} contact
+                {toImport === 1 ? "" : "s"}
+              </Button>
+            </>
+          )}
+          {step === "done" && (
+            <Button onClick={() => close(false)}>Done</Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

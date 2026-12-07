@@ -74,8 +74,8 @@ export function OffersStoppedControl({
       queryClient.invalidateQueries({ queryKey: ["subscribers"] });
       toast.success(
         subscriber.offersStopped
-          ? "Offers stopped for this contact."
-          : "This contact can get offers again."
+          ? "Offers turned off for this contact."
+          : "Offers turned back on for this contact."
       );
     },
     onError: (error) =>
@@ -100,7 +100,7 @@ export function OffersStoppedControl({
     >
       <div className="min-w-0 space-y-0.5">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          Stop offers for this contact
+          Offers (marketing messages)
           {stopped && (
             <span
               className={cn(
@@ -116,14 +116,14 @@ export function OffersStoppedControl({
           <p className="text-xs text-foreground/80">{reason}</p>
         )}
         <p className="text-xs text-muted-foreground">
-          They&apos;ll still get order updates and replies.
+          They&apos;ll still get order updates and replies. Saves straight away.
         </p>
       </div>
       <Switch
-        aria-label="Stop offers for this contact"
-        checked={stopped}
+        aria-label="Offers (marketing messages)"
+        checked={!stopped}
         disabled={isPending}
-        onCheckedChange={(checked) => mutate(checked)}
+        onCheckedChange={(checked) => mutate(!checked)}
       />
     </div>
   );

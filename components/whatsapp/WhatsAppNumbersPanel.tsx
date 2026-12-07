@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Loader2,
   MessageCircle,
+  Smartphone,
   RefreshCw,
   ShieldAlert
 } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   PaymentBlockedCallout
 } from "@/components/whatsapp/PaymentBlockedCallout";
 import { isUsableWhatsAppNumber } from "@/components/whatsapp/WhatsAppNumberSwitcher";
+import { PhoneAppImportLine } from "@/components/whatsapp/PhoneAppImportLine";
 import { PhoneContactsImportSwitch } from "@/components/whatsapp/PhoneContactsImportSwitch";
 import { PlansLink } from "@/components/billing/PlansLink";
 import { Button } from "@/components/ui/button";
@@ -104,9 +106,12 @@ function StatusDot({
 
 export default function WhatsAppNumbersPanel({
   onAddNumber,
+  onReconnect,
   addingNumber = false
 }: {
   onAddNumber: () => void;
+  /** Opens Meta's window for the WhatsApp Business app again. */
+  onReconnect?: () => void;
   addingNumber?: boolean;
 }) {
   const { can } = useCurrentMembership();
@@ -255,7 +260,7 @@ export default function WhatsAppNumbersPanel({
       {isLoading ? (
         <ListLoadingSkeleton className="mt-5" rows={2} />
       ) : summary?.phoneNumbers.length ? (
-        <div className="mt-5 grid items-start gap-3 lg:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
           {summary.phoneNumbers.map((number) => {
             // Same rule as the Flows tab: the number's own flow, else the
             // default. Only for active numbers members can manage flows for.
@@ -265,13 +270,18 @@ export default function WhatsAppNumbersPanel({
             // payment method is added: say so instead of "Active".
             const cantSend =
               number.status === "active" && isPaymentBlocked(number);
+            // Also used in the WhatsApp Business app on the phone.
+            const isAppNumber = Boolean(number.coexistenceEnabled);
+            const isUnlinked =
+              isAppNumber && number.coexistenceStatus === "disconnected";
             return (
               <article
                 key={number.id}
-                className="flex flex-col rounded-lg border p-4"
+                className="flex min-w-0 flex-col rounded-lg border p-4"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                {/* The badges go under the number when there's no room. */}
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                  <div className="max-w-full min-w-0 shrink-0">
                     <p className="truncate font-semibold">
                       {number.displayPhoneNumber || number.phoneNumberId}
                     </p>
@@ -281,7 +291,29 @@ export default function WhatsAppNumbersPanel({
                         number.phoneNumberId}
                     </p>
                   </div>
-                  <div className="flex flex-wrap justify-end gap-1">
+                  <div className="flex flex-wrap gap-1">
+                    {isUnlinked ? (
+                      <Badge className="bg-amber-100 text-amber-900">
+                        Unlinked
+                      </Badge>
+                    ) : (
+                      isAppNumber && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex cursor-default">
+                              <Badge className="gap-1 bg-sky-50 text-sky-800">
+                                <Smartphone className="size-3" />
+                                WhatsApp Business app
+                              </Badge>
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            Also used in the WhatsApp Business app on your
+                            phone.
+                          </TooltipContent>
+                        </Tooltip>
+                      )
+                    )}
                     {number.isDefault && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -297,7 +329,7 @@ export default function WhatsAppNumbersPanel({
                         </TooltipContent>
                       </Tooltip>
                     )}
-                    {cantSend ? (
+                    {isUnlinked ? null : cantSend ? (
                       <Badge className="bg-amber-100 text-amber-900">
                         Can&apos;t send yet
                       </Badge>
@@ -318,14 +350,18 @@ export default function WhatsAppNumbersPanel({
                   <StatusDot
                     label="Connection"
                     value={
-                      cantSend
-                        ? "Receiving only"
-                        : titleCase(number.connectionStatus)
+                      isUnlinked
+                        ? "Unlinked"
+                        : cantSend
+                          ? "Receiving only"
+                          : titleCase(number.connectionStatus)
                     }
                     tone={
-                      cantSend
-                        ? "warn"
-                        : connectionTone(number.connectionStatus)
+                      isUnlinked
+                        ? "bad"
+                        : cantSend
+                          ? "warn"
+                          : connectionTone(number.connectionStatus)
                     }
                   />
                   <StatusDot
@@ -363,8 +399,28 @@ export default function WhatsAppNumbersPanel({
                   </div>
                 ) : null}
 
-                {showsPhoneContactsImport(number) && (
-                  <PhoneContactsImportSwitch number={number} />
+                {isUnlinked && onReconnect && (
+                  <Button
+                    size="sm"
+                    className="mt-3 self-start"
+                    onClick={onReconnect}
+                  >
+                    Connect again
+                  </Button>
+                )}
+
+                {isAppNumber && !isUnlinked && (
+                  <>
+                    <PhoneAppImportLine number={number} />
+                    {showsPhoneContactsImport(number) && (
+                      <PhoneContactsImportSwitch number={number} />
+                    )}
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Open the WhatsApp Business app on your phone at least
+                      every few days. Meta unlinks the number after about 14
+                      days without it.
+                    </p>
+                  </>
                 )}
 
                 <div className="flex flex-wrap gap-2 pt-4">

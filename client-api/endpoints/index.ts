@@ -110,6 +110,8 @@ export const SUBSCRIBER_ENDPOINTS = {
     `${ORGANIZATIONS_BASE}/subscribers/${subscriberId}`,
   IMPORT: `${ORGANIZATIONS_BASE}/subscribers/import`,
   BULK_DELETE: `${ORGANIZATIONS_BASE}/subscribers/bulk-delete`,
+  BULK_ACTIONS: `${ORGANIZATIONS_BASE}/subscribers/bulk-actions`,
+  EXPORT: `${ORGANIZATIONS_BASE}/subscribers/export`,
   TAGS: `${ORGANIZATIONS_BASE}/tags`,
   TAG_BY_NAME: (tag: string) =>
     `${ORGANIZATIONS_BASE}/tags/${encodeURIComponent(tag)}`,

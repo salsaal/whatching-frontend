@@ -42,6 +42,11 @@ export interface WhatsAppPhoneNumber {
    * stopped importing the phone's contacts. Missing on older backends.
    */
   phoneContactsImport?: boolean;
+  /**
+   * Bringing in the contacts saved on the phone (WhatsApp Business app
+   * numbers only), in a form the card can show as is.
+   */
+  phoneContactsImportState?: PhoneContactsImportState | null;
   lastHealthCheckAt?: string;
   connectedAt?: string;
   createdAt?: string;
@@ -54,6 +59,24 @@ export interface WhatsAppPhoneNumber {
     createdAt?: string;
     lastTriggeredAt?: string;
   }>;
+}
+
+export type PhoneContactsImportStatus =
+  | "off"
+  | "starting"
+  | "importing"
+  | "done"
+  | "retrying"
+  | "missed";
+
+export interface PhoneContactsImportState {
+  status: PhoneContactsImportStatus;
+  /** "Try now" is allowed (starting or retrying, inside Meta's 24 hours). */
+  canStart: boolean;
+  importedCount: number;
+  lastAt?: string | null;
+  startedAt?: string | null;
+  windowEndsAt?: string | null;
 }
 
 export type WhatsAppOutboundReadinessStatus =

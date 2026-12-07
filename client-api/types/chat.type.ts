@@ -163,6 +163,14 @@ export interface ChatMessage {
     storeOrder?: { orderNumber?: string; kind?: string };
     /** Set on cart reminders sent for a connected store. */
     storeCart?: { connectionId?: string; cartId?: string; step?: number };
+    /** Sent from the WhatsApp Business app on the business's phone. */
+    sentFromWhatsAppBusinessApp?: boolean;
+    /** Changed after sending (by the customer, or in the phone app). */
+    edited?: boolean;
+    editedAt?: string;
+    /** Deleted after sending; the content is cleared. */
+    revoked?: boolean;
+    revokedAt?: string;
     [key: string]: unknown;
   };
   attachment?: {
@@ -241,6 +249,8 @@ export interface ConversationListParams {
   search?: string;
   channel?: ConversationChannel | "all";
   phoneNumberId?: string;
+  /** One contact's chats (one per channel and number), newest first. */
+  subscriberId?: string;
 }
 
 export interface ConversationListResponse {
