@@ -88,7 +88,7 @@ export function PaymentFailedNotice({
         <p className={cn(variant === "card" && "font-medium")}>{message}</p>
         {!isLoading && !isOwner ? (
           <p className="mt-0.5 opacity-80">
-            Ask your organisation owner to update the payment.
+            Ask your workspace owner to update the payment.
           </p>
         ) : null}
       </div>

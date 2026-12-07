@@ -1,0 +1,142 @@
+import {
+  BarChart3,
+  Bot,
+  Contact,
+  Droplets,
+  FileText,
+  Images,
+  Instagram,
+  LayoutDashboard,
+  LifeBuoy,
+  Megaphone,
+  MessageCircle,
+  Settings,
+  Store,
+  Target,
+  type LucideIcon
+} from "lucide-react";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  /** Shown only once the store backend answers (see useStore). */
+  needsStore?: boolean;
+  /** Overrides the default "this path or anything under it". */
+  match?: (pathname: string) => boolean;
+}
+
+export interface NavGroup {
+  key: string;
+  /** Small heading over the group; none for Overview and the last group. */
+  label: string | null;
+  items: NavItem[];
+}
+
+const HELP_PATH = "/settings/help";
+
+/** The sidebar, top to bottom, grouped by what people do. */
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    key: "home",
+    label: null,
+    items: [{ label: "Overview", href: "/overview", icon: LayoutDashboard }]
+  },
+  {
+    key: "inbox",
+    label: "Inbox",
+    items: [
+      { label: "Conversations", href: "/conversations", icon: MessageCircle },
+      { label: "Contacts", href: "/contacts", icon: Contact }
+    ]
+  },
+  {
+    key: "messaging",
+    label: "Messaging",
+    items: [
+      { label: "Broadcasts", href: "/broadcasts", icon: Megaphone },
+      { label: "Drip campaigns", href: "/drips", icon: Droplets },
+      { label: "Templates", href: "/templates", icon: FileText }
+    ]
+  },
+  {
+    key: "automation",
+    label: "Automation",
+    items: [
+      { label: "WhatsApp bot", href: "/bot", icon: Bot },
+      { label: "Instagram", href: "/instagram", icon: Instagram }
+    ]
+  },
+  {
+    key: "growth",
+    label: "Growth",
+    items: [
+      { label: "Meta Ads", href: "/campaigns", icon: Target },
+      { label: "Store", href: "/store", icon: Store, needsStore: true }
+    ]
+  },
+  {
+    key: "insights",
+    label: "Insights",
+    items: [{ label: "Analytics", href: "/analytics", icon: BarChart3 }]
+  },
+  {
+    key: "more",
+    label: null,
+    items: [
+      { label: "Media", href: "/media", icon: Images },
+      {
+        label: "Settings",
+        href: "/settings",
+        icon: Settings,
+        // Help lives under /settings but has its own link.
+        match: (pathname) =>
+          (pathname === "/settings" || pathname.startsWith("/settings/")) &&
+          pathname !== HELP_PATH
+      },
+      { label: "Help", href: HELP_PATH, icon: LifeBuoy }
+    ]
+  }
+];
+
+/** This item's page, or a page under it (Bot covers every /bot/* tab). */
+export const isNavItemActive = (item: NavItem, pathname: string) =>
+  item.match
+    ? item.match(pathname)
+    : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+/** The groups with the items this workspace has (Store needs the backend). */
+export const visibleNavGroups = (isStoreAvailable: boolean) =>
+  NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.needsStore || isStoreAvailable)
+  })).filter((group) => group.items.length > 0);
+
+// Pages under Settings, and pages outside the sidebar, by their own name.
+const PAGE_NAMES: Record<string, string> = {
+  "/settings/general": "General",
+  "/settings/billing": "Plan & billing",
+  "/settings/agents": "Agents",
+  "/settings/ai": "AI",
+  "/settings/quick-replies": "Quick replies",
+  "/plans": "Plans",
+  "/checkout": "Checkout",
+  "/congratulations": "Plan"
+};
+
+/**
+ * Where the person is, for the top bar: ["Messaging", "Broadcasts"],
+ * ["Settings", "Plan & billing"], or [] for a page outside the sidebar.
+ */
+export const breadcrumbFor = (pathname: string): string[] => {
+  for (const group of NAV_GROUPS) {
+    const item = group.items.find((candidate) =>
+      isNavItemActive(candidate, pathname)
+    );
+    if (!item) continue;
+    const sub = PAGE_NAMES[pathname];
+    if (sub && item.href === "/settings") return ["Settings", sub];
+    return group.label ? [group.label, item.label] : [item.label];
+  }
+  return PAGE_NAMES[pathname] ? [PAGE_NAMES[pathname]] : [];
+};

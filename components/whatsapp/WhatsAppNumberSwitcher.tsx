@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, MessageCircle, Settings2 } from "lucide-react";
+import { MessageCircle, Settings2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useRouter } from "next/router";
 
@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
+import { isPaymentBlocked } from "@/components/whatsapp/PaymentBlockedCallout";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -105,6 +106,28 @@ export function useWhatsAppNumberContext() {
   };
 }
 
+/** A number's name (Meta's verified name), else the number itself. */
+const numberName = (number: WhatsAppPhoneNumber) =>
+  number.verifiedName || number.displayPhoneNumber || number.phoneNumberId;
+
+/** Green when it can send, amber at medium quality, red when blocked. */
+const numberDot = (number: WhatsAppPhoneNumber) => {
+  const quality = (number.qualityRating || "").toUpperCase();
+  if (isPaymentBlocked(number) || quality === "RED") {
+    return { className: "bg-red-500", label: "Can't send right now" };
+  }
+  if (quality === "YELLOW") {
+    return { className: "bg-amber-500", label: "Medium quality" };
+  }
+  return { className: "bg-emerald-500", label: "Sending normally" };
+};
+
+/**
+ * Which WhatsApp number a page shows: "All numbers" first, then each
+ * usable number with its name and number on two lines (cut short, the full
+ * text on hover) and a status dot. Pages that filter by number put it in
+ * their own header (Conversations, Broadcasts).
+ */
 export function WhatsAppNumberSwitcher({
   className,
   includeAll = true,
@@ -128,6 +151,9 @@ export function WhatsAppNumberSwitcher({
   } = useWhatsAppNumberContext();
   const currentValue = value ?? selectedPhoneNumberId;
   const usableNumbers = numbers.filter(isUsableWhatsAppNumber);
+  const current = usableNumbers.find(
+    (number) => number.phoneNumberId === currentValue
+  );
 
   if (!canViewNumbers) return null;
 
@@ -141,38 +167,59 @@ export function WhatsAppNumberSwitcher({
       disabled={isLoading || (!includeAll && usableNumbers.length === 0)}
     >
       <SelectTrigger
-        className={cn("min-w-52 bg-white", className)}
-        aria-label="Select WhatsApp phone number"
+        className={cn("w-auto max-w-72 min-w-44 bg-white", className)}
+        aria-label="WhatsApp number"
+        title={
+          current
+            ? `${numberName(current)} · ${current.displayPhoneNumber || ""}`
+            : undefined
+        }
       >
-        <MessageCircle className="size-4 text-emerald-600" />
+        <MessageCircle className="size-4 shrink-0 text-emerald-600" />
         <SelectValue
-          placeholder={isLoading ? "Loading numbers..." : "Select number"}
-        />
+          placeholder={isLoading ? "Loading numbers..." : "Choose a number"}
+        >
+          <span className="truncate">
+            {currentValue === ALL_WHATSAPP_NUMBERS
+              ? "All numbers"
+              : current
+                ? numberName(current)
+                : undefined}
+          </span>
+        </SelectValue>
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="max-w-80">
         {includeAll && (
-          <SelectItem value={ALL_WHATSAPP_NUMBERS}>
-            All WhatsApp numbers
-          </SelectItem>
+          <SelectItem value={ALL_WHATSAPP_NUMBERS}>All numbers</SelectItem>
         )}
         {includeAll && usableNumbers.length > 0 && <SelectSeparator />}
-        {usableNumbers.map((number) => (
-          <SelectItem key={number.id} value={number.phoneNumberId}>
-            <span className="flex min-w-0 items-center gap-2">
-              {number.isDefault && (
-                <CheckCircle2 className="size-3.5 text-emerald-600" />
-              )}
-              <span className="truncate">
-                {number.displayPhoneNumber || number.phoneNumberId}
-              </span>
-              {number.verifiedName && (
-                <span className="truncate text-xs text-muted-foreground">
-                  {number.verifiedName}
+        {usableNumbers.map((number) => {
+          const dot = numberDot(number);
+          const name = numberName(number);
+          return (
+            <SelectItem
+              key={number.id}
+              value={number.phoneNumberId}
+              title={`${name}${number.verifiedName && number.displayPhoneNumber ? ` · ${number.displayPhoneNumber}` : ""}`}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className={cn("size-2 shrink-0 rounded-full", dot.className)}
+                  aria-label={dot.label}
+                />
+                <span className="min-w-0">
+                  <span className="block max-w-60 truncate">{name}</span>
+                  {number.verifiedName && number.displayPhoneNumber && (
+                    <span className="block max-w-60 truncate text-xs text-muted-foreground">
+                      {number.displayPhoneNumber}
+                      {number.isDefault ? " · default" : ""}
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-          </SelectItem>
-        ))}
+              </span>
+            </SelectItem>
+          );
+        })}
         {showManage && (
           <>
             <SelectSeparator />

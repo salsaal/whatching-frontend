@@ -92,7 +92,7 @@ export const plans: PlanDefinition[] = [
     features: [
       "Includes all Basic features",
       "Broadcasts & drips to 25k contacts",
-      "Up to 2 Phone Numbers per Organisation",
+      "Up to 2 Phone Numbers per Workspace",
       "Owner + 5 Team Members",
       "3M AI Message Tokens"
     ],
@@ -304,7 +304,7 @@ export const buildPlanAction = (
       tier: plan.id,
       planName: plan.name,
       label: "Start free trial",
-      description: `Start a 7-day ${plan.name} trial for this organisation. No payment method is required. Only your first trial across all organisations is free -- if you've already used one, subscribe directly instead.`
+      description: `Start a 7-day ${plan.name} trial for this workspace. No payment method is required. Only your first trial across all workspaces is free -- if you've already used one, subscribe directly instead.`
     };
   }
 

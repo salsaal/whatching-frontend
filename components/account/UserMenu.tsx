@@ -1,4 +1,12 @@
-import { ChevronDown, KeyRound, LogOut, Repeat, UserRound } from "lucide-react";
+import {
+  ChevronDown,
+  CreditCard,
+  KeyRound,
+  LifeBuoy,
+  LogOut,
+  Sparkles,
+  UserRound
+} from "lucide-react";
 import Link from "next/link";
 
 import {
@@ -32,19 +40,24 @@ export function UserAvatar({
   );
 }
 
-// The one account menu: in the /organisations and /account top bars and the
-// app sidebar. "Switch organisation" only makes sense inside an org.
+// The one account menu: in the Workspaces and Account top bars and the app
+// sidebar. Inside a workspace it also shows the plan ("Plan: Pro · Change"),
+// Plan & billing and Help; switching workspace lives in the sidebar.
 export function UserMenu({
-  showSwitchOrganisation = false,
+  plan,
   side = "bottom",
   align = "end",
-  trigger
+  trigger,
+  triggerLabel
 }: {
-  showSwitchOrganisation?: boolean;
+  /** The workspace's plan, inside a workspace. */
+  plan?: { label: string; changeLabel: string; onChange: () => void };
   side?: "top" | "bottom" | "right";
   align?: "start" | "end";
   /** Custom trigger content; defaults to avatar + name + chevron. */
   trigger?: React.ReactNode;
+  /** Accessible name for a custom trigger that shows only the avatar. */
+  triggerLabel?: string;
 }) {
   const user = useAuthStore((state) => state.user);
   const { logout, isLoggingOut } = useLogout();
@@ -53,7 +66,11 @@ export function UserMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {trigger ? (
-          <button type="button" className="w-full cursor-pointer text-left">
+          <button
+            type="button"
+            aria-label={triggerLabel}
+            className="w-full cursor-pointer rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
             {trigger}
           </button>
         ) : (
@@ -89,13 +106,31 @@ export function UserMenu({
             Change password
           </Link>
         </DropdownMenuItem>
-        {showSwitchOrganisation && (
-          <DropdownMenuItem asChild>
-            <Link href="/organisations">
-              <Repeat className="size-4" />
-              Switch organisation
-            </Link>
-          </DropdownMenuItem>
+        {plan && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={plan.onChange}>
+              <Sparkles className="size-4" />
+              <span className="min-w-0 flex-1 truncate">
+                Plan: <span className="font-medium">{plan.label}</span>
+              </span>
+              <span className="shrink-0 text-xs font-medium text-primary">
+                {plan.changeLabel}
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/settings/billing">
+                <CreditCard className="size-4" />
+                Plan &amp; billing
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/settings/help">
+                <LifeBuoy className="size-4" />
+                Help
+              </Link>
+            </DropdownMenuItem>
+          </>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem

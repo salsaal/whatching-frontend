@@ -545,7 +545,7 @@ export default function OverviewPage() {
   ];
   const setupItems = useMemo(
     () => [
-      { label: "Create organisation", done: Boolean(activeOrganization?._id) },
+      { label: "Create workspace", done: Boolean(activeOrganization?._id) },
       {
         label: "Connect WhatsApp Business API",
         done: isMetaReady

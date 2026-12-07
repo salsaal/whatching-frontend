@@ -425,7 +425,7 @@ export default function WhatsAppNumbersPanel({
         </div>
       ) : (
         <div className="mt-5 rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          No WhatsApp numbers have been connected to this organisation yet.
+          No WhatsApp numbers have been connected to this workspace yet.
         </div>
       )}
     </section>

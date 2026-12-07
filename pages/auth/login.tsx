@@ -62,7 +62,8 @@ export default function LoginPage() {
       toast.success("Login successful");
 
       // 🔥 REDIRECT
-      router.push((router.query.next as string) || "/organisations");
+      // The Workspaces page opens the only workspace straight away.
+      router.push((router.query.next as string) || "/organisations?from=login");
     },
 
     onError: async (error: AxiosError<{ message?: string }>, variables) => {

@@ -8,6 +8,21 @@ This file lists functionality visible in the current frontend and contracts pres
 - Auth state persists in Zustand/localStorage.
 - Backend emails use frontend token routes according to backend code history; verify current deployment env before testing production email links.
 
+## Navigation (`layouts/AppLayout.tsx`)
+
+Rebuilt 7 Dec 2026. The app's word for an organisation is "Workspace" in every piece of UI text (routes and code names stay `/organisations` / `organization`).
+
+- **Sidebar** (`components/app/AppSidebar.tsx`, groups in `components/app/navigation.ts`): the logo (to Overview, with "Collapse sidebar" beside it), the workspace switcher, then the links, grouped: Overview; Inbox (Conversations with the live unread badge, Contacts); Messaging (Broadcasts, Drip campaigns, Templates); Automation (WhatsApp bot, Instagram); Growth (Meta Ads, Store when the workspace has one); Insights (Analytics); then Media, Settings and Help (`/settings/help`; Settings isn't marked on the help page). The links scroll on their own when the window is short; the account menu stays pinned at the bottom. The current page gets `aria-current="page"`, a tint and a left bar.
+- **Labels or icons** (`lib/sidebarState.ts`): from 1280px wide the sidebar shows labels unless the person collapsed it (remembered in this browser, `whatching:sidebar`); below 1280px it starts as icons (with tooltips on the right) and expanding it lasts for the visit. Either way it pushes the page rather than covering it. Phones use a drawer instead.
+- **Workspace switcher** (`WorkspaceSwitcher`): the workspace's initial, name and plan; the list (same request as the Workspaces page) shows each workspace's plan and either its unread chats or a red dot when setup isn't finished (not connected or no plan, `lib/workspaces.ts`); search from 7 workspaces; "All workspaces" goes to `/organisations`. A dot on the button when another workspace has unread chats. Switching goes to that workspace's Overview.
+- **Top bar**: one slim line (56px): on phones the menu button; the breadcrumb ("Messaging / Broadcasts", `breadcrumbFor`); the inbox shortcut with the unread count; on phones the account avatar. No number picker, plan box or API pill.
+- **Account menu** (`UserMenu`): name and email, Profile, Change password, then inside a workspace "Plan: {plan} · Change" (or "Choose" with no plan; Shopify-billed: "Manage in Shopify", via `usePlanPrompt`), Plan & billing, Help, and Log out.
+- **Banners** (`lib/appBanner.ts`): one at a time, most urgent first: WhatsApp not connected (not on Overview, which has its own connect card; owners get "Connect now"), payment failed, plan cancelled, free access ending, no plan. The paused-workspace notice stands alone and also shows on full-screen pages.
+- **Phone menu**: the sidebar in a left drawer (a Radix Dialog with a hidden "Menu" title), without the collapse button.
+- After login, someone with exactly one workspace goes straight to its Overview (`/organisations?from=login`); two or more see the Workspaces page.
+- While the access check can't reach the server (it keeps retrying every 15 s), after 5 s the page says "Can't reach Whatching. Retrying…" with Try now (`PermissionGate`, `CantReachWhatching`).
+- `next.config.ts` turns off Next's development indicator (the "N" bubble); it never shows in production.
+
 ## Organizations
 
 - Users can create/select organizations.
@@ -32,8 +47,8 @@ This file lists functionality visible in the current frontend and contracts pres
 
 ## WhatsApp Number Switcher
 
-- Global switcher in the app header.
-- "All WhatsApp numbers" is available for list/filter contexts.
+- In the headers of the pages it changes: Conversations and Broadcasts (shown there with 2 or more usable numbers). Not in the top bar.
+- "All numbers" first, then each usable number with its name and number on two lines (cut short, the full text on hover), a status dot (green sending, amber medium quality, red payment-blocked or low quality) and "default"; "Manage numbers" at the bottom.
 - Create/send contexts use a concrete usable number.
 - Selection is remembered per organization.
 - Usable numbers are active and ready.

@@ -34,6 +34,11 @@ import { Input } from "@/components/ui/input";
 import { CardGridLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import assets from "@/json/assets";
 import { cn } from "@/lib/utils";
+import {
+  hasWorkspacePlan,
+  isWorkspaceConnected,
+  setupPathFor
+} from "@/lib/workspaces";
 import { useAuthStore } from "@/stores/authStore";
 import { formatDate } from "@/lib/displayFormat";
 import { Organization, useOrganizationStore } from "@/stores/organizationStore";
@@ -84,13 +89,8 @@ const relativeTime = (value?: string | null) => {
 
 // Only owners can start Meta's signup; the overview's ?connectMeta=1 opens
 // it straight away.
-const setupPathFor = (organization: Organization) =>
-  organization.myRole === "owner" ? "/overview?connectMeta=1" : "/overview";
-
-const isOrgConnected = (organization: Organization) =>
-  organization.metaConfig?.status === "ready";
-const hasOrgPlan = (organization: Organization) =>
-  Boolean(organization.planTier) && organization.planTier !== "none";
+const isOrgConnected = isWorkspaceConnected;
+const hasOrgPlan = hasWorkspacePlan;
 
 const greetingFor = (hour: number | null) =>
   hour === null
@@ -360,7 +360,7 @@ function Organisations() {
       addOrganization(data.data.organization);
       setName("");
       setIsCreateOpen(false);
-      toast.success("Organisation created");
+      toast.success("Workspace created");
     }
   });
 
@@ -373,7 +373,7 @@ function Organisations() {
   const handleCreate = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!name.trim()) {
-      toast.error("Organisation name is required");
+      toast.error("Workspace name is required");
       return;
     }
     createOrganization({ name: name.trim() });
@@ -384,6 +384,20 @@ function Organisations() {
       setOrganizations(organizationsData.data.organizations);
     }
   }, [organizationsData, setOrganizations]);
+
+  // Straight after login, someone with one workspace goes into it; the list
+  // is for choosing between two or more.
+  const fromLogin = router.query.from === "login";
+  const onlyWorkspace =
+    organizationsData?.data.organizations.length === 1
+      ? organizationsData.data.organizations[0]
+      : null;
+  useEffect(() => {
+    if (!fromLogin || !onlyWorkspace) return;
+    setActiveOrganization(onlyWorkspace);
+    queryClient.invalidateQueries({ queryKey: ["membership"] });
+    router.replace("/overview");
+  }, [fromLogin, onlyWorkspace, queryClient, router, setActiveOrganization]);
 
   // Last opened first (the org in the store), then orgs with unread
   // conversations, then everything else by most recent message.
@@ -486,7 +500,7 @@ function Organisations() {
   const addButton = (
     <Button onClick={() => setIsCreateOpen(true)}>
       <Plus className="size-4" />
-      Add organisation
+      Add workspace
     </Button>
   );
 
@@ -531,11 +545,11 @@ function Organisations() {
               </h1>
               <p className="mt-2 text-sm text-muted-foreground sm:text-base">
                 {isLoading
-                  ? "Loading your organisations…"
+                  ? "Loading your workspaces…"
                   : !organizations.length
-                    ? "Let's set up your first organisation."
+                    ? "Let's set up your first workspace."
                     : totals.unread > 0
-                      ? `You have ${plural(totals.unread, "unread conversation")} across ${plural(totals.orgsWithUnread, "organisation")}.`
+                      ? `You have ${plural(totals.unread, "unread conversation")} across ${plural(totals.orgsWithUnread, "workspace")}.`
                       : "All caught up. No unread conversations."}
               </p>
             </div>
@@ -614,7 +628,7 @@ function Organisations() {
 
             <section>
               <h2 className="mb-3 flex items-center gap-2 font-heading text-xl font-semibold">
-                Your organisations
+                Your workspaces
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   {sortedOrganizations.length}
                 </span>
@@ -642,11 +656,11 @@ function Organisations() {
               <Building2 className="size-7" />
             </div>
             <h2 className="mt-5 font-heading text-2xl font-semibold">
-              Create your first organisation
+              Create your first workspace
             </h2>
             <p className="mt-2 max-w-md text-sm text-muted-foreground">
-              An organisation is your workspace: WhatsApp numbers, contacts,
-              flows and billing live inside it.
+              A workspace holds your WhatsApp numbers, contacts, flows and
+              billing.
             </p>
             <div className="mt-6">{addButton}</div>
           </div>
@@ -656,7 +670,7 @@ function Organisations() {
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create organisation</DialogTitle>
+            <DialogTitle>Create workspace</DialogTitle>
             <DialogDescription>
               Start with a name. You can connect WhatsApp Business API after
               entering the workspace.
@@ -666,7 +680,7 @@ function Organisations() {
           <form onSubmit={handleCreate} className="space-y-5">
             <div>
               <label className="mb-2 block text-sm font-medium">
-                Organisation name
+                Workspace name
               </label>
               <Input
                 value={name}

@@ -21,7 +21,7 @@ export function StoreAddonButton({ className }: { className?: string }) {
   if (!isOwner) {
     return (
       <p className={className}>
-        Ask your organisation owner to add the Store add-on.
+        Ask your workspace owner to add the Store add-on.
       </p>
     );
   }

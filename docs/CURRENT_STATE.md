@@ -2,6 +2,15 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Navigation rebuilt
+
+- Owner-approved plan (items 1–27, no bottom tabs): a labelled, grouped sidebar with the workspace switcher at the top and the account menu pinned at the bottom; icons only below 1280px or when collapsed (remembered); a slim top bar (breadcrumb, inbox shortcut); the number picker moved into the Broadcasts header (Conversations already had its own); the plan moved into the account menu; one banner at a time, including a new "WhatsApp isn't connected" one; Help in the sidebar; the logo goes to Overview; one-workspace users skip the Workspaces page after login; a "Can't reach Whatching" message on the access check; Next's dev indicator off.
+- "Workspace" replaces "organisation" in UI text; the backend is changing its messages in parallel.
+- Analytics no longer shows the "All numbers" note: the picker isn't on that page any more.
+- To fit with labels at 1280px: the Contacts header wraps its buttons, and the Broadcasts table keeps the sender and date on one line with tighter columns.
+- Instagram and escalation badges are for later.
+- Checked locally at 1440×900, 1280×720 (expanded and collapsed), 1024×768 and 375px.
+
 ## 2026-12-07 — Ads page redesign
 
 - For backend 97508d5 (pushed, deploys with this page): with an ad account connected, ads are listed before anyone messages from them ("No messages yet", Meta's status, "Set a reply for this ad"), so the first person gets the chosen reply. "Check for new ads" asks Meta now. Counts follow 7/30/90 days, replies show "Sent to N", results show the ad's own spend when Meta has sent it, and "Use Meta's name" undoes a rename.

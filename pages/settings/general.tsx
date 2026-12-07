@@ -122,7 +122,7 @@ export default function GeneralSettingsPage() {
               <p className="mt-1.5 text-xs text-muted-foreground">
                 {isOwnerOrAdmin
                   ? "This is how your business appears inside Whatching. It doesn't change your WhatsApp display name or past invoices."
-                  : "Only the organisation owner or an admin can change this."}
+                  : "Only the workspace owner or an admin can change this."}
               </p>
             )}
           </div>

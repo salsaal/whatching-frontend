@@ -15,9 +15,8 @@ export function OwnerOnlyNotice() {
         Owner access required
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Billing and subscription management is limited to the organisation
-        owner. Ask your owner to make this change, or reach out to them for
-        access.
+        Billing and subscription management is limited to the workspace owner.
+        Ask your owner to make this change, or reach out to them for access.
       </p>
       <Button className="mt-6" onClick={() => router.push("/overview")}>
         Back to dashboard

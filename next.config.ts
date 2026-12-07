@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
     // removeConsole: process.env.NODE_ENV === "production"
   },
   typescript: { ignoreBuildErrors: false },
+  // Development only: hide the round "N" route indicator in the corner, so
+  // it doesn't cover the app in local checks. Build errors still show.
+  devIndicators: false,
   // Development only: other hosts allowed to load the dev server's pages
   // and assets, such as a temporary HTTPS tunnel for testing inside
   // Shopify admin. Comma-separated, e.g. in .env.development.local.

@@ -682,7 +682,7 @@ export default function CheckoutPage() {
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
                   <p>
                     Free trial does not require billing details. Proceeding will
-                    start the 7-day trial for this organisation.
+                    start the 7-day trial for this workspace.
                   </p>
                 </div>
               </div>

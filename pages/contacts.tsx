@@ -616,8 +616,9 @@ function ContactsPageContent() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-7xl space-y-6">
-        <section className="flex flex-col gap-4 rounded-lg bg-white p-5 shadow-xs lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <section className="flex flex-col gap-4 rounded-lg bg-white p-5 shadow-xs lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          {/* The title keeps its width; the buttons wrap beside it. */}
+          <div className="lg:w-80 lg:shrink-0">
             <p className="text-sm font-medium text-primary">Contacts</p>
             <h1 className="mt-1 font-heading text-3xl font-semibold">
               Your contacts
@@ -631,7 +632,7 @@ function ContactsPageContent() {
               </p>
             )}
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
             {selectedIds.length > 0 && canManageContacts && (
               <Button
                 variant="outline"
@@ -896,7 +897,7 @@ function ContactsPageContent() {
         </section>
 
         {isError && (
-          <QueryErrorState message="Contacts could not be loaded for this organisation." />
+          <QueryErrorState message="Contacts could not be loaded for this workspace." />
         )}
 
         <section className="rounded-lg bg-white p-2 shadow-xs">
@@ -1116,7 +1117,7 @@ function ContactsPageContent() {
             <AlertDialogTitle>Delete tag?</AlertDialogTitle>
             <AlertDialogDescription>
               This removes &quot;{deleteTagTarget?.name}&quot; from the
-              organisation tag list.
+              workspace tag list.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {deleteTagError && (

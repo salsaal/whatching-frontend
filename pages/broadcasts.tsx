@@ -11,7 +11,6 @@ import {
   RotateCcw,
   Search,
   ShieldAlert,
-  X,
   XCircle
 } from "lucide-react";
 import Link from "next/link";
@@ -62,7 +61,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ALL_WHATSAPP_NUMBERS,
-  useWhatsAppNumberContext
+  isUsableWhatsAppNumber,
+  useWhatsAppNumberContext,
+  WhatsAppNumberSwitcher
 } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
@@ -116,12 +117,11 @@ function BroadcastsPageContent() {
     (state) => state.activeOrganization
   );
   const orgId = activeOrganization?._id;
-  const {
-    selectedPhoneNumberId,
-    selectedNumber,
-    effectiveNumber,
-    setSelectedPhoneNumberId
-  } = useWhatsAppNumberContext();
+  const { numbers, selectedPhoneNumberId, effectiveNumber } =
+    useWhatsAppNumberContext();
+  // The number picker lives here (not in the top bar): it filters this list
+  // and picks the sender. Only worth showing with 2 or more numbers.
+  const showNumberPicker = numbers.filter(isUsableWhatsAppNumber).length > 1;
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const [tab, setTab] = useState("all");
@@ -499,19 +499,8 @@ function BroadcastsPageContent() {
                 </button>
               ))}
             </div>
-            {selectedPhoneNumberId !== ALL_WHATSAPP_NUMBERS && (
-              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-medium lg:ml-auto">
-                From{" "}
-                {selectedNumber?.displayPhoneNumber || selectedPhoneNumberId}
-                <button
-                  type="button"
-                  aria-label="Show broadcasts from every number"
-                  className="cursor-pointer rounded-full p-0.5 hover:bg-white"
-                  onClick={() => setSelectedPhoneNumberId(ALL_WHATSAPP_NUMBERS)}
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
+            {showNumberPicker && (
+              <WhatsAppNumberSwitcher showManage className="lg:ml-auto" />
             )}
           </div>
         </section>
@@ -534,16 +523,16 @@ function BroadcastsPageContent() {
               </div>
             ) : broadcasts.length ? (
               <>
-                <div className="hidden md:block">
+                <div className="hidden overflow-x-auto md:block">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-left text-xs text-muted-foreground">
-                        <th className="px-4 py-3 font-medium">Broadcast</th>
-                        <th className="px-4 py-3 font-medium">Status</th>
-                        <th className="px-4 py-3 font-medium">Progress</th>
-                        <th className="px-4 py-3 font-medium">Sender</th>
-                        <th className="px-4 py-3 font-medium">When</th>
-                        <th className="px-4 py-3" />
+                        <th className="px-3 py-3 font-medium">Broadcast</th>
+                        <th className="px-3 py-3 font-medium">Status</th>
+                        <th className="px-3 py-3 font-medium">Progress</th>
+                        <th className="px-3 py-3 font-medium">Sender</th>
+                        <th className="px-3 py-3 font-medium">When</th>
+                        <th className="px-3 py-3" />
                       </tr>
                     </thead>
                     <tbody>
@@ -555,12 +544,15 @@ function BroadcastsPageContent() {
                           }
                           className="cursor-pointer border-b transition last:border-0 hover:bg-muted/40"
                         >
-                          <td className="max-w-72 px-4 py-3">
+                          <td className="max-w-60 px-3 py-3">
                             <p className="truncate font-medium">
                               {broadcast.name}
                             </p>
-                            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <span className="truncate">
+                            <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                              <span
+                                className="min-w-0 truncate"
+                                title={broadcast.template?.name}
+                              >
                                 {broadcast.template?.name}
                               </span>
                               <TemplateCategoryBadge
@@ -568,7 +560,7 @@ function BroadcastsPageContent() {
                               />
                             </p>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-3">
                             <div className="flex flex-col items-start gap-1">
                               <BroadcastStatusBadge
                                 status={broadcast.status}
@@ -582,14 +574,14 @@ function BroadcastsPageContent() {
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-3">
                             <BroadcastProgress broadcast={broadcast} />
                           </td>
-                          <td className="px-4 py-3 text-xs text-muted-foreground">
+                          <td className="px-3 py-3 text-xs whitespace-nowrap text-muted-foreground">
                             {broadcastSenderLabel(broadcast) || "-"}
                           </td>
                           <td
-                            className="px-4 py-3 text-xs text-muted-foreground"
+                            className="px-3 py-3 text-xs whitespace-nowrap text-muted-foreground"
                             title={formatWhen(
                               broadcast.scheduledAt ||
                                 broadcast.startedAt ||
@@ -598,7 +590,7 @@ function BroadcastsPageContent() {
                           >
                             {whenText(broadcast)}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-3">
                             {renderActions(broadcast)}
                           </td>
                         </tr>

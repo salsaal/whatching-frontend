@@ -219,7 +219,7 @@ export function StoreConnectForm({
           </Button>
           {!canManage && (
             <p className="text-sm text-muted-foreground">
-              Ask your organisation owner or an admin to connect your store.
+              Ask your workspace owner or an admin to connect your store.
             </p>
           )}
         </div>

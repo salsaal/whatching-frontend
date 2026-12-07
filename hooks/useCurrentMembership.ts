@@ -24,7 +24,7 @@ export const MEMBERSHIP_RETRY_MS = 15_000;
 export function useCurrentMembership() {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
 
-  const { data, isPending, isError, error } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: membershipQueryKey(orgId),
     queryFn: getCurrentMembership,
     enabled: Boolean(orgId),
@@ -63,6 +63,10 @@ export function useCurrentMembership() {
       isPending ||
       (isError && data === undefined && isTemporaryMembershipFailure(error)),
     can,
-    permissionSchema: data?.permissionSchema
+    permissionSchema: data?.permissionSchema,
+    /** Ask again now (the "Try now" on the can't-reach message). */
+    retry: () => {
+      void refetch();
+    }
   };
 }

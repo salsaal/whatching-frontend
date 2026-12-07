@@ -214,7 +214,7 @@ function FlowsPageContent() {
         </section>
 
         {isError && (
-          <QueryErrorState message="Flows could not be loaded for this organisation." />
+          <QueryErrorState message="Flows could not be loaded for this workspace." />
         )}
 
         {!isLoading && !isError && canvases.length > 0 && <NumberFlowsPanel />}

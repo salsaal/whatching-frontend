@@ -1,6 +1,6 @@
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft, Lock, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { ComponentProps, ReactNode } from "react";
+import { ComponentProps, ReactNode, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DetailLoadingSkeleton } from "@/components/ui/loading-skeletons";
@@ -25,13 +25,33 @@ export function NoAccess({
         You don&apos;t have access to {feature}
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Ask your organisation owner to give you {accessLabel} access.
+        Ask your workspace owner to give you {accessLabel} access.
       </p>
       <Button asChild variant="outline" className="mt-6">
         <Link href="/overview" className="flex items-center gap-2">
           <ArrowLeft className="size-4" />
           Back to Overview
         </Link>
+      </Button>
+    </div>
+  );
+}
+
+const SLOW_AFTER_MS = 5_000;
+
+/** While the page waits for the server, after a few seconds of nothing. */
+export function CantReachWhatching({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div
+      role="status"
+      className="flex flex-col gap-3 rounded-lg border bg-white p-4 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p className="flex items-center gap-2">
+        <WifiOff className="size-4 shrink-0 text-muted-foreground" />
+        Can&apos;t reach Whatching. Retrying…
+      </p>
+      <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+        Try now
       </Button>
     </div>
   );
@@ -49,12 +69,23 @@ export function PermissionGate({
   feature: string;
   children: ReactNode;
 }) {
-  const { can, isLoading, permissionSchema } = useCurrentMembership();
+  const { can, isLoading, permissionSchema, retry } = useCurrentMembership();
+  // Still not known after a few seconds: say why we're waiting.
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    if (!isLoading) {
+      setIsSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setIsSlow(true), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="mx-auto max-w-7xl">
+        <div className="mx-auto max-w-7xl space-y-4">
+          {isSlow && <CantReachWhatching onRetry={retry} />}
           <DetailLoadingSkeleton />
         </div>
       </AppLayout>

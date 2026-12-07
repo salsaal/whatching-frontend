@@ -3256,7 +3256,7 @@ function ConversationsPageContent() {
             <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
               {isConversationsError ? (
                 <div className="p-3">
-                  <QueryErrorState message="Conversations could not be loaded for this organisation." />
+                  <QueryErrorState message="Conversations could not be loaded for this workspace." />
                 </div>
               ) : isConversationsLoading ? (
                 <div className="space-y-3 p-3">
@@ -3650,7 +3650,7 @@ function ConversationsPageContent() {
                               Add your first one
                             </Link>
                           ) : (
-                            "Ask your organisation owner or an admin to add some."
+                            "Ask your workspace owner or an admin to add some."
                           )}
                         </p>
                       )}

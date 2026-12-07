@@ -369,7 +369,7 @@ function QuickRepliesContent() {
               </Button>
             ) : (
               <p className="mt-4 text-sm text-muted-foreground">
-                Your organisation owner or an admin can add them.
+                Your workspace owner or an admin can add them.
               </p>
             )}
           </div>

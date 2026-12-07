@@ -649,14 +649,14 @@ function AgentsSettingsPageContent() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {isOwner || isMembershipLoading
                   ? "Add staff accounts so conversations can be assigned and handled by your team."
-                  : "Only the organisation owner can add, edit or remove members."}
+                  : "Only the workspace owner can add, edit or remove members."}
               </p>
             </div>
           </div>
           {isOwner && (
             <Button
               onClick={() => setIsAddOpen(true)}
-              tooltip="Add a staff account to this organisation"
+              tooltip="Add a staff account to this workspace"
             >
               <UserPlus className="size-4" />
               Add agent
@@ -695,7 +695,7 @@ function AgentsSettingsPageContent() {
         </section>
 
         {isError && (
-          <QueryErrorState message="Team members could not be loaded for this organisation." />
+          <QueryErrorState message="Team members could not be loaded for this workspace." />
         )}
 
         {isLoading ? (
@@ -769,8 +769,8 @@ function AgentsSettingsPageContent() {
                       disabled={member.role === "owner"}
                       tooltip={
                         member.role === "owner"
-                          ? "The organisation owner cannot be removed"
-                          : "Remove this member's organisation access"
+                          ? "The workspace owner cannot be removed"
+                          : "Remove this member's workspace access"
                       }
                       onClick={() => setRemoveTarget(member)}
                     >

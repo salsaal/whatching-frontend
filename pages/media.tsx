@@ -326,7 +326,7 @@ function MediaPageContent() {
         </section>
 
         {isError && (
-          <QueryErrorState message="Media could not be loaded for this organisation." />
+          <QueryErrorState message="Media could not be loaded for this workspace." />
         )}
 
         {isLoading ? (
@@ -388,7 +388,7 @@ function MediaPageContent() {
             <EmptyState
               icon={ImageIcon}
               title={`No ${activeTab} files found`}
-              description="Upload files to build this organisation media library."
+              description="Upload files to build this workspace's media library."
             />
           </section>
         )}

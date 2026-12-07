@@ -163,7 +163,7 @@ export default function CongratulationsPage() {
     queryPlan?.name || lastCheckout?.planName || activeOrganization?.planTier;
   const wentThroughRazorpay = lastCheckout?.wentThroughRazorpay !== false;
   const statusDescription = isTrial
-    ? `Your ${planName || "Whatching"} trial is active for this organisation.`
+    ? `Your ${planName || "Whatching"} trial is active for this workspace.`
     : startsLater
       ? `Your ${planName || "Whatching"} plan starts on ${formatDate(startsAt)}. You won't be charged until then.`
       : isPrepaidUpgrade

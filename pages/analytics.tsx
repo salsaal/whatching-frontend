@@ -40,7 +40,6 @@ import { SpendHeroCard } from "@/components/analytics/SpendHeroCard";
 import { TemplateResultsCard } from "@/components/analytics/TemplateResultsCard";
 import { VolumeSummaryCard } from "@/components/analytics/VolumeSummaryCard";
 import { PermissionGate } from "@/components/common/NoAccess";
-import { useWhatsAppNumberContext } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
@@ -74,9 +73,6 @@ function AnalyticsPageContent() {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   const [range, setRange] = useState<AnalyticsRange>("30d");
   const { isOwnerOrAdmin } = useCurrentMembership();
-  // The header's number picker filters other pages; the dashboard can't
-  // filter by number yet, so say that this page shows all of them.
-  const { selectedNumber } = useWhatsAppNumberContext();
   const timezone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     []
@@ -124,18 +120,6 @@ function AnalyticsPageContent() {
             <p className="mt-1 text-sm text-muted-foreground">
               How your messages and broadcasts did
             </p>
-            {selectedNumber && (
-              <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
-                  All numbers
-                </span>
-                Analytics can&apos;t show one number yet, so this is every
-                number, not only{" "}
-                {selectedNumber.verifiedName ||
-                  selectedNumber.displayPhoneNumber}
-                .
-              </p>
-            )}
           </div>
           <div
             role="group"

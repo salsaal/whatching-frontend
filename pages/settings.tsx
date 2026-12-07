@@ -79,7 +79,7 @@ const settingsLinks: Array<{
     href: "/settings/help",
     title: "Help & support",
     description:
-      "Create support tickets and track requests for this organisation.",
+      "Create support tickets and track requests for this workspace.",
     icon: LifeBuoy,
     ownerOnly: false
   }
@@ -107,14 +107,14 @@ export default function SettingsPage() {
     // (pages/_app.tsx) to avoid showing two toasts for one action.
     meta: { showToast: false },
     onSuccess: () => {
-      toast.success("Organisation deleted.");
+      toast.success("Workspace deleted.");
       clearOrganizations();
       router.push("/organisations");
     },
     onError: (error: AxiosError<{ message?: string }>) => {
       toast.error(
         error.response?.data?.message ||
-          "Organisation could not be deleted. Cancel active subscriptions first."
+          "Workspace could not be deleted. Cancel active subscriptions first."
       );
     }
   });
@@ -137,7 +137,7 @@ export default function SettingsPage() {
             <div>
               <p className="text-sm font-medium text-primary">Settings</p>
               <h1 className="font-heading text-3xl font-semibold">
-                Organisation settings
+                Workspace settings
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Your team, billing, AI knowledge and support.
@@ -185,7 +185,7 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <p className="font-medium text-destructive">
-                    Delete organisation
+                    Delete workspace
                   </p>
                   <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                     This permanently deletes subscribers, conversations,
@@ -199,13 +199,13 @@ export default function SettingsPage() {
                 type="button"
                 variant="destructive"
                 className="shrink-0 cursor-pointer"
-                tooltip="Permanently delete this organisation and its data"
+                tooltip="Permanently delete this workspace and its data"
                 onClick={() => {
                   setConfirmation("");
                   setDeleteOpen(true);
                 }}
               >
-                Delete organisation
+                Delete workspace
               </Button>
             </div>
           </section>
@@ -215,11 +215,10 @@ export default function SettingsPage() {
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this organisation?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
             <AlertDialogDescription>
-              This cannot be undone. Type the organisation name or slug to
-              confirm. If a subscription is active, cancel it from Billing
-              first.
+              This cannot be undone. Type the workspace name or slug to confirm.
+              If a subscription is active, cancel it from Billing first.
               {shopifyCancelledOnDelete(activeOrganization) &&
                 " Your Shopify subscription will be cancelled."}
             </AlertDialogDescription>
@@ -232,7 +231,7 @@ export default function SettingsPage() {
               id="delete-confirmation"
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
-              placeholder={activeOrganization?.slug || "organization-slug"}
+              placeholder={activeOrganization?.slug || "workspace-slug"}
             />
           </div>
           <AlertDialogFooter>

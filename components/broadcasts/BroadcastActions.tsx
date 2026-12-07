@@ -100,7 +100,7 @@ export function BroadcastProgress({ broadcast }: { broadcast: Broadcast }) {
   const total = Math.max(funnel.total, 1);
   const segment = (value: number) => `${(value / total) * 100}%`;
   return (
-    <div className="min-w-40 space-y-1">
+    <div className="min-w-32 space-y-1">
       <div className="flex h-1.5 overflow-hidden rounded-full bg-muted">
         <span
           className="bg-emerald-500"

@@ -51,7 +51,7 @@ const isForbidden = (error: unknown) =>
 const forbiddenMessage = (error: unknown) => {
   const data = (error as ErrorData)?.response?.data;
   if (data?.requiredRoles?.includes("owner")) {
-    return "Only the organisation owner can do this.";
+    return "Only the workspace owner can do this.";
   }
   if (data?.requiredPermission) {
     const schema = queryClient
@@ -61,7 +61,7 @@ const forbiddenMessage = (error: unknown) => {
     return `You need ${describePermission(
       data.requiredPermission,
       schema
-    )} access. Ask your organisation owner.`;
+    )} access. Ask your workspace owner.`;
   }
   return data?.message || "You don't have permission to do this.";
 };
@@ -134,7 +134,7 @@ const pageMeta: Record<string, PageMeta> = {
   "/bot/flows": {
     title: "Bot Flows | Whatching",
     description:
-      "Build, publish, and assign visual WhatsApp automation flows by organisation or phone number."
+      "Build, publish, and assign visual WhatsApp automation flows by workspace or phone number."
   },
   "/bot/flows/[canvasId]": {
     title: "Flow Builder | Whatching",
@@ -186,9 +186,8 @@ const pageMeta: Record<string, PageMeta> = {
       "Your Whatching plan purchase is being confirmed. Continue to the dashboard or billing settings."
   },
   "/organisations": {
-    title: "Organisations | Whatching",
-    description:
-      "Choose or create an organisation for WhatsApp and Instagram operations."
+    title: "Workspaces | Whatching",
+    description: "Choose or create a workspace for WhatsApp and Instagram."
   },
   "/overview": {
     title: "Overview | Whatching",
@@ -214,7 +213,7 @@ const pageMeta: Record<string, PageMeta> = {
   "/settings/agents": {
     title: "Agents and Permissions | Whatching",
     description:
-      "Invite, edit, and manage team permissions for your Whatching organisation."
+      "Invite, edit, and manage team permissions for your Whatching workspace."
   },
   "/settings/billing": {
     title: "Billing | Whatching",

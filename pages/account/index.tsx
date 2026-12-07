@@ -92,7 +92,7 @@ export default function AccountProfilePage() {
 
       <section className="rounded-lg bg-white p-6 shadow-xs">
         <h2 className="font-heading text-base font-semibold">
-          Your organisations
+          Your workspaces
         </h2>
         {isOrganizationsLoading ? (
           <div className="mt-4 space-y-2">
@@ -119,7 +119,7 @@ export default function AccountProfilePage() {
           </ul>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
-            You&apos;re not in any organisation yet.
+            You&apos;re not in any workspace yet.
           </p>
         )}
       </section>
