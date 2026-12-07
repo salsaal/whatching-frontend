@@ -37,7 +37,7 @@ export function ChartTooltip({
               key={`${entry.name}-${index}`}
               className="flex items-center justify-between gap-4 text-sm"
             >
-              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
                 <span
                   className="h-0.5 w-3 rounded-full"
                   style={{ backgroundColor: entry.color }}

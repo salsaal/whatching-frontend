@@ -24,9 +24,8 @@ vi.mock("@/client-api/functions/analytics", () => ({
 const { FreeRepliesCard } = await import(
   "@/components/analytics/FreeRepliesCard"
 );
-const { MetaMessagesCard, metaCheckedText } = await import(
-  "@/components/analytics/MetaSection"
-);
+const { SpendHeroCard } = await import("@/components/analytics/SpendHeroCard");
+const { metaSourceText } = await import("@/lib/analyticsResults");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
 
 const renderWithQueries = (ui: ReactNode) => {
@@ -156,48 +155,71 @@ describe("FreeRepliesCard", () => {
   });
 });
 
-describe("Meta's numbers", () => {
-  it("counts Meta's messages, charged or free", () => {
-    const costs: ConversationCostResponse["data"] = {
-      range: { start: "2026-10-24", end: "2026-11-22" },
-      groupBy: "category",
-      currency: null,
-      lastSyncedDate: "2026-11-22",
-      costDataAvailable: false,
-      totals: { conversationCount: 200, cost: 0, costPerConversation: 0 },
-      previousPeriod: {
-        conversationCount: 150,
-        cost: 0,
-        costPerConversation: 0
-      },
-      billable: { conversationCount: 50, cost: 0 },
-      freeTier: { conversationCount: 150, cost: 0 },
-      daily: [],
-      breakdown: []
-    };
-    render(<MetaMessagesCard costs={costs} />);
+describe("the hero: Meta's numbers", () => {
+  const costs: ConversationCostResponse["data"] = {
+    range: { start: "2026-10-24", end: "2026-11-22" },
+    groupBy: "category",
+    currency: null,
+    lastSyncedDate: "2026-11-22",
+    costDataAvailable: false,
+    totals: { conversationCount: 200, cost: 0, costPerConversation: 0 },
+    previousPeriod: {
+      conversationCount: 150,
+      cost: 0,
+      costPerConversation: 0
+    },
+    billable: { conversationCount: 50, cost: 0 },
+    freeTier: { conversationCount: 150, cost: 0 },
+    daily: [],
+    breakdown: []
+  };
 
-    expect(screen.getByText("Messages Meta counted")).toBeTruthy();
-    expect(screen.getByText("200")).toBeTruthy();
-    expect(screen.getByText("+33%")).toBeTruthy();
+  it("counts Meta's messages, charged or free, as on the live page", () => {
+    render(
+      <SpendHeroCard costs={costs} source="From Meta · checked 12 min ago" />
+    );
+
+    expect(screen.getByText("Messages in this period")).toBeTruthy();
+    expect(screen.getByText("From Meta · checked 12 min ago")).toBeTruthy();
+    expect(screen.getByText("Prior period 150 messages")).toBeTruthy();
+    expect(screen.getByText("Charged share")).toBeTruthy();
+    expect(screen.getByText("25% charged")).toBeTruthy();
     expect(screen.getByText("50 charged · 150 free")).toBeTruthy();
-    expect(
-      screen.queryByText(/conversation|billable|run rate|projected/i)
-    ).toBeNull();
+    expect(screen.getByText("Daily message volume")).toBeTruthy();
+    expect(screen.getByText(/7-day run rate/)).toBeTruthy();
+    expect(screen.queryByText(/conversation|billable/i)).toBeNull();
+  });
+
+  it("shows two numbers, not a huge percentage, from a small base", () => {
+    render(
+      <SpendHeroCard
+        costs={{
+          ...costs,
+          totals: { conversationCount: 1754, cost: 0, costPerConversation: 0 },
+          previousPeriod: {
+            conversationCount: 77,
+            cost: 0,
+            costPerConversation: 0
+          }
+        }}
+      />
+    );
+    expect(screen.getByText("1,754 vs 77")).toBeTruthy();
+    expect(screen.queryByText(/%$/)).toBe(null);
   });
 
   it("says when we last checked with Meta", () => {
     const now = new Date("2026-12-07T12:00:00Z");
     expect(
-      metaCheckedText(
+      metaSourceText(
         { lastCheckedAt: "2026-12-07T11:48:00Z", lastSyncedDate: "2026-12-06" },
         now
       )
-    ).toBe("Checked 12 min ago");
+    ).toBe("From Meta · checked 12 min ago");
     // Older servers: the newest day Meta has figures for.
     expect(
-      metaCheckedText({ lastSyncedDate: "2026-12-06T00:00:00.000Z" }, now)
-    ).toBe("Figures up to 6 Dec");
-    expect(metaCheckedText({ lastSyncedDate: null }, now)).toBe(null);
+      metaSourceText({ lastSyncedDate: "2026-12-06T00:00:00.000Z" }, now)
+    ).toBe("From Meta · figures up to 6 Dec");
+    expect(metaSourceText({ lastSyncedDate: null }, now)).toBe("From Meta");
   });
 });

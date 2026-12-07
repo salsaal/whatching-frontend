@@ -82,6 +82,7 @@ export const describeTrend = (
     current > previous ? "up" : current < previous ? "down" : "flat";
   const title = `${countFormat.format(previous)} in the previous period`;
   if (previous === 0) return { label: "New", direction: "up", title };
+  if (direction === "flat") return { label: "No change", direction, title };
   const percent = Math.round(((current - previous) / previous) * 100);
   if (previous < SMALL_BASE || Math.abs(percent) > LARGE_CHANGE_PERCENT) {
     return {
@@ -91,10 +92,7 @@ export const describeTrend = (
     };
   }
   return {
-    label:
-      direction === "flat"
-        ? "No change"
-        : `${percent > 0 ? "+" : ""}${percent}%`,
+    label: `${percent > 0 ? "+" : ""}${percent}%`,
     direction,
     title
   };

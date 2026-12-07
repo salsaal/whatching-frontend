@@ -3,13 +3,19 @@
 
 import type {
   AnalyticsTrend,
+  ConversationCostResponse,
   DashboardAnalytics,
   FreeReplyNumber,
   LatestBroadcast,
   RecentBroadcast
 } from "@/client-api/types/analytics.type";
 import { describeHealthAlert } from "@/lib/analyticsFormat";
-import { formatCount, formatWhen } from "@/lib/displayFormat";
+import {
+  formatCount,
+  formatDayKey,
+  formatRelative,
+  formatWhen
+} from "@/lib/displayFormat";
 
 /** The system tag the backend adds on Meta's 131026. */
 export const NOT_ON_WHATSAPP_TAG = "Not on WhatsApp";
@@ -290,4 +296,25 @@ export const attentionItems = ({
   }
 
   return items;
+};
+
+/**
+ * Under "Messages in this period", whose counts these are:
+ * "From Meta · checked 12 min ago", or, from older servers, the newest day
+ * Meta has figures for.
+ */
+export const metaSourceText = (
+  costs:
+    | Pick<ConversationCostResponse["data"], "lastCheckedAt" | "lastSyncedDate">
+    | undefined,
+  now: Date = new Date()
+) => {
+  if (costs?.lastCheckedAt) {
+    const relative = formatRelative(costs.lastCheckedAt, now);
+    return `From Meta · checked ${relative === "Just now" ? "just now" : relative}`;
+  }
+  if (costs?.lastSyncedDate) {
+    return `From Meta · figures up to ${formatDayKey(costs.lastSyncedDate.slice(0, 10))}`;
+  }
+  return "From Meta";
 };

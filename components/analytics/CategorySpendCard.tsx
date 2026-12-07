@@ -29,17 +29,19 @@ export function CategorySpendCard({
 
   return (
     <div className="min-w-0 rounded-lg bg-white p-5 shadow-xs">
-      <h2 className="font-heading text-lg font-semibold">By category</h2>
+      <h2 className="font-heading text-lg font-semibold">
+        Message volume by category
+      </h2>
       <p className="mb-4 text-sm text-muted-foreground">
-        Meta&apos;s count for each kind of message.
+        How your messaging breaks down by category.
       </p>
 
       {breakdown.length === 0 ? (
         <div className="rounded-sm bg-muted/50 p-6 text-center text-sm text-muted-foreground">
-          Meta counted no messages in this period.
+          No message data for this range.
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
           {breakdown.map((row) => {
             const key = row.key.toUpperCase();
             return (

@@ -21,6 +21,7 @@ import {
 } from "@/client-api/functions/analytics";
 import type {
   AnalyticsRange,
+  ConversationCostResponse,
   DashboardAnalytics,
   RecentBroadcast
 } from "@/client-api/types/analytics.type";
@@ -29,13 +30,16 @@ import {
   StatusLine
 } from "@/components/analytics/AnalyticsStatus";
 import { BroadcastResultsCard } from "@/components/analytics/BroadcastResultsCard";
+import { CategorySpendCard } from "@/components/analytics/CategorySpendCard";
 import { ChartTooltip } from "@/components/analytics/ChartTooltip";
+import { FreeRepliesCard } from "@/components/analytics/FreeRepliesCard";
 import { LatestBroadcastCard } from "@/components/analytics/LatestBroadcastCard";
 import { LatestBroadcastsList } from "@/components/analytics/LatestBroadcastsList";
-import { MetaSection } from "@/components/analytics/MetaSection";
 import { PartToWholeCard } from "@/components/analytics/PartToWholeCard";
 import { PeriodTiles } from "@/components/analytics/PeriodTiles";
+import { SpendHeroCard } from "@/components/analytics/SpendHeroCard";
 import { TemplateResultsCard } from "@/components/analytics/TemplateResultsCard";
+import { VolumeSummaryCard } from "@/components/analytics/VolumeSummaryCard";
 import { PermissionGate } from "@/components/common/NoAccess";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,6 +49,7 @@ import { categorical, chartInk } from "@/lib/analyticsColors";
 import {
   attentionItems,
   latestBroadcastOf,
+  metaSourceText,
   periodTiles,
   shouldAutoRefresh
 } from "@/lib/analyticsResults";
@@ -142,9 +147,11 @@ function AnalyticsPageContent() {
             dashboard={dashboard}
             isOwnerOrAdmin={isOwnerOrAdmin}
             freeReplies={freeRepliesData?.data.numbers}
-            meta={
+            hero={
+              // Meta's counts: owners and admins only (agents get 403).
               isOwnerOrAdmin ? (
-                <MetaSection
+                <MetaHero
+                  dashboard={dashboard}
                   costs={costsQuery.data?.data}
                   isLoading={costsQuery.isLoading}
                   isError={costsQuery.isError}
@@ -175,6 +182,115 @@ function AnalyticsPageContent() {
   );
 }
 
+type Costs = ConversationCostResponse["data"];
+
+/**
+ * The top of the page for owners and admins, as it was before the
+ * redesign: Meta's message count with its daily chart and the volume
+ * summary, then the categories. Says that the counts come from Meta and
+ * when we last checked.
+ */
+function MetaHero({
+  dashboard,
+  costs,
+  isLoading,
+  isError,
+  onRetry
+}: {
+  dashboard: DashboardAnalytics;
+  costs: Costs | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+}) {
+  if (isError && !costs) {
+    return (
+      <div className="flex flex-col gap-3 rounded-lg bg-white p-5 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-muted-foreground">
+          Meta&apos;s message numbers couldn&apos;t be loaded. Everything below
+          is fine.
+        </p>
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  if (isLoading || !costs) {
+    return (
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <Skeleton className="h-96 rounded-lg" />
+        <Skeleton className="h-96 rounded-lg" />
+      </div>
+    );
+  }
+
+  const volumeRows = [
+    {
+      label: "Total contacts",
+      value: formatCount(dashboard.cards.totalContacts),
+      trend: dashboard.trends?.totalContacts,
+      sparkline: dashboard.contactGrowth.map((row) => ({
+        date: row.date,
+        value: Number(row.totalContacts || 0)
+      }))
+    },
+    {
+      label: "Charged messages",
+      value: formatCount(costs.billable?.conversationCount || 0),
+      sparkline: (costs.daily || []).map((row) => ({
+        date: row.date,
+        value: row.conversationCount
+      }))
+    },
+    {
+      label: "Messages sent",
+      value: formatCount(dashboard.cards.messagesSent),
+      trend: dashboard.trends?.messagesSent,
+      sparkline: dashboard.messageActivity.map((row) => ({
+        date: row.date,
+        value: Number(row.outbound || 0)
+      }))
+    },
+    {
+      label: "Delivery rate",
+      value: `${dashboard.cards.deliveryRate ?? 0}%`,
+      trend: dashboard.trends?.deliveryRate,
+      trendKind: "rate" as const,
+      // Days with nothing sent have no rate; a 0% there would read as a
+      // failure when hovered.
+      sparkline: (dashboard.deliveryRateSeries || [])
+        .filter((row) => row.rate !== null)
+        .map((row) => ({ date: row.date, value: row.rate ?? 0 })),
+      formatValue: (value: number) => `${value}%`
+    },
+    {
+      label: "Unread in inbox",
+      value: formatCount(dashboard.cards.unreadMessages)
+    }
+  ];
+
+  return (
+    <>
+      {!costs.lastSyncedDate && (
+        <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <p>
+            Meta&apos;s message figures haven&apos;t arrived yet, so the numbers
+            below show no data rather than a real zero. We check with Meta every
+            hour.
+          </p>
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <SpendHeroCard costs={costs} source={metaSourceText(costs)} />
+        <VolumeSummaryCard rows={volumeRows} />
+      </div>
+      <CategorySpendCard breakdown={costs.breakdown || []} />
+    </>
+  );
+}
+
 function AnalyticsSkeleton() {
   return (
     <div className="space-y-5 sm:space-y-6" aria-busy="true">
@@ -197,12 +313,12 @@ function AnalyticsBody({
   dashboard,
   isOwnerOrAdmin,
   freeReplies,
-  meta
+  hero
 }: {
   dashboard: DashboardAnalytics;
   isOwnerOrAdmin: boolean;
   freeReplies?: Parameters<typeof attentionItems>[0]["freeReplies"];
-  meta: ReactNode;
+  hero: ReactNode;
 }) {
   const latest = latestBroadcastOf(dashboard);
   const broadcasts = useMemo(() => {
@@ -240,6 +356,7 @@ function AnalyticsBody({
 
   return (
     <>
+      {hero}
       <NeedsAttention items={attention} />
       <StatusLine dashboard={dashboard} />
       <LatestBroadcastCard broadcast={latest} />
@@ -291,7 +408,7 @@ function AnalyticsBody({
         <NewContactsCard dashboard={dashboard} />
       </section>
 
-      {meta}
+      {isOwnerOrAdmin && <FreeRepliesCard />}
     </>
   );
 }

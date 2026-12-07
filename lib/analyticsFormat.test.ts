@@ -69,6 +69,13 @@ describe("describeTrend", () => {
     });
   });
 
+  it("says no change when nothing moved, even from a small base", () => {
+    expect(describeTrend(trend(1, 1))).toMatchObject({
+      label: "No change",
+      direction: "flat"
+    });
+  });
+
   it("shows both numbers for a huge swing", () => {
     expect(describeTrend(trend(5000, 1000))?.label).toBe("5,000 vs 1,000");
   });
