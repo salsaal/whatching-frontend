@@ -119,7 +119,9 @@ export function AdReplyCard({
           ))}
         </div>
       ) : (
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        // The chat sits beside the choices, as tall as they are; below them
+        // on phones.
+        <div className="mt-4 grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <AdReplyChoice
             value={draft}
             onChange={(next) => {
@@ -132,9 +134,7 @@ export function AdReplyCard({
             problem={showProblem ? problem : ""}
             idPrefix="all-ads-reply"
           />
-          <div className="lg:pt-0">
-            <AdReplyPreview draft={draft} flows={flows} />
-          </div>
+          <AdReplyPreview draft={draft} flows={flows} className="h-full" />
         </div>
       )}
 

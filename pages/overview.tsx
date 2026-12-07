@@ -524,7 +524,7 @@ export default function OverviewPage() {
     ...(canViewCampaigns
       ? [
           {
-            label: "Ads",
+            label: "Meta Ads",
             // Ads listed from the ad account that nobody has messaged
             // from yet don't count: this is ads that brought in chats.
             value: formatCompactNumber(

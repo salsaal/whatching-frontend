@@ -88,7 +88,7 @@ const navigation = [
   { label: "Instagram", href: "/instagram", icon: Instagram },
   { label: "Conversations", href: "/conversations", icon: MessageCircle },
   { label: "Contacts", href: "/contacts", icon: Contact },
-  { label: "Ads", href: "/campaigns", icon: Target },
+  { label: "Meta Ads", href: "/campaigns", icon: Target },
   // Shown only once the store backend answers (see useStore).
   { label: "Store", href: "/store", icon: Store, needsStore: true },
   { label: "Media", href: "/media", icon: Images },

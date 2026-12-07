@@ -171,7 +171,7 @@ const pageMeta: Record<string, PageMeta> = {
       "Compare Whatching plans, trial eligibility, GST-inclusive pricing, and available upgrades."
   },
   "/campaigns": {
-    title: "Ads | Whatching",
+    title: "Meta Ads | Whatching",
     description:
       "See which Facebook and Instagram ads bring people into your chats, and choose what they get back."
   },

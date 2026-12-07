@@ -140,7 +140,7 @@ function AdsPageContent() {
       <div className="mx-auto max-w-7xl space-y-5 sm:space-y-6">
         <section>
           <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
-            Ads
+            Meta Ads
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             People who message you from your Facebook and Instagram ads
@@ -156,6 +156,7 @@ function AdsPageContent() {
 
         {ads && (
           <AdsChecklist
+            orgId={orgId || ""}
             replyChosen={!showAdReply || Boolean(botSettings?.adReply)}
             adAccountConnected={adAccountConnected}
             hasAds={hasAds}
@@ -219,7 +220,7 @@ function AdsPageContent() {
 
 export default function AdsPage() {
   return (
-    <PermissionGate permission="contacts:view" feature="Ads">
+    <PermissionGate permission="contacts:view" feature="Meta Ads">
       <AdsPageContent />
     </PermissionGate>
   );

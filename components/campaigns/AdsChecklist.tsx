@@ -1,4 +1,5 @@
-import { CheckCircle2, Circle } from "lucide-react";
+import { CheckCircle2, Circle, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -10,21 +11,45 @@ interface Step {
   optional?: boolean;
 }
 
+const hiddenKey = (orgId: string) => `whatching:ads-checklist-hidden:${orgId}`;
+
+/** Whether this workspace's checklist was hidden in this browser. */
+const readHidden = (orgId: string) => {
+  try {
+    return window.localStorage.getItem(hiddenKey(orgId)) === "1";
+  } catch {
+    return false;
+  }
+};
+
 /**
- * Getting started with ads, shown until a reply is chosen and the first
- * ad is here. Connecting the ad account is optional and only listed while
- * it isn't connected.
+ * Getting started with ads, shown until a reply is saved and the first ad
+ * is here (from a message, or listed from Meta). Connecting the ad account
+ * is optional: listed while it isn't connected, but it never keeps the
+ * checklist up. "Hide" dismisses it early, per workspace in this browser.
  */
 export function AdsChecklist({
+  orgId,
   replyChosen,
   adAccountConnected,
   hasAds
 }: {
+  orgId: string;
   replyChosen: boolean;
   adAccountConnected: boolean;
   hasAds: boolean;
 }) {
-  if (replyChosen && hasAds) return null;
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => setHidden(readHidden(orgId)), [orgId]);
+  if (hidden || (replyChosen && hasAds)) return null;
+  const hide = () => {
+    setHidden(true);
+    try {
+      window.localStorage.setItem(hiddenKey(orgId), "1");
+    } catch {
+      // Private mode: hidden for this visit only.
+    }
+  };
   const steps: Step[] = [
     {
       key: "reply",
@@ -70,9 +95,19 @@ export function AdsChecklist({
       aria-labelledby="ads-getting-started"
       className="rounded-lg border border-primary/20 bg-primary/5 p-4"
     >
-      <h2 id="ads-getting-started" className="text-sm font-semibold">
-        Getting started with ads
-      </h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="ads-getting-started" className="text-sm font-semibold">
+          Getting started with ads
+        </h2>
+        <button
+          type="button"
+          onClick={hide}
+          className="-mt-1 -mr-1 inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs text-muted-foreground hover:bg-white/70 hover:text-foreground"
+        >
+          Hide
+          <X className="size-3.5" />
+        </button>
+      </div>
       <ol className="mt-3 space-y-3">
         {steps.map((step) => (
           <li key={step.key} className="flex gap-3 text-sm">

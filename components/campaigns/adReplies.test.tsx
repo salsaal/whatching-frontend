@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BotCanvasTrigger } from "@/client-api/types/bot.type";
 import type { CampaignSource } from "@/client-api/types/campaigns.type";
+import type { AdReplyDraft } from "@/lib/adReplies";
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -88,6 +89,9 @@ const { RenameAdDialog } = await import(
   "@/components/campaigns/RenameAdDialog"
 );
 const { AdsChecklist } = await import("@/components/campaigns/AdsChecklist");
+const { AdReplyPreview, formatWhatsAppText } = await import(
+  "@/components/campaigns/AdReplyPreview"
+);
 
 const wrap = (ui: ReactNode) => {
   const client = new QueryClient({
@@ -221,7 +225,8 @@ describe("the reply for all ads", () => {
     });
     expect(screen.getByText("7/1024")).toBeTruthy();
     // The preview shows what they get back.
-    expect(screen.getByText("What they get back")).toBeTruthy();
+    expect(screen.getByText("From your ad · sample")).toBeTruthy();
+    expect(screen.getByText("Hi! Can I get more info on this?")).toBeTruthy();
     expect(screen.getAllByText("Thanks!").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
@@ -596,19 +601,126 @@ describe("renaming an ad", () => {
 });
 
 describe("getting started", () => {
-  it("lists the steps, the ad account only while it's not connected", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("lists the steps, the ad account only while it's not connected", async () => {
     const { rerender } = render(
       <AdsChecklist
+        orgId="org-1"
         replyChosen={false}
         adAccountConnected={false}
         hasAds={false}
       />
     );
-    expect(screen.getByText("Connect your Meta ad account")).toBeTruthy();
+    expect(
+      await screen.findByText("Connect your Meta ad account")
+    ).toBeTruthy();
     expect(screen.getByText("Run an ad that opens WhatsApp")).toBeTruthy();
-    rerender(<AdsChecklist replyChosen adAccountConnected hasAds={false} />);
+    rerender(
+      <AdsChecklist
+        orgId="org-1"
+        replyChosen
+        adAccountConnected
+        hasAds={false}
+      />
+    );
     expect(screen.queryByText("Connect your Meta ad account")).toBeNull();
-    rerender(<AdsChecklist replyChosen adAccountConnected={false} hasAds />);
+    // Done once the reply is saved and an ad is here, account or not.
+    rerender(
+      <AdsChecklist
+        orgId="org-1"
+        replyChosen
+        adAccountConnected={false}
+        hasAds
+      />
+    );
     expect(screen.queryByText("Getting started with ads")).toBeNull();
+  });
+
+  it("can be hidden early, remembered per workspace", async () => {
+    const first = render(
+      <AdsChecklist
+        orgId="org-1"
+        replyChosen={false}
+        adAccountConnected={false}
+        hasAds={false}
+      />
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Hide" }));
+    expect(screen.queryByText("Getting started with ads")).toBeNull();
+    first.unmount();
+
+    render(
+      <AdsChecklist
+        orgId="org-1"
+        replyChosen={false}
+        adAccountConnected={false}
+        hasAds={false}
+      />
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText("Getting started with ads")).toBeNull();
+    cleanup();
+
+    render(
+      <AdsChecklist
+        orgId="org-2"
+        replyChosen={false}
+        adAccountConnected={false}
+        hasAds={false}
+      />
+    );
+    expect(await screen.findByText("Getting started with ads")).toBeTruthy();
+  });
+});
+
+describe("the chat preview", () => {
+  const draft = (extra: Partial<AdReplyDraft>): AdReplyDraft => ({
+    mode: "message",
+    text: "",
+    triggerKey: "",
+    ...extra
+  });
+  const flows = [
+    { triggerKey: "AGENT", name: "Agent Trigger", nodeId: "n1" }
+  ] as BotCanvasTrigger[];
+
+  it("shows a typed reply as WhatsApp would, keeping line breaks and *bold*", () => {
+    const { container } = render(
+      <AdReplyPreview
+        draft={draft({ text: "Hi *there*!\nReply _1_ for prices." })}
+        flows={flows}
+      />
+    );
+    expect(container.querySelector("strong")?.textContent).toBe("there");
+    expect(container.querySelector("em")?.textContent).toBe("1");
+    expect(container.textContent).toContain("Hi there!\nReply 1 for prices.");
+    expect(screen.getByLabelText("Read")).toBeTruthy();
+  });
+
+  it("says what happens for the bot, a flow, or an empty message", () => {
+    const view = render(
+      <AdReplyPreview draft={draft({ mode: "off" })} flows={flows} />
+    );
+    expect(screen.getByText("Your bot's usual reply")).toBeTruthy();
+    view.rerender(
+      <AdReplyPreview
+        draft={draft({ mode: "flow", triggerKey: "AGENT" })}
+        flows={flows}
+      />
+    );
+    expect(
+      screen.getByText('Your bot starts the flow "Agent Trigger".')
+    ).toBeTruthy();
+    view.rerender(<AdReplyPreview draft={draft({})} flows={flows} />);
+    expect(screen.getByText("Your message shows here")).toBeTruthy();
+  });
+
+  it("formats only marks that hug the words", () => {
+    expect(formatWhatsAppText("2 * 3 * 4")).toEqual(["2 * 3 * 4"]);
+    expect(formatWhatsAppText("order_status_update")).toEqual([
+      "order_status_update"
+    ]);
+    expect(formatWhatsAppText("_Thanks_")).toHaveLength(1);
   });
 });

@@ -5,7 +5,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 ## 2026-12-07 — Ads page redesign
 
 - For backend 97508d5 (pushed, deploys with this page): with an ad account connected, ads are listed before anyone messages from them ("No messages yet", Meta's status, "Set a reply for this ad"), so the first person gets the chosen reply. "Check for new ads" asks Meta now. Counts follow 7/30/90 days, replies show "Sent to N", results show the ad's own spend when Meta has sent it, and "Use Meta's name" undoes a rename.
-- The page is "Ads" everywhere (sidebar, title, Overview tile), with an ad account row, a getting-started checklist, the all-ads reply with a preview, and one list (cards on phones) with a ⋯ menu. `components/analytics/CampaignsTab.tsx` is replaced by `components/campaigns/*`.
+- The page is "Meta Ads" everywhere (sidebar, title, browser tab, Overview tile), with an ad account row, a getting-started checklist (gone once a reply is saved and an ad is here, or hidden), the all-ads reply with a WhatsApp chat preview, and one list (cards on phones) with a ⋯ menu. `components/analytics/CampaignsTab.tsx` is replaced by `components/campaigns/*`.
 - A typed ad reply goes out with the bot off since 97508d5, so the bot-off warning only shows for a flow or "Let the bot answer".
 - Checked locally on desktop and at 375px, with sample data (with and without an ad account, and a new workspace) and the dev backend; not yet clicked through in production.
 

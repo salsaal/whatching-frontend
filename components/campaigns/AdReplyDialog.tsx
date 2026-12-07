@@ -90,7 +90,7 @@ export function AdReplyDialog({
         if (!open) onOpenChange(false);
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg md:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="break-words">
             {campaign ? adDisplayName(campaign) : "This ad"}
@@ -102,27 +102,33 @@ export function AdReplyDialog({
             This replaces the reply for all ads, for this ad only.
           </DialogDescription>
         </DialogHeader>
-        <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
+        <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
           {blocked && <AdReplyBotOffNote />}
-          <AdReplyChoice
-            value={draft}
-            onChange={(next) => {
-              setDraft(next);
-              setShowProblem(false);
-            }}
-            flows={flows}
-            flowsLoading={flowsLoading}
-            withDefault
-            defaultLabel={adReplyLabel(
-              { mode: "default" } as AdSourceReplySetting,
-              flows,
-              allAds ?? null
-            )}
-            disabled={isPending}
-            problem={showProblem ? problem : ""}
-            idPrefix={`ad-reply-${campaign?._id || "none"}`}
-          />
-          <AdReplyPreview draft={sentDraft} flows={flows} />
+          <div className="grid items-stretch gap-4 md:grid-cols-[minmax(0,1fr)_300px]">
+            <AdReplyChoice
+              value={draft}
+              onChange={(next) => {
+                setDraft(next);
+                setShowProblem(false);
+              }}
+              flows={flows}
+              flowsLoading={flowsLoading}
+              withDefault
+              defaultLabel={adReplyLabel(
+                { mode: "default" } as AdSourceReplySetting,
+                flows,
+                allAds ?? null
+              )}
+              disabled={isPending}
+              problem={showProblem ? problem : ""}
+              idPrefix={`ad-reply-${campaign?._id || "none"}`}
+            />
+            <AdReplyPreview
+              draft={sentDraft}
+              flows={flows}
+              className="h-full"
+            />
+          </div>
         </div>
         <DialogFooter>
           <Button
