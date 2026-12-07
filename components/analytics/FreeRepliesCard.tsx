@@ -40,7 +40,10 @@ export function FreeRepliesCard() {
   const perMonth = usage.freeRepliesPerMonth || 1000;
 
   return (
-    <section className="rounded-lg bg-white p-5 shadow-xs">
+    <section
+      id="free-replies"
+      className="scroll-mt-20 rounded-lg bg-white p-5 shadow-xs"
+    >
       <h2 className="font-heading text-lg font-semibold">
         Free customer replies this month
       </h2>

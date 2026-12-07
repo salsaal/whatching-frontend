@@ -32,6 +32,17 @@ export interface DashboardAnalytics {
     activeConversations?: number;
     /** Conversations started in the period. */
     newConversations?: number;
+    // From 7 Dec 2026; older servers leave these out.
+    messagesDelivered?: number;
+    messagesRead?: number;
+    /** Not counting those held by Meta's per-person limit (below). */
+    messagesFailed?: number;
+    /** Held by Meta's per-person limit (131049); each gets one retry. */
+    messagesHeld?: number;
+    /** Read as a % of delivered. */
+    readRate?: number;
+    /** People who wrote to you in the period. */
+    contactsReplied?: number;
   };
   trends?: {
     totalContacts: AnalyticsTrend;
@@ -66,7 +77,13 @@ export interface DashboardAnalytics {
   };
   broadcastPerformance: {
     totalRecipients: number;
+    /**
+     * From 7 Dec 2026 only really sent: not failed, not held. Before, it
+     * also counted recipients Meta failed or held later.
+     */
     sent: number;
+    /** Held by Meta's limits, waiting for a retry (from 7 Dec 2026). */
+    held?: number;
     delivered: number;
     read: number;
     failed: number;
@@ -75,23 +92,12 @@ export interface DashboardAnalytics {
     readRate: number;
     failureRate: number;
   };
-  recentBroadcasts: Array<{
-    id: string;
-    name: string;
-    status: string;
-    templateName: string | null;
-    displayPhoneNumber: string | null;
-    createdAt: string;
-    stats: {
-      totalRecipients: number;
-      sent: number;
-      delivered: number;
-      read: number;
-      failed: number;
-      deliveryRate: number;
-      readRate: number;
-    };
-  }>;
+  /** Newest first, by when they ran (before 7 Dec 2026: by creation). */
+  recentBroadcasts: RecentBroadcast[];
+  /** The most recent broadcast that ran (from 7 Dec 2026). */
+  latestBroadcast?: LatestBroadcast | null;
+  /** Up to 10 templates used in the period, most used first (backend 087d4bb). */
+  templateResults?: TemplateResult[];
   integrationHealth: {
     whatsapp: {
       status: string;
@@ -124,6 +130,80 @@ export interface DashboardAnalytics {
   };
 }
 
+export interface RecentBroadcast {
+  id: string;
+  name: string;
+  status: string;
+  templateName: string | null;
+  displayPhoneNumber: string | null;
+  createdAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  /** Only while paused at Meta's daily limit. */
+  messagingLimitRetry?: {
+    status: string;
+    eligibleAt: string | null;
+    scheduledAt: string | null;
+    requiresConsent: boolean;
+  } | null;
+  stats: {
+    totalRecipients: number;
+    /** Held for a retry: Meta's per-person limit or a daily-limit pause. */
+    deferred?: number;
+    sent: number;
+    delivered: number;
+    read: number;
+    failed: number;
+    deliveryRate: number;
+    readRate: number;
+  };
+}
+
+/**
+ * The extra lines are null above 20,000 recipients, where the backend
+ * doesn't count them.
+ */
+export interface LatestBroadcast extends RecentBroadcast {
+  /** People who replied within `repliedWithinHours` of getting it. */
+  replied?: number | null;
+  repliedWithinHours?: number;
+  /** % of sent. */
+  replyRate?: number;
+  /** Opted out or stopped promotions after it. */
+  stopped?: number | null;
+  /** Who's held, and when their one retry runs (from === to: all at once). */
+  retry?: {
+    held: number;
+    from: string | null;
+    to: string | null;
+  } | null;
+  /** Meta error code ("131026", or "unknown") to count. */
+  failedByReason?: Record<string, number> | null;
+}
+
+/** One template's messages in the period, from our own records. */
+export interface TemplateResult {
+  templateId: string;
+  /** Null when the template is gone. */
+  name: string | null;
+  category: string | null;
+  language: string | null;
+  /** Really sent: held and failed are counted apart. */
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  /** Held by Meta's per-person limit, waiting for a retry. */
+  held: number;
+  /** People who wrote in within 24 hours; null above 50,000 messages. */
+  replied: number | null;
+  deliveryRate: number;
+  readRate: number;
+  replyRate: number | null;
+  /** Link and button clicks from Meta's template insights; null without. */
+  clicks: number | null;
+}
+
 export interface DashboardAnalyticsResponse {
   status: string;
   data: {
@@ -152,6 +232,8 @@ export interface ConversationCostResponse {
     groupBy: ConversationCostGroupBy;
     currency: string | null;
     lastSyncedDate: string | null;
+    /** When we last checked with Meta, hourly (from 7 Dec 2026). */
+    lastCheckedAt?: string | null;
     // Always false -- a permanent Meta policy constraint for accounts billed
     // through a partner, not a sync-timing issue. conversationCount/volume
     // fields stay real; every cost/amountSpent field is always 0 when this

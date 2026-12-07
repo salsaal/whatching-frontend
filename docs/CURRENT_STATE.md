@@ -2,6 +2,14 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Analytics redesign: results first
+
+- The page leads with what happened: Needs attention (only when something's wrong), a status line, the latest broadcast (sent, delivered, read, replied within a day, failures by reason, waiting for a retry, stopped), then the period's numbers, broadcast results, latest broadcasts, results per template, daily messages and new contacts. Meta's charged/free numbers and free replies sit last under "From Meta" with when we last checked. The "More breakdowns" fold, the spend-style hero (run rate, projection, peak day), the volume summary and the duplicate connection-health panel are gone (`HealthStrip.tsx`, `VolumeSummaryCard.tsx` removed; `SpendHeroCard.tsx` became `MetaSection.tsx`).
+- Backend fields from 3df6aaa, 2153bd7, 949ebe1 (live) and 087d4bb (`templateResults`, not deployed when written) are optional; against an older backend the page falls back to the earlier numbers.
+- Contacts accepts `?tag=<name>` to open filtered by one tag (used by "Not on WhatsApp").
+- The template insights opt-in moved under the Templates table as "Turn on click tracking"; it had nothing to show since the template table was removed on 16 Sep.
+- Checked locally on desktop and at 375px, against the dev backend and with sample data; not yet clicked through in production.
+
 ## 2026-12-07 — Messaging-limit retry approved by the server
 
 - For backend 65db571: the broadcast wizard sends `retryOnMessagingLimit`, and the server approves each Meta messaging-limit pause for those broadcasts, so nobody needs to open the app. The browser-storage preference (`lib/broadcastRetryPreference.ts`) and the app's automatic approval are removed; Retry stays for broadcasts waiting for it.

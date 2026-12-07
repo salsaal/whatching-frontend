@@ -24,7 +24,9 @@ vi.mock("@/client-api/functions/analytics", () => ({
 const { FreeRepliesCard } = await import(
   "@/components/analytics/FreeRepliesCard"
 );
-const { SpendHeroCard } = await import("@/components/analytics/SpendHeroCard");
+const { MetaMessagesCard, metaCheckedText } = await import(
+  "@/components/analytics/MetaSection"
+);
 const { useOrganizationStore } = await import("@/stores/organizationStore");
 
 const renderWithQueries = (ui: ReactNode) => {
@@ -154,7 +156,7 @@ describe("FreeRepliesCard", () => {
   });
 });
 
-describe("SpendHeroCard wording", () => {
+describe("Meta's numbers", () => {
   it("counts Meta's messages, charged or free", () => {
     const costs: ConversationCostResponse["data"] = {
       range: { start: "2026-10-24", end: "2026-11-22" },
@@ -173,14 +175,29 @@ describe("SpendHeroCard wording", () => {
       daily: [],
       breakdown: []
     };
-    render(<SpendHeroCard costs={costs} />);
+    render(<MetaMessagesCard costs={costs} />);
 
-    expect(screen.getByText("Messages in this period")).toBeTruthy();
-    expect(screen.getByText("Prior period 150 messages")).toBeTruthy();
-    expect(screen.getByText("Charged share")).toBeTruthy();
-    expect(screen.getByText("25% charged")).toBeTruthy();
+    expect(screen.getByText("Messages Meta counted")).toBeTruthy();
+    expect(screen.getByText("200")).toBeTruthy();
+    expect(screen.getByText("+33%")).toBeTruthy();
     expect(screen.getByText("50 charged · 150 free")).toBeTruthy();
-    expect(screen.getByText("Daily message volume")).toBeTruthy();
-    expect(screen.queryByText(/conversation|billable/i)).toBeNull();
+    expect(
+      screen.queryByText(/conversation|billable|run rate|projected/i)
+    ).toBeNull();
+  });
+
+  it("says when we last checked with Meta", () => {
+    const now = new Date("2026-12-07T12:00:00Z");
+    expect(
+      metaCheckedText(
+        { lastCheckedAt: "2026-12-07T11:48:00Z", lastSyncedDate: "2026-12-06" },
+        now
+      )
+    ).toBe("Checked 12 min ago");
+    // Older servers: the newest day Meta has figures for.
+    expect(
+      metaCheckedText({ lastSyncedDate: "2026-12-06T00:00:00.000Z" }, now)
+    ).toBe("Figures up to 6 Dec");
+    expect(metaCheckedText({ lastSyncedDate: null }, now)).toBe(null);
   });
 });
