@@ -96,12 +96,21 @@ function Sparkline({
   );
 }
 
-export function VolumeSummaryCard({ rows }: { rows: VolumeRow[] }) {
+export function VolumeSummaryCard({
+  rows,
+  days
+}: {
+  rows: VolumeRow[];
+  /** The chosen period, for "vs. the 30 days before". */
+  days: number;
+}) {
   return (
     <div className="rounded-lg bg-white p-5 shadow-xs">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-heading text-lg font-semibold">Volume summary</h2>
-        <span className="text-xs text-muted-foreground">vs. prior period</span>
+        <span className="text-xs text-muted-foreground">
+          vs. the {days} days before
+        </span>
       </div>
       <div className="divide-y">
         {rows.map((row) => (

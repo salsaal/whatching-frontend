@@ -25,6 +25,12 @@ const EMPTY_DAILY: ConversationCostDailyPoint[] = [];
 
 const formatDateShort = (dateKey: string) => formatDayKey(dateKey);
 
+/** "232", or "0.2" and "6.7" below 10, so a quiet period isn't "0 / day". */
+export const formatDailyAverage = (value: number) =>
+  value > 0 && value < 10
+    ? new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 }).format(value)
+    : numberFormat.format(Math.round(value));
+
 function DeltaBadge({
   current,
   previous
@@ -60,9 +66,12 @@ function DeltaBadge({
 
 export function SpendHeroCard({
   costs,
+  days,
   source
 }: {
   costs: ConversationCostResponse["data"];
+  /** The chosen period (7, 30 or 90): every figure here follows it. */
+  days: number;
   /** "From Meta · checked 12 min ago": these counts are Meta's. */
   source?: string | null;
 }) {
@@ -97,26 +106,17 @@ export function SpendHeroCard({
         )
       : 0;
 
-  const { runRate, projected30Day, peakDay } = useMemo(() => {
-    const last7 = daily.slice(-7);
-    const runRateValue =
-      last7.length > 0
-        ? last7.reduce((sum, row) => sum + row.conversationCount, 0) /
-          last7.length
-        : 0;
-    const peak = daily.reduce(
-      (best, row) =>
-        row.conversationCount > (best?.conversationCount ?? -Infinity)
-          ? row
-          : best,
-      daily[0]
-    );
-    return {
-      runRate: runRateValue,
-      projected30Day: runRateValue * 30,
-      peakDay: peak
-    };
-  }, [daily]);
+  // Over the whole chosen period, so nothing here is fixed to 7 or 30 days.
+  const dailyAverage = days > 0 ? totals.conversationCount / days : 0;
+  const peakDay = useMemo(
+    () =>
+      daily.reduce<ConversationCostDailyPoint | undefined>(
+        (best, row) =>
+          row.conversationCount > (best?.conversationCount ?? 0) ? row : best,
+        undefined
+      ),
+    [daily]
+  );
 
   const chartData = daily.map((row) => ({
     ...row,
@@ -144,7 +144,7 @@ export function SpendHeroCard({
           </div>
           {previousPeriod.conversationCount > 0 && (
             <p className="mt-2 text-sm text-muted-foreground">
-              Prior period{" "}
+              The {days} days before:{" "}
               {numberFormat.format(previousPeriod.conversationCount)} messages
             </p>
           )}
@@ -215,15 +215,9 @@ export function SpendHeroCard({
 
       <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t pt-4 text-sm">
         <span className="text-muted-foreground">
-          7-day run rate{" "}
+          Daily average{" "}
           <span className="font-semibold text-foreground">
-            {numberFormat.format(Math.round(runRate))} / day
-          </span>
-        </span>
-        <span className="text-muted-foreground">
-          Projected 30-day{" "}
-          <span className="font-semibold text-foreground">
-            {numberFormat.format(Math.round(projected30Day))}
+            {formatDailyAverage(dailyAverage)} / day
           </span>
         </span>
         {peakDay && (

@@ -52,7 +52,7 @@ export function FreeRepliesCard() {
       </p>
 
       {usage.lastUpdatedAt ? (
-        <ul className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
           {usage.numbers.map((number) => {
             const row = freeReplyRow(number, perMonth);
             const name =
@@ -61,9 +61,11 @@ export function FreeRepliesCard() {
               "WhatsApp number";
             return (
               <li key={number.phoneNumberId} className="min-w-0">
-                <p className="truncate font-medium">{name}</p>
+                <p className="truncate font-medium" title={name}>
+                  {name}
+                </p>
                 {number.verifiedName && number.displayPhoneNumber && (
-                  <p className="text-xs text-muted-foreground tabular-nums">
+                  <p className="truncate text-xs text-muted-foreground tabular-nums">
                     {number.displayPhoneNumber}
                   </p>
                 )}

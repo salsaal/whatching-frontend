@@ -2,15 +2,9 @@ import { AlertCircle } from "lucide-react";
 import Link from "next/link";
 
 import type { DashboardAnalytics } from "@/client-api/types/analytics.type";
-import type { AttentionItem } from "@/lib/analyticsResults";
+import { type AttentionItem, qualitySummary } from "@/lib/analyticsResults";
 import { formatCount } from "@/lib/displayFormat";
 import { formatCompactNumber } from "@/lib/utils";
-
-const qualityLabel: Record<string, string> = {
-  GREEN: "High",
-  YELLOW: "Medium",
-  RED: "Low"
-};
 
 /** Only when something needs someone to act; nothing otherwise. */
 export function NeedsAttention({ items }: { items: AttentionItem[] }) {
@@ -70,12 +64,7 @@ export function NeedsAttention({ items }: { items: AttentionItem[] }) {
  */
 export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
   const whatsapp = dashboard.integrationHealth.whatsapp;
-  const phoneNumbers = whatsapp.phoneNumbers || [];
-  const representative =
-    phoneNumbers.find((number) => number.isDefault) || phoneNumbers[0];
-  const quality = representative?.qualityRating
-    ? qualityLabel[representative.qualityRating.toUpperCase()]
-    : null;
+  const quality = qualitySummary(whatsapp.phoneNumbers);
   const limit = whatsapp.messagingLimit;
   const { open, pending, resolved } = dashboard.conversationStatus;
   const channels = dashboard.channelDistribution;
@@ -84,7 +73,7 @@ export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
     `${whatsapp.activePhoneNumbers} WhatsApp number${
       whatsapp.activePhoneNumbers === 1 ? "" : "s"
     } active`,
-    quality ? `Quality ${quality}` : null,
+    quality,
     limit
       ? limit.isUnlimited
         ? "No daily limit"
@@ -98,12 +87,17 @@ export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
   ].filter(Boolean);
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg bg-white px-4 py-3 text-sm shadow-xs md:flex-row md:items-center md:justify-between">
-      <p className="text-muted-foreground">
+    // One line on wide screens: the health side gives way (full text on
+    // hover) so the chats side stays whole.
+    <div className="flex flex-col gap-2 rounded-lg bg-white px-4 py-3 text-sm shadow-xs lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+      <p
+        className="min-w-0 text-muted-foreground lg:truncate"
+        title={health.join(" · ")}
+      >
         <span className="mr-2 inline-block size-1.5 rounded-full bg-primary align-middle" />
         {health.join(" · ")}
       </p>
-      <p className="tabular-nums">
+      <p className="tabular-nums lg:shrink-0 lg:whitespace-nowrap">
         <span className="text-muted-foreground">Chats now: </span>
         {formatCount(open)} open · {formatCount(pending)} pending ·{" "}
         {formatCount(resolved)} resolved

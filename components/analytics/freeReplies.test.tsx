@@ -103,6 +103,8 @@ describe("FreeRepliesCard", () => {
     ).toBeTruthy();
 
     expect(screen.getByText("Acme Store")).toBeTruthy();
+    // Long names are cut short; the full name shows on hover.
+    expect(screen.getByTitle("Acme Store")).toBeTruthy();
     expect(screen.getByText("+91 98765 43210")).toBeTruthy();
     expect(screen.getByText("812 of 1,000 used")).toBeTruthy();
     expect(screen.getByText("188 free replies left")).toBeTruthy();
@@ -176,17 +178,24 @@ describe("the hero: Meta's numbers", () => {
 
   it("counts Meta's messages, charged or free, as on the live page", () => {
     render(
-      <SpendHeroCard costs={costs} source="From Meta · checked 12 min ago" />
+      <SpendHeroCard
+        costs={costs}
+        days={30}
+        source="From Meta · checked 12 min ago"
+      />
     );
 
     expect(screen.getByText("Messages in this period")).toBeTruthy();
     expect(screen.getByText("From Meta · checked 12 min ago")).toBeTruthy();
-    expect(screen.getByText("Prior period 150 messages")).toBeTruthy();
+    expect(screen.getByText("The 30 days before: 150 messages")).toBeTruthy();
     expect(screen.getByText("Charged share")).toBeTruthy();
     expect(screen.getByText("25% charged")).toBeTruthy();
     expect(screen.getByText("50 charged · 150 free")).toBeTruthy();
     expect(screen.getByText("Daily message volume")).toBeTruthy();
-    expect(screen.getByText(/7-day run rate/)).toBeTruthy();
+    // Follows the chosen period: nothing fixed to 7 or 30 days.
+    expect(screen.getByText(/Daily average/)).toBeTruthy();
+    expect(screen.getByText("6.7 / day")).toBeTruthy();
+    expect(screen.queryByText(/7-day|30-day|Projected/)).toBeNull();
     expect(screen.queryByText(/conversation|billable/i)).toBeNull();
   });
 
@@ -202,9 +211,12 @@ describe("the hero: Meta's numbers", () => {
             costPerConversation: 0
           }
         }}
+        days={7}
       />
     );
     expect(screen.getByText("1,754 vs 77")).toBeTruthy();
+    expect(screen.getByText("The 7 days before: 77 messages")).toBeTruthy();
+    expect(screen.getByText("251 / day")).toBeTruthy();
     expect(screen.queryByText(/%$/)).toBe(null);
   });
 

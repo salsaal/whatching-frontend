@@ -6,7 +6,6 @@ import type {
   ConversationCostResponse,
   DashboardAnalytics,
   FreeReplyNumber,
-  LatestBroadcast,
   RecentBroadcast
 } from "@/client-api/types/analytics.type";
 import { describeHealthAlert } from "@/lib/analyticsFormat";
@@ -17,111 +16,10 @@ import {
   formatWhen
 } from "@/lib/displayFormat";
 
-/** The system tag the backend adds on Meta's 131026. */
-export const NOT_ON_WHATSAPP_TAG = "Not on WhatsApp";
-export const NOT_ON_WHATSAPP_HREF = `/contacts?tag=${encodeURIComponent(
-  NOT_ON_WHATSAPP_TAG
-)}`;
-
-const FAILURE_LABELS: Record<string, string> = {
-  "131026": NOT_ON_WHATSAPP_TAG,
-  "130472": "Held back by Meta (a test group)",
-  "131049": "Meta's per-person limit"
-};
-const OTHER_FAILURES = "Couldn't be delivered";
-
-export interface FailureReasonRow {
-  label: string;
-  count: number;
-  href?: string;
-}
-
-/**
- * Meta's failure codes as labelled counts, biggest first. Codes without a
- * label are added together as "Couldn't be delivered", always last.
- */
-export const failureReasonRows = (
-  failedByReason: Record<string, number> | null | undefined
-): FailureReasonRow[] => {
-  if (!failedByReason) return [];
-  const known = new Map<string, number>();
-  let other = 0;
-  for (const [code, count] of Object.entries(failedByReason)) {
-    if (!(count > 0)) continue;
-    const label = FAILURE_LABELS[code];
-    if (label) known.set(label, (known.get(label) || 0) + count);
-    else other += count;
-  }
-  const rows: FailureReasonRow[] = [...known.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([label, count]) => ({
-      label,
-      count,
-      href: label === NOT_ON_WHATSAPP_TAG ? NOT_ON_WHATSAPP_HREF : undefined
-    }));
-  if (other > 0) rows.push({ label: OTHER_FAILURES, count: other });
-  return rows;
-};
-
-const timeOnly = new Intl.DateTimeFormat("en-IN", {
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true
-});
-
-const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() &&
-  a.getMonth() === b.getMonth() &&
-  a.getDate() === b.getDate();
-
-/**
- * "Waiting for a retry: 1,028 · 8 Dec, 3:00 pm", with "–5:10 pm" (or a
- * second date) when the retries are spread out. Null when nobody's held.
- */
-export const retryText = (
-  retry: LatestBroadcast["retry"],
-  now: Date = new Date()
-): string | null => {
-  if (!retry || !(retry.held > 0)) return null;
-  const head = `Waiting for a retry: ${formatCount(retry.held)}`;
-  const from = retry.from ? new Date(retry.from) : null;
-  if (!from || !Number.isFinite(from.getTime())) return head;
-  const to = retry.to ? new Date(retry.to) : null;
-  const start = formatWhen(from, now);
-  if (
-    !to ||
-    !Number.isFinite(to.getTime()) ||
-    Math.abs(to.getTime() - from.getTime()) < 60_000
-  ) {
-    return `${head} · ${start}`;
-  }
-  const end = sameDay(from, to)
-    ? timeOnly.format(to).toLowerCase()
-    : formatWhen(to, now);
-  return `${head} · ${start} – ${end}`;
-};
-
 const LIVE_STATUSES = new Set(["processing", "in_progress", "paused_limit"]);
 
 export const isLiveBroadcast = (status?: string | null) =>
   Boolean(status && LIVE_STATUSES.has(status));
-
-/**
- * The most recent broadcast that ran. Servers before 7 Dec 2026 don't send
- * it; then the newest one in the list that isn't a draft or scheduled.
- */
-export const latestBroadcastOf = (
-  dashboard: Pick<DashboardAnalytics, "latestBroadcast" | "recentBroadcasts">
-): LatestBroadcast | null => {
-  if (dashboard.latestBroadcast !== undefined) return dashboard.latestBroadcast;
-  return (
-    dashboard.recentBroadcasts.find(
-      (broadcast) =>
-        broadcast.startedAt ||
-        !["draft", "scheduled"].includes(broadcast.status)
-    ) || null
-  );
-};
 
 /** Refresh every minute while a broadcast is sending or paused at a limit. */
 export const shouldAutoRefresh = (
@@ -136,6 +34,23 @@ export const shouldAutoRefresh = (
           isLiveBroadcast(broadcast.status)
         ))
   );
+
+/**
+ * The latest broadcasts that went out in the chosen period (the server
+ * sends the 5 most recent overall). Drafts and scheduled ones haven't gone
+ * out, so they're left out.
+ */
+export const broadcastsInPeriod = (
+  broadcasts: RecentBroadcast[],
+  from: string | undefined
+) => {
+  const start = from ? new Date(from).getTime() : NaN;
+  return broadcasts.filter((broadcast) => {
+    if (!broadcast.startedAt) return false;
+    const startedAt = new Date(broadcast.startedAt).getTime();
+    return Number.isFinite(start) ? startedAt >= start : true;
+  });
+};
 
 /** 45.25 as "45.3%", 40 as "40%". */
 export const formatRate = (value: number | null | undefined) => {
@@ -205,13 +120,20 @@ export const periodTiles = (
 
   const rate: PeriodTile =
     typeof cards.readRate === "number"
-      ? {
-          label: "Read rate",
-          value: formatRate(cards.readRate),
-          detail: `${formatCount(cards.messagesRead)} of ${formatCount(
-            cards.messagesDelivered
-          )} delivered were read`
-        }
+      ? (cards.messagesDelivered ?? 0) > 0
+        ? {
+            label: "Read rate",
+            value: formatRate(cards.readRate),
+            detail: `${formatCount(cards.messagesRead)} of ${formatCount(
+              cards.messagesDelivered
+            )} delivered were read`
+          }
+        : // 0% of nothing would read as a bad result.
+          {
+            label: "Read rate",
+            value: "–",
+            detail: "Nothing delivered in this period"
+          }
       : {
           label: "Delivery rate",
           value: formatRate(cards.deliveryRate),
@@ -317,4 +239,29 @@ export const metaSourceText = (
     return `From Meta · figures up to ${formatDayKey(costs.lastSyncedDate.slice(0, 10))}`;
   }
   return "From Meta";
+};
+
+const QUALITY_LABELS: Array<[string, string]> = [
+  ["GREEN", "High"],
+  ["YELLOW", "Medium"],
+  ["RED", "Low"]
+];
+
+/**
+ * The numbers' quality in one phrase: "Quality High" when they agree,
+ * "Quality: High on 1, Medium on 1" when they don't. Null without ratings.
+ */
+export const qualitySummary = (
+  phoneNumbers: Array<{ qualityRating: string | null }> | undefined
+) => {
+  const ratings = (phoneNumbers || [])
+    .map((number) => (number.qualityRating || "").toUpperCase())
+    .filter((rating) => QUALITY_LABELS.some(([key]) => key === rating));
+  if (!ratings.length) return null;
+  const counts = QUALITY_LABELS.map(
+    ([key, label]) =>
+      [label, ratings.filter((rating) => rating === key).length] as const
+  ).filter(([, count]) => count > 0);
+  if (counts.length === 1) return `Quality ${counts[0][0]}`;
+  return `Quality: ${counts.map(([label, count]) => `${label} on ${count}`).join(", ")}`;
 };

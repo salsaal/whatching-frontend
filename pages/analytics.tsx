@@ -33,7 +33,6 @@ import { BroadcastResultsCard } from "@/components/analytics/BroadcastResultsCar
 import { CategorySpendCard } from "@/components/analytics/CategorySpendCard";
 import { ChartTooltip } from "@/components/analytics/ChartTooltip";
 import { FreeRepliesCard } from "@/components/analytics/FreeRepliesCard";
-import { LatestBroadcastCard } from "@/components/analytics/LatestBroadcastCard";
 import { LatestBroadcastsList } from "@/components/analytics/LatestBroadcastsList";
 import { PartToWholeCard } from "@/components/analytics/PartToWholeCard";
 import { PeriodTiles } from "@/components/analytics/PeriodTiles";
@@ -41,6 +40,7 @@ import { SpendHeroCard } from "@/components/analytics/SpendHeroCard";
 import { TemplateResultsCard } from "@/components/analytics/TemplateResultsCard";
 import { VolumeSummaryCard } from "@/components/analytics/VolumeSummaryCard";
 import { PermissionGate } from "@/components/common/NoAccess";
+import { useWhatsAppNumberContext } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
@@ -48,7 +48,7 @@ import AppLayout from "@/layouts/AppLayout";
 import { categorical, chartInk } from "@/lib/analyticsColors";
 import {
   attentionItems,
-  latestBroadcastOf,
+  broadcastsInPeriod,
   metaSourceText,
   periodTiles,
   shouldAutoRefresh
@@ -74,6 +74,9 @@ function AnalyticsPageContent() {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   const [range, setRange] = useState<AnalyticsRange>("30d");
   const { isOwnerOrAdmin } = useCurrentMembership();
+  // The header's number picker filters other pages; the dashboard can't
+  // filter by number yet, so say that this page shows all of them.
+  const { selectedNumber } = useWhatsAppNumberContext();
   const timezone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     []
@@ -121,6 +124,18 @@ function AnalyticsPageContent() {
             <p className="mt-1 text-sm text-muted-foreground">
               How your messages and broadcasts did
             </p>
+            {selectedNumber && (
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                  All numbers
+                </span>
+                Analytics can&apos;t show one number yet, so this is every
+                number, not only{" "}
+                {selectedNumber.verifiedName ||
+                  selectedNumber.displayPhoneNumber}
+                .
+              </p>
+            )}
           </div>
           <div
             role="group"
@@ -152,6 +167,10 @@ function AnalyticsPageContent() {
               isOwnerOrAdmin ? (
                 <MetaHero
                   dashboard={dashboard}
+                  days={dashboard.range.days}
+                  showFreeReplies={Boolean(
+                    freeRepliesData?.data.numbers?.length
+                  )}
                   costs={costsQuery.data?.data}
                   isLoading={costsQuery.isLoading}
                   isError={costsQuery.isError}
@@ -192,12 +211,18 @@ type Costs = ConversationCostResponse["data"];
  */
 function MetaHero({
   dashboard,
+  days,
+  showFreeReplies,
   costs,
   isLoading,
   isError,
   onRetry
 }: {
   dashboard: DashboardAnalytics;
+  /** The chosen period: the hero's wording follows it. */
+  days: number;
+  /** Free replies sit beside the categories when there are numbers. */
+  showFreeReplies: boolean;
   costs: Costs | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -205,15 +230,19 @@ function MetaHero({
 }) {
   if (isError && !costs) {
     return (
-      <div className="flex flex-col gap-3 rounded-lg bg-white p-5 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-muted-foreground">
-          Meta&apos;s message numbers couldn&apos;t be loaded. Everything below
-          is fine.
-        </p>
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          Try again
-        </Button>
-      </div>
+      <>
+        <div className="flex flex-col gap-3 rounded-lg bg-white p-5 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-muted-foreground">
+            Meta&apos;s message numbers couldn&apos;t be loaded. Everything
+            below is fine.
+          </p>
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            Try again
+          </Button>
+        </div>
+        {/* A separate request; it can still load. */}
+        {showFreeReplies && <FreeRepliesCard />}
+      </>
     );
   }
   if (isLoading || !costs) {
@@ -283,10 +312,22 @@ function MetaHero({
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <SpendHeroCard costs={costs} source={metaSourceText(costs)} />
-        <VolumeSummaryCard rows={volumeRows} />
+        <SpendHeroCard
+          costs={costs}
+          days={days}
+          source={metaSourceText(costs)}
+        />
+        <VolumeSummaryCard rows={volumeRows} days={days} />
       </div>
-      <CategorySpendCard breakdown={costs.breakdown || []} />
+      {/* Free replies are Meta's monthly allowance, whatever the period. */}
+      <div
+        className={
+          showFreeReplies ? "grid items-start gap-4 lg:grid-cols-2" : undefined
+        }
+      >
+        {showFreeReplies && <FreeRepliesCard />}
+        <CategorySpendCard breakdown={costs.breakdown || []} />
+      </div>
     </>
   );
 }
@@ -320,17 +361,18 @@ function AnalyticsBody({
   freeReplies?: Parameters<typeof attentionItems>[0]["freeReplies"];
   hero: ReactNode;
 }) {
-  const latest = latestBroadcastOf(dashboard);
+  // Paused broadcasts for Needs attention: the recent ones plus the
+  // server's latest, each once.
   const broadcasts = useMemo(() => {
     const seen = new Set<string>();
-    return [latest, ...dashboard.recentBroadcasts].filter(
+    return [dashboard.latestBroadcast, ...dashboard.recentBroadcasts].filter(
       (broadcast): broadcast is RecentBroadcast => {
         if (!broadcast || seen.has(broadcast.id)) return false;
         seen.add(broadcast.id);
         return true;
       }
     );
-  }, [latest, dashboard.recentBroadcasts]);
+  }, [dashboard.latestBroadcast, dashboard.recentBroadcasts]);
   const attention = attentionItems({
     alerts: dashboard.integrationHealth.alerts,
     broadcasts,
@@ -359,7 +401,6 @@ function AnalyticsBody({
       {hero}
       <NeedsAttention items={attention} />
       <StatusLine dashboard={dashboard} />
-      <LatestBroadcastCard broadcast={latest} />
 
       <section aria-labelledby="this-period" className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-6">
@@ -376,7 +417,16 @@ function AnalyticsBody({
 
         <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
           <BroadcastResultsCard performance={dashboard.broadcastPerformance} />
-          <LatestBroadcastsList broadcasts={dashboard.recentBroadcasts} />
+          <LatestBroadcastsList
+            broadcasts={broadcastsInPeriod(
+              dashboard.recentBroadcasts,
+              dashboard.range.from
+            )}
+            showSender={
+              (dashboard.integrationHealth.whatsapp.phoneNumbers?.length ?? 0) >
+              1
+            }
+          />
         </div>
 
         {/* Servers before backend 087d4bb don't send it. */}
@@ -407,8 +457,6 @@ function AnalyticsBody({
 
         <NewContactsCard dashboard={dashboard} />
       </section>
-
-      {isOwnerOrAdmin && <FreeRepliesCard />}
     </>
   );
 }

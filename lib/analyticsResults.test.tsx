@@ -8,14 +8,12 @@ import type {
 } from "@/client-api/types/analytics.type";
 import { NeedsAttention } from "@/components/analytics/AnalyticsStatus";
 import { BroadcastResultsCard } from "@/components/analytics/BroadcastResultsCard";
-import { LatestBroadcastCard } from "@/components/analytics/LatestBroadcastCard";
 import { LatestBroadcastsList } from "@/components/analytics/LatestBroadcastsList";
 import {
   attentionItems,
-  failureReasonRows,
-  latestBroadcastOf,
+  broadcastsInPeriod,
   periodTiles,
-  retryText,
+  qualitySummary,
   shouldAutoRefresh
 } from "@/lib/analyticsResults";
 
@@ -24,7 +22,6 @@ afterEach(cleanup);
 // Local times, so the expected wording holds in any time zone.
 const at = (day: number, hour: number, minute = 0) =>
   new Date(2026, 11, day, hour, minute).toISOString();
-const NOW = new Date(2026, 11, 7, 18, 0);
 
 const recent = (extra: Partial<RecentBroadcast> = {}): RecentBroadcast => ({
   id: "b1",
@@ -60,77 +57,22 @@ const latest = (extra: Partial<LatestBroadcast> = {}): LatestBroadcast => ({
   ...extra
 });
 
-describe("failures by reason", () => {
-  it("labels Meta's codes, biggest first, the rest added up last", () => {
+describe("broadcasts and the chosen period", () => {
+  it("lists only the latest broadcasts sent in the period", () => {
+    const draft = recent({ id: "d1", status: "draft", startedAt: null });
+    const older = recent({ id: "b0", startedAt: at(1, 11) });
     expect(
-      failureReasonRows({
-        "131026": 30,
-        "131049": 2,
-        "130472": 4,
-        "131000": 3,
-        unknown: 2,
-        "131047": 0
-      })
-    ).toEqual([
-      {
-        label: "Not on WhatsApp",
-        count: 30,
-        href: "/contacts?tag=Not%20on%20WhatsApp"
-      },
-      { label: "Held back by Meta (a test group)", count: 4 },
-      { label: "Meta's per-person limit", count: 2 },
-      { label: "Couldn't be delivered", count: 5 }
-    ]);
-    expect(failureReasonRows(null)).toEqual([]);
-    expect(failureReasonRows({})).toEqual([]);
-  });
-});
-
-describe("the retry line", () => {
-  it("gives the time once when they all retry together", () => {
-    expect(retryText({ held: 1028, from: at(8, 15), to: at(8, 15) }, NOW)).toBe(
-      "Waiting for a retry: 1,028 · 8 Dec, 3:00 pm"
-    );
-  });
-
-  it("gives a range when the retries are spread out", () => {
+      broadcastsInPeriod([draft, recent(), older], at(5, 0)).map(
+        (broadcast) => broadcast.id
+      )
+    ).toEqual(["b1"]);
     expect(
-      retryText({ held: 12, from: at(8, 11, 10), to: at(8, 13, 5) }, NOW)
-    ).toBe("Waiting for a retry: 12 · 8 Dec, 11:10 am – 1:05 pm");
-    expect(retryText({ held: 12, from: at(8, 23), to: at(9, 1) }, NOW)).toBe(
-      "Waiting for a retry: 12 · 8 Dec, 11:00 pm – 9 Dec, 1:00 am"
-    );
-  });
-
-  it("says nothing when nobody is held, and leaves out a missing time", () => {
-    expect(retryText({ held: 0, from: null, to: null }, NOW)).toBe(null);
-    expect(retryText(null, NOW)).toBe(null);
-    expect(retryText({ held: 5, from: null, to: null }, NOW)).toBe(
-      "Waiting for a retry: 5"
-    );
-  });
-});
-
-describe("which broadcast is the latest", () => {
-  const draft = recent({ id: "d1", status: "draft", startedAt: null });
-
-  it("uses the server's latest, even when there's none", () => {
-    expect(
-      latestBroadcastOf({
-        latestBroadcast: latest({ id: "x" }),
-        recentBroadcasts: [recent()]
-      })?.id
-    ).toBe("x");
-    expect(
-      latestBroadcastOf({ latestBroadcast: null, recentBroadcasts: [recent()] })
-    ).toBe(null);
-  });
-
-  it("falls back to the newest one that ran on older servers", () => {
-    expect(
-      latestBroadcastOf({ recentBroadcasts: [draft, recent({ id: "b2" })] })?.id
-    ).toBe("b2");
-    expect(latestBroadcastOf({ recentBroadcasts: [draft] })).toBe(null);
+      broadcastsInPeriod([recent(), older], at(1, 0)).map(
+        (broadcast) => broadcast.id
+      )
+    ).toEqual(["b1", "b0"]);
+    // Without a usable start, every sent one stays.
+    expect(broadcastsInPeriod([draft, older], undefined)).toEqual([older]);
   });
 
   it("refreshes every minute only while one is sending or paused", () => {
@@ -198,6 +140,19 @@ describe("the period's four numbers", () => {
         detail: "1,450 of 2,900 delivered were read"
       }
     ]);
+  });
+
+  it("shows no read rate while nothing was delivered", () => {
+    expect(
+      periodTiles(
+        { ...cards, messagesDelivered: 0, messagesRead: 0, readRate: 0 },
+        undefined
+      )[3]
+    ).toEqual({
+      label: "Read rate",
+      value: "–",
+      detail: "Nothing delivered in this period"
+    });
   });
 
   it("keeps the older numbers on older servers", () => {
@@ -294,59 +249,6 @@ describe("needs attention", () => {
   });
 });
 
-describe("the latest broadcast card", () => {
-  it("shows sent, delivered, read and replies, then failures and retries", () => {
-    render(<LatestBroadcastCard broadcast={latest({ stopped: 3 })} />);
-    expect(screen.getByText("Diwali offer")).toBeTruthy();
-    expect(screen.getByText("Replied within a day")).toBeTruthy();
-    expect(screen.getByText("124")).toBeTruthy();
-    expect(screen.getByText("6% of sent")).toBeTruthy();
-    expect(screen.getByText("of 3,065")).toBeTruthy();
-    expect(screen.getByText("95% of sent")).toBeTruthy();
-    expect(screen.getByText("Failed: 37")).toBeTruthy();
-    const notOnWhatsApp = screen.getByRole("link", {
-      name: "Not on WhatsApp: 30"
-    });
-    expect(notOnWhatsApp.getAttribute("href")).toBe(
-      "/contacts?tag=Not%20on%20WhatsApp"
-    );
-    expect(screen.getByText("Couldn't be delivered: 5")).toBeTruthy();
-    expect(screen.getByText(/^Waiting for a retry: 1,028 · /)).toBeTruthy();
-    expect(screen.getByText("Stopped messages: 3")).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: /See report/ }).getAttribute("href")
-    ).toBe("/broadcasts/b1");
-  });
-
-  it("hides the counted lines above 20,000 people, and stops at 0", () => {
-    render(
-      <LatestBroadcastCard
-        broadcast={latest({
-          replied: null,
-          stopped: null,
-          retry: null,
-          failedByReason: null,
-          stats: { ...recent().stats, deferred: 0, failed: 0 }
-        })}
-      />
-    );
-    expect(screen.queryByText(/Replied within/)).toBe(null);
-    expect(screen.queryByText(/Stopped messages/)).toBe(null);
-    expect(screen.queryByText(/Failed/)).toBe(null);
-    expect(screen.queryByText(/Waiting for a retry/)).toBe(null);
-  });
-
-  it("invites a first broadcast when there's none", () => {
-    render(<LatestBroadcastCard broadcast={null} />);
-    expect(screen.getByText("No broadcasts yet")).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: "Create a broadcast" })
-        .getAttribute("href")
-    ).toBe("/broadcasts?new=1");
-  });
-});
-
 describe("broadcasts in the period", () => {
   const performance: DashboardAnalytics["broadcastPerformance"] = {
     totalRecipients: 3065,
@@ -393,5 +295,33 @@ describe("broadcasts in the period", () => {
         .getAllByRole("link", { name: "Diwali offer" })
         .every((link) => link.getAttribute("href") === "/broadcasts/b1")
     ).toBe(true);
+  });
+});
+
+describe("quality across numbers", () => {
+  it("says it once when the numbers agree, and plainly when they don't", () => {
+    expect(
+      qualitySummary([{ qualityRating: "GREEN" }, { qualityRating: "green" }])
+    ).toBe("Quality High");
+    expect(
+      qualitySummary([
+        { qualityRating: "GREEN" },
+        { qualityRating: "YELLOW" },
+        { qualityRating: "GREEN" }
+      ])
+    ).toBe("Quality: High on 2, Medium on 1");
+    expect(
+      qualitySummary([{ qualityRating: null }, { qualityRating: "UNKNOWN" }])
+    ).toBe(null);
+    expect(qualitySummary(undefined)).toBe(null);
+  });
+
+  it("names the sender of each broadcast when there are several numbers", () => {
+    render(<LatestBroadcastsList broadcasts={[recent()]} showSender />);
+    expect(
+      screen.getAllByText(
+        /^Today, 11:00 am · from \+91 98310 59165$|· from \+91 98310 59165$/
+      ).length
+    ).toBeGreaterThan(0);
   });
 });

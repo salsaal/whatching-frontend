@@ -41,7 +41,7 @@ export function CategorySpendCard({
           No message data for this range.
         </div>
       ) : (
-        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-5">
           {breakdown.map((row) => {
             const key = row.key.toUpperCase();
             return (

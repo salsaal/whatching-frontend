@@ -16,7 +16,6 @@ import {
 import { ElementType, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { AxiosError } from "axios";
-import { useRouter } from "next/router";
 import { toast } from "sonner";
 import { FaWhatsapp } from "react-icons/fa";
 
@@ -156,16 +155,6 @@ function ContactsPageContent() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedTagFilters, setSelectedTagFilters] = useState<string[]>([]);
-  // A link can open the list filtered by one tag (?tag=Not%20on%20WhatsApp,
-  // from Analytics).
-  const router = useRouter();
-  const linkedTag =
-    router.isReady && typeof router.query.tag === "string"
-      ? router.query.tag.trim()
-      : "";
-  useEffect(() => {
-    if (linkedTag) setSelectedTagFilters([linkedTag]);
-  }, [linkedTag]);
   const [editingTag, setEditingTag] = useState<Tag | null>(null);
   const [deleteTagTarget, setDeleteTagTarget] = useState<Tag | null>(null);
   // Shown in the dialog, e.g. a drip still uses the tag (409).

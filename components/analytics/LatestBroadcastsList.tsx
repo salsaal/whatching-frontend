@@ -5,17 +5,28 @@ import { BroadcastStatusBadge } from "@/components/shared/StatusBadges";
 import { formatCount, formatPercent, formatWhen } from "@/lib/displayFormat";
 import { cn } from "@/lib/utils";
 
-const ranAt = (broadcast: RecentBroadcast) =>
-  broadcast.startedAt ? formatWhen(broadcast.startedAt) : "Not sent yet";
+/** "Today, 2:30 pm", plus "· from +91 …" when there are several numbers. */
+const ranAt = (broadcast: RecentBroadcast, showSender: boolean) =>
+  [
+    broadcast.startedAt ? formatWhen(broadcast.startedAt) : "Not sent yet",
+    showSender && broadcast.displayPhoneNumber
+      ? `from ${broadcast.displayPhoneNumber}`
+      : null
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /**
- * The five most recent broadcasts, whatever the period. A table on wide
- * screens, cards on phones; each opens its report.
+ * The most recent broadcasts sent in the chosen period (up to 5). A table
+ * on wide screens, cards on phones; each opens its report.
  */
 export function LatestBroadcastsList({
-  broadcasts
+  broadcasts,
+  showSender = false
 }: {
   broadcasts: RecentBroadcast[];
+  /** With 2 or more numbers, which one sent each broadcast. */
+  showSender?: boolean;
 }) {
   return (
     <section className="rounded-lg bg-white p-5 shadow-xs">
@@ -31,12 +42,12 @@ export function LatestBroadcastsList({
         </Link>
       </div>
       <p className="mt-0.5 text-sm text-muted-foreground">
-        Your 5 most recent, whatever the period.
+        The most recent ones sent in this period, up to 5.
       </p>
 
       {broadcasts.length === 0 ? (
         <div className="mt-4 rounded-sm bg-muted/50 p-5 text-center text-sm text-muted-foreground">
-          No broadcasts yet.
+          No broadcasts sent in this period.
         </div>
       ) : (
         <>
@@ -53,8 +64,8 @@ export function LatestBroadcastsList({
                     </span>
                     <BroadcastStatusBadge status={broadcast.status} />
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {ranAt(broadcast)}
+                  <p className="truncate text-xs text-muted-foreground">
+                    {ranAt(broadcast, showSender)}
                   </p>
                   <p className="text-sm tabular-nums">
                     {formatCount(broadcast.stats.sent)} sent ·{" "}
@@ -96,8 +107,8 @@ export function LatestBroadcastsList({
                       >
                         {broadcast.name}
                       </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {ranAt(broadcast)}
+                      <p className="text-xs whitespace-nowrap text-muted-foreground">
+                        {ranAt(broadcast, showSender)}
                       </p>
                     </td>
                     <td className="py-3 pr-3">
