@@ -3,8 +3,10 @@ import { ANALYTICS_ENDPOINTS, SUBSCRIBER_ENDPOINTS } from "../endpoints";
 import {
   AdSourceReplySetting,
   CampaignPerformanceResponse,
+  AdsRange,
   CampaignsResponse,
   CampaignTouchesResponse,
+  RefreshCampaignsResponse,
   UpdateCampaignSourceResponse
 } from "../types/campaigns.type";
 
@@ -14,28 +16,52 @@ export const listCampaigns = async (
     page?: number;
     limit?: number;
     needsReview?: boolean;
+    /** Adds each ad's people and chats in the period. */
+    range?: AdsRange;
+    /** Only ads nobody has messaged from yet. */
+    waiting?: boolean;
   } = {}
 ): Promise<CampaignsResponse> => {
+  // The backend reads these as the string "true"; leave them out otherwise.
+  const { needsReview, waiting, ...rest } = params;
   const res = await api.get<CampaignsResponse>(ANALYTICS_ENDPOINTS.CAMPAIGNS, {
-    params
+    params: {
+      ...rest,
+      ...(needsReview ? { needsReview: true } : {}),
+      ...(waiting ? { waiting: true } : {})
+    }
   });
   return res.data;
 };
 
-/** Renames an ad and/or sets its own reply ("default" = same as all ads). */
+/** Asks the backend to check the ad account for new ads (202; once a minute). */
+export const refreshCampaigns = async (): Promise<RefreshCampaignsResponse> => {
+  const res = await api.post<RefreshCampaignsResponse>(
+    ANALYTICS_ENDPOINTS.CAMPAIGNS_REFRESH
+  );
+  return res.data;
+};
+
+/**
+ * Renames an ad, puts back Meta's name (resetName), and/or sets its own
+ * reply ("default" = same as all ads).
+ */
 export const updateCampaignSource = async ({
   campaignSourceId,
   label,
+  resetName,
   reply
 }: {
   campaignSourceId: string;
   label?: string;
+  resetName?: true;
   reply?: AdSourceReplySetting;
 }): Promise<UpdateCampaignSourceResponse> => {
   const res = await api.patch<UpdateCampaignSourceResponse>(
     ANALYTICS_ENDPOINTS.CAMPAIGN_BY_ID(campaignSourceId),
     {
       ...(label !== undefined ? { label } : {}),
+      ...(resetName ? { resetName: true } : {}),
       ...(reply ? { reply } : {})
     }
   );

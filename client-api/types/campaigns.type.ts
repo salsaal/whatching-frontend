@@ -39,13 +39,26 @@ export interface CampaignSource {
   adSetName?: string;
   adName?: string;
   sourceType: CampaignSourceType;
-  firstSeenAt: string;
-  lastTouchAt: string;
+  /** Missing for an ad listed from the ad account that nobody has messaged from yet. */
+  firstSeenAt?: string | null;
+  lastTouchAt?: string | null;
   touchCount: number;
   subscriberCount: number;
   /** This ad's own reply. Missing means it follows the all-ads setting. */
   reply?: AdSourceReplySetting | null;
+  /** Listed from the connected ad account (backend 97508d5). */
+  addedFromMeta?: boolean;
+  /** Meta's effective_status: ACTIVE, PAUSED, PENDING_REVIEW, ... */
+  metaStatus?: string | null;
+  metaCheckedAt?: string | null;
+  /** People who got this ad's reply (its own or the all-ads one). */
+  replySentCount?: number;
+  lastReplySentAt?: string | null;
+  /** People and chats in the chosen period, when the list was asked with a range. */
+  inRange?: { people: number; chats: number };
 }
+
+export type AdsRange = "7d" | "30d" | "90d";
 
 export interface CampaignsResponse {
   status: string;
@@ -57,7 +70,17 @@ export interface CampaignsResponse {
       total: number;
       pages: number;
     };
+    range?: AdsRange;
+    /** Ads listed from the ad account that nobody has messaged from yet. */
+    waitingCount?: number;
+    adAccount?: { connected: boolean; lastCheckedAt: string | null };
   };
+}
+
+export interface RefreshCampaignsResponse {
+  status: string;
+  message: string;
+  data: { queued: boolean };
 }
 
 export interface UpdateCampaignSourceResponse {
@@ -80,8 +103,11 @@ export interface CampaignPerformanceResponse {
   status: string;
   data: {
     campaign: CampaignSource;
-    /** Spend is per campaign, so the numbers cover every ad in it. */
-    scope?: "campaign";
+    /**
+     * "ad": this ad's own numbers (once Meta's per-ad figures have synced);
+     * "campaign": the whole campaign's, covering every ad in it.
+     */
+    scope?: "ad" | "campaign";
     campaignName?: string | null;
     adsInCampaign?: number;
     spendAvailable: boolean;

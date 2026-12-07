@@ -524,9 +524,15 @@ export default function OverviewPage() {
     ...(canViewCampaigns
       ? [
           {
-            label: "Ad campaigns",
+            label: "Ads",
+            // Ads listed from the ad account that nobody has messaged
+            // from yet don't count: this is ads that brought in chats.
             value: formatCompactNumber(
-              campaignsData?.data.pagination.total || 0
+              Math.max(
+                0,
+                (campaignsData?.data.pagination.total || 0) -
+                  (campaignsData?.data.waitingCount || 0)
+              )
             ),
             detail: "Ads that brought in chats",
             icon: Target,

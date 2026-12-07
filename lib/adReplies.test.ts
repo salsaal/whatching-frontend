@@ -50,9 +50,9 @@ describe("ad replies", () => {
   it("labels each ad's reply", () => {
     expect(adReplyLabel(undefined, FLOWS)).toBe("Same as all ads");
     expect(adReplyLabel({ mode: "default" }, FLOWS)).toBe("Same as all ads");
-    expect(adReplyLabel({ mode: "off" }, FLOWS)).toBe("Normal bot reply");
+    expect(adReplyLabel({ mode: "off" }, FLOWS)).toBe("Let the bot answer");
     expect(adReplyLabel({ mode: "message", text: "Hi" }, FLOWS)).toBe(
-      "Message"
+      "Message: Hi"
     );
     expect(
       adReplyLabel({ mode: "flow", triggerKey: "PRICE_LIST" }, FLOWS)

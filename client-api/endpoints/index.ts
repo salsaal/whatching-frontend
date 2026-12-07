@@ -199,6 +199,8 @@ export const BROADCAST_ENDPOINTS = {
 export const ANALYTICS_ENDPOINTS = {
   DASHBOARD: `${ORGANIZATIONS_BASE}/analytics/dashboard`,
   CAMPAIGNS: `${ORGANIZATIONS_BASE}/analytics/campaigns`,
+  /** Check the connected ad account for new ads now (owner/admin). */
+  CAMPAIGNS_REFRESH: `${ORGANIZATIONS_BASE}/analytics/campaigns/refresh`,
   CAMPAIGN_BY_ID: (campaignSourceId: string) =>
     `${ORGANIZATIONS_BASE}/analytics/campaigns/${campaignSourceId}`,
   CAMPAIGN_PERFORMANCE: (campaignSourceId: string) =>

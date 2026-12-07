@@ -12,6 +12,8 @@ import {
   AdReplyChoice,
   useAdReplyFlows
 } from "@/components/campaigns/AdReplyChoice";
+import { AdReplyBotOffNote } from "@/components/campaigns/AdReplyCard";
+import { AdReplyPreview } from "@/components/campaigns/AdReplyPreview";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,13 +23,19 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
+import { useBotSettings } from "@/hooks/useBotSettings";
 import {
   AdReplyDraft,
+  adReplyBlockedByBotOff,
+  adReplyLabel,
   adReplyProblem,
   draftFromAd,
+  draftFromAllAds,
   draftToSetting,
+  effectiveAdReplyMode,
   sameDraft
 } from "@/lib/adReplies";
+import { adDisplayName, isWaitingAd } from "@/lib/ads";
 
 /** One ad's own reply, or "Same as all ads". */
 export function AdReplyDialog({
@@ -43,6 +51,8 @@ export function AdReplyDialog({
   );
   const [showProblem, setShowProblem] = useState(false);
   const { flows, isLoading: flowsLoading } = useAdReplyFlows(Boolean(campaign));
+  const { settings } = useBotSettings();
+  const allAds = settings?.adReply;
 
   useEffect(() => {
     setDraft(draftFromAd(campaign?.reply));
@@ -66,6 +76,12 @@ export function AdReplyDialog({
 
   const problem = adReplyProblem(draft);
   const changed = !sameDraft(draft, draftFromAd(campaign?.reply));
+  // What would really go out: this choice, or the all-ads reply.
+  const sentDraft = draft.mode === "default" ? draftFromAllAds(allAds) : draft;
+  const blocked = adReplyBlockedByBotOff(
+    effectiveAdReplyMode(draftToSetting(draft), allAds),
+    settings?.isBotEnabled
+  );
 
   return (
     <Dialog
@@ -76,13 +92,18 @@ export function AdReplyDialog({
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Reply to people from this ad</DialogTitle>
+          <DialogTitle className="break-words">
+            {campaign ? adDisplayName(campaign) : "This ad"}
+          </DialogTitle>
           <DialogDescription>
-            {campaign?.label || campaign?.campaignName || "This ad"}
+            {campaign && isWaitingAd(campaign)
+              ? "Nobody has messaged from this ad yet. Choose what the first person gets back."
+              : "What we reply to the first message from this ad."}{" "}
+            This replaces the reply for all ads, for this ad only.
           </DialogDescription>
         </DialogHeader>
-
-        <div className="max-h-[60vh] overflow-y-auto pr-1">
+        <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
+          {blocked && <AdReplyBotOffNote />}
           <AdReplyChoice
             value={draft}
             onChange={(next) => {
@@ -92,12 +113,17 @@ export function AdReplyDialog({
             flows={flows}
             flowsLoading={flowsLoading}
             withDefault
+            defaultLabel={adReplyLabel(
+              { mode: "default" } as AdSourceReplySetting,
+              flows,
+              allAds ?? null
+            )}
             disabled={isPending}
             problem={showProblem ? problem : ""}
             idPrefix={`ad-reply-${campaign?._id || "none"}`}
           />
+          <AdReplyPreview draft={sentDraft} flows={flows} />
         </div>
-
         <DialogFooter>
           <Button
             type="button"
@@ -111,11 +137,11 @@ export function AdReplyDialog({
             disabled={!changed || isPending}
             isLoading={isPending}
             onClick={() => {
-              if (!campaign) return;
               if (problem) {
                 setShowProblem(true);
                 return;
               }
+              if (!campaign) return;
               save({
                 campaignSourceId: campaign._id,
                 reply: draftToSetting(draft) as AdSourceReplySetting

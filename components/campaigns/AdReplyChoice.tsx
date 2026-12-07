@@ -53,6 +53,7 @@ export function AdReplyChoice({
   flows,
   flowsLoading,
   withDefault = false,
+  defaultLabel,
   disabled = false,
   problem = "",
   idPrefix
@@ -62,6 +63,8 @@ export function AdReplyChoice({
   flows: ReturnType<typeof useAdReplyFlows>["flows"];
   flowsLoading: boolean;
   withDefault?: boolean;
+  /** "Same as all ads (now: Send a message)", for one ad. */
+  defaultLabel?: string;
   disabled?: boolean;
   /** Shown under the text box or flow picker after a save attempt. */
   problem?: string;
@@ -102,7 +105,9 @@ export function AdReplyChoice({
               />
               <div className="min-w-0 flex-1">
                 <Label htmlFor={id} className="cursor-pointer text-sm">
-                  {option.label}
+                  {option.value === "default" && defaultLabel
+                    ? defaultLabel
+                    : option.label}
                 </Label>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {option.help}

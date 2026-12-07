@@ -1,36 +1,65 @@
 "use client";
 
-import { Target } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AxiosError } from "axios";
 import Script from "next/script";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
-import CampaignsTab from "@/components/analytics/CampaignsTab";
+import { getBotSettings } from "@/client-api/functions/bot";
+import {
+  listCampaigns,
+  updateCampaignSource
+} from "@/client-api/functions/campaigns";
+import type {
+  AdsRange,
+  CampaignSource
+} from "@/client-api/types/campaigns.type";
+import { AdAccountRow } from "@/components/campaigns/AdAccountRow";
+import { useAdReplyFlows } from "@/components/campaigns/AdReplyChoice";
 import { AdReplyCard } from "@/components/campaigns/AdReplyCard";
-import { useCurrentMembership } from "@/hooks/useCurrentMembership";
-import { useOrganizationStore } from "@/stores/organizationStore";
-import AdAccountConnection from "@/components/whatsapp/AdAccountConnection";
-import AppLayout from "@/layouts/AppLayout";
+import { AdReplyDialog } from "@/components/campaigns/AdReplyDialog";
+import { AdResultsDialog } from "@/components/campaigns/AdResultsDialog";
+import { AdsFilter, AdsList, AdsSort } from "@/components/campaigns/AdsList";
+import { AdsChecklist } from "@/components/campaigns/AdsChecklist";
+import { RenameAdDialog } from "@/components/campaigns/RenameAdDialog";
 import { PermissionGate } from "@/components/common/NoAccess";
+import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import AppLayout from "@/layouts/AppLayout";
+import { useOrganizationStore } from "@/stores/organizationStore";
 
 const facebookGraphVersion =
   process.env.NEXT_PUBLIC_META_GRAPH_VERSION || "v20.0";
 const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID;
 
-function CampaignsPageContent() {
-  const { can } = useCurrentMembership();
-  const metaConfig = useOrganizationStore(
-    (state) => state.activeOrganization?.metaConfig
+const PAGE_SIZE = 50;
+
+function AdsPageContent() {
+  const queryClient = useQueryClient();
+  const { can, isOwnerOrAdmin } = useCurrentMembership();
+  const activeOrganization = useOrganizationStore(
+    (state) => state.activeOrganization
   );
-  // Ad replies are for WhatsApp ads only, and change how the bot answers.
+  const orgId = activeOrganization?._id;
+  const metaConfig = activeOrganization?.metaConfig;
+  // Ad replies are bot work (flows:manage) and need a WhatsApp account.
+  const canManageReplies = can("flows:manage");
   const showAdReply =
-    can("flows:manage") &&
+    canManageReplies &&
     Boolean(metaConfig?.wabaId || metaConfig?.phoneNumberId);
+
+  const [range, setRange] = useState<AdsRange>("30d");
+  const [sort, setSort] = useState<AdsSort>("recent");
+  const [filter, setFilter] = useState<AdsFilter>("all");
+  const [page, setPage] = useState(1);
+  const [replyAd, setReplyAd] = useState<CampaignSource | null>(null);
+  const [renameAd, setRenameAd] = useState<CampaignSource | null>(null);
+  const [resultsAd, setResultsAd] = useState<CampaignSource | null>(null);
+
   // AdAccountConnection's Meta login only needs window.FB to exist by the
-  // time it's clicked -- no readiness state to track here, unlike the
-  // embedded signup flow on the overview page.
+  // time it's clicked.
   useEffect(() => {
     if (!metaAppId) return;
-
     window.fbAsyncInit = () => {
       window.FB?.init({
         appId: metaAppId,
@@ -39,11 +68,65 @@ function CampaignsPageContent() {
         version: facebookGraphVersion
       });
     };
-
-    if (window.FB) {
-      window.fbAsyncInit();
-    }
+    if (window.FB) window.fbAsyncInit();
   }, []);
+
+  const adsQuery = useQuery({
+    queryKey: ["campaigns", orgId, { range, sort, filter, page }],
+    queryFn: () =>
+      listCampaigns({
+        sort,
+        range,
+        page,
+        limit: PAGE_SIZE,
+        waiting: filter === "waiting",
+        needsReview: filter === "guessed"
+      }),
+    enabled: Boolean(orgId),
+    refetchOnMount: true,
+    refetchOnWindowFocus: true
+  });
+  // How many names we guessed, for the line that offers to fix them.
+  const { data: guessedData } = useQuery({
+    queryKey: ["campaigns", orgId, "guessed-count"],
+    queryFn: () => listCampaigns({ needsReview: true, limit: 1 }),
+    enabled: Boolean(orgId)
+  });
+  // The all-ads reply, for "Same as all ads (now: …)". Same cache as the
+  // reply card; only for people who can see the bot's settings.
+  const { data: botData } = useQuery({
+    queryKey: ["bot-settings", orgId],
+    queryFn: getBotSettings,
+    enabled: Boolean(orgId) && canManageReplies
+  });
+  const botSettings = botData?.data?.settings;
+  const ads = adsQuery.data?.data;
+  const { flows } = useAdReplyFlows(
+    canManageReplies && Boolean(ads?.campaigns.length)
+  );
+
+  const adAccountConnected =
+    Boolean(metaConfig?.adAccountId) || Boolean(ads?.adAccount?.connected);
+
+  const { mutate: restoreMetaName } = useMutation({
+    mutationFn: (ad: CampaignSource) =>
+      updateCampaignSource({ campaignSourceId: ad._id, resetName: true }),
+    meta: { showToast: false },
+    onSuccess: () => {
+      toast.success("Meta's name is back.");
+      queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+    },
+    onError: (error: AxiosError<{ message?: string }>) =>
+      toast.error(
+        error.response?.data?.message ||
+          "Couldn't put back Meta's name. Try again."
+      )
+  });
+
+  const hasAds =
+    filter !== "all" ||
+    (ads?.pagination.total ?? 0) > 0 ||
+    (ads?.waitingCount ?? 0) > 0;
 
   return (
     <AppLayout>
@@ -54,37 +137,90 @@ function CampaignsPageContent() {
           strategy="afterInteractive"
         />
       )}
-      <div className="mx-auto max-w-7xl space-y-6">
-        <section className="flex flex-col gap-4 rounded-lg bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-sm bg-primary/10 text-primary">
-              <Target className="size-5" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-primary">Campaigns</p>
-              <h1 className="font-heading text-3xl font-semibold">
-                Click-to-WhatsApp campaigns
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Ad-driven contacts and leads, attributed by campaign.
-              </p>
-            </div>
-          </div>
-          <AdAccountConnection />
+      <div className="mx-auto max-w-7xl space-y-5 sm:space-y-6">
+        <section>
+          <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
+            Ads
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            People who message you from your Facebook and Instagram ads
+          </p>
         </section>
 
-        {showAdReply && <AdReplyCard />}
+        <AdAccountRow
+          connected={adAccountConnected}
+          accountName={metaConfig?.adAccountName}
+          lastCheckedAt={ads?.adAccount?.lastCheckedAt}
+          canManage={isOwnerOrAdmin}
+        />
 
-        <CampaignsTab />
+        {ads && (
+          <AdsChecklist
+            replyChosen={!showAdReply || Boolean(botSettings?.adReply)}
+            adAccountConnected={adAccountConnected}
+            hasAds={hasAds}
+          />
+        )}
+
+        {showAdReply && <AdReplyCard adAccountConnected={adAccountConnected} />}
+
+        <AdsList
+          data={ads}
+          isLoading={adsQuery.isLoading}
+          isError={adsQuery.isError && !ads}
+          range={range}
+          onRangeChange={(next) => {
+            setRange(next);
+            setPage(1);
+          }}
+          sort={sort}
+          onSortChange={(next) => {
+            setSort(next);
+            setPage(1);
+          }}
+          filter={filter}
+          onFilterChange={(next) => {
+            setFilter(next);
+            setPage(1);
+          }}
+          page={page}
+          onPageChange={setPage}
+          guessedCount={guessedData?.data.pagination.total ?? 0}
+          adAccountConnected={adAccountConnected}
+          canManageReplies={canManageReplies}
+          flows={flows}
+          allAds={botSettings?.adReply}
+          onReply={setReplyAd}
+          onRename={setRenameAd}
+          onResults={setResultsAd}
+          onUseMetaName={(ad) => restoreMetaName(ad)}
+        />
       </div>
+
+      <RenameAdDialog
+        key={renameAd?._id || "none"}
+        campaign={renameAd}
+        onOpenChange={(open) => !open && setRenameAd(null)}
+      />
+      <AdResultsDialog
+        campaign={resultsAd}
+        initialRange={range}
+        onOpenChange={(open) => !open && setResultsAd(null)}
+      />
+      {canManageReplies && (
+        <AdReplyDialog
+          campaign={replyAd}
+          onOpenChange={(open) => !open && setReplyAd(null)}
+        />
+      )}
     </AppLayout>
   );
 }
 
-export default function CampaignsPage() {
+export default function AdsPage() {
   return (
-    <PermissionGate permission="contacts:view" feature="Campaigns">
-      <CampaignsPageContent />
+    <PermissionGate permission="contacts:view" feature="Ads">
+      <AdsPageContent />
     </PermissionGate>
   );
 }

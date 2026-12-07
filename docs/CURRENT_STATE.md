@@ -2,6 +2,13 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-07 — Ads page redesign
+
+- For backend 97508d5 (pushed, deploys with this page): with an ad account connected, ads are listed before anyone messages from them ("No messages yet", Meta's status, "Set a reply for this ad"), so the first person gets the chosen reply. "Check for new ads" asks Meta now. Counts follow 7/30/90 days, replies show "Sent to N", results show the ad's own spend when Meta has sent it, and "Use Meta's name" undoes a rename.
+- The page is "Ads" everywhere (sidebar, title, Overview tile), with an ad account row, a getting-started checklist, the all-ads reply with a preview, and one list (cards on phones) with a ⋯ menu. `components/analytics/CampaignsTab.tsx` is replaced by `components/campaigns/*`.
+- A typed ad reply goes out with the bot off since 97508d5, so the bot-off warning only shows for a flow or "Let the bot answer".
+- Checked locally on desktop and at 375px, with sample data (with and without an ad account, and a new workspace) and the dev backend; not yet clicked through in production.
+
 ## 2026-12-07 — Analytics redesign: results first
 
 - The owner kept the earlier top section: Meta's "Messages in this period" with its daily chart and the Volume summary with sparklines, now with "From Meta · checked … ago" and hover/tap tooltips. Free customer replies and Message volume by category sit right under it, then Needs attention (only when something's wrong), a status line, the period's numbers, broadcast results, latest broadcasts, results per template, daily messages and new contacts. Everything follows the 7/30/90-day switch (the hero footer is now "Daily average" and "Peak day"; "7-day run rate" and "Projected 30-day" are gone); only free replies stay monthly. A latest-broadcast card was built and then removed at the owner's request; `latestBroadcast` is unused. The "More breakdowns" fold and the duplicate connection-health panel are gone (`HealthStrip.tsx` removed).

@@ -108,6 +108,7 @@ export default function AdAccountConnection() {
         });
       }
       toast.success(res.message || "Ad account connected.");
+      queryClient.invalidateQueries({ queryKey: ["campaigns"] });
       setIsPickerOpen(false);
       setSelectedAdAccountId("");
     },
@@ -132,6 +133,7 @@ export default function AdAccountConnection() {
         });
       }
       toast.success(res.message || "Ad account disconnected.");
+      queryClient.invalidateQueries({ queryKey: ["campaigns"] });
       setIsDisconnectConfirmOpen(false);
       setIsPickerOpen(false);
     },
@@ -154,6 +156,7 @@ export default function AdAccountConnection() {
       if (res.data.adAccountId) {
         toast.success("Ad account connected.");
         queryClient.invalidateQueries({ queryKey: ["organization"] });
+        queryClient.invalidateQueries({ queryKey: ["campaigns"] });
       } else {
         // Meta didn't deliver a clean selection this time -- fall back to
         // the manual picker, which will now actually list accounts since
@@ -245,14 +248,9 @@ export default function AdAccountConnection() {
               : startAdAccountSignup()
           }
         >
-          {connectedAdAccountId ? (
-            <BadgeCheck className="size-4 text-primary" />
-          ) : (
-            <Megaphone className="size-4" />
-          )}
-          {connectedAdAccountId
-            ? connectedAdAccountName || connectedAdAccountId
-            : "Connect ad account"}
+          {/* The Ads page's row already says which account is connected. */}
+          {!connectedAdAccountId && <Megaphone className="size-4" />}
+          {connectedAdAccountId ? "Change" : "Connect ad account"}
           {connectedAdAccountId && (
             <ChevronDown className="size-3.5 opacity-60" />
           )}
@@ -263,15 +261,14 @@ export default function AdAccountConnection() {
           {connectedAdAccountId ? "Change ad account" : "Select an ad account"}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Links your Meta ad account so campaign spend and cost-per-outcome can
-          show up alongside your WhatsApp funnel numbers.
+          Pick the ad account your WhatsApp ads run from. We&apos;ll list its
+          ads here and show what each one cost.
         </p>
         <div className="mt-3 space-y-3">
           {isError ? (
             <p className="text-sm text-destructive">
-              Couldn&apos;t list ad accounts. This usually means the ads_read
-              permission hasn&apos;t been granted yet, or the WhatsApp Business
-              Account isn&apos;t connected.
+              We couldn&apos;t see your ad accounts. Connect again and allow
+              access to your ads when Meta asks.
             </p>
           ) : (
             <>
@@ -350,8 +347,9 @@ export default function AdAccountConnection() {
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect ad account?</AlertDialogTitle>
             <AlertDialogDescription>
-              Campaign spend and cost-per-outcome will stop showing alongside
-              your WhatsApp funnel numbers until you connect another ad account.
+              You&apos;ll stop seeing new ads before anyone messages from them,
+              and what each ad cost, until you connect again. You can disconnect
+              once every 15 days.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

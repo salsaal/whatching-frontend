@@ -29,17 +29,17 @@ export const AD_REPLY_OPTIONS: Array<{
   {
     value: "default",
     label: "Same as all ads",
-    help: "Use the reply set at the top of this page."
+    help: "Use the reply for all ads, set at the top of this page."
   },
   {
     value: "off",
-    label: "Normal bot reply",
+    label: "Let the bot answer",
     help: "Your bot answers the way it answers any message."
   },
   {
     value: "message",
     label: "Send a message",
-    help: "Answer with a message you type."
+    help: "Answer with a message you type. It goes out even when the bot is off."
   },
   {
     value: "flow",
@@ -95,17 +95,66 @@ export const adReplyProblem = (draft: AdReplyDraft) => {
 const flowName = (triggerKey: string | undefined, flows: BotCanvasTrigger[]) =>
   flows.find((flow) => flow.triggerKey === triggerKey)?.name || "";
 
-/** The short label on an ad row's Reply control. */
-export const adReplyLabel = (
-  setting: Partial<AdSourceReplySetting> | null | undefined,
+/** "Hi! Thanks for…": the start of a typed reply, for a row. */
+const textPreview = (text: string | undefined, max = 22) => {
+  const clean = (text || "").replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max).trimEnd()}…` : clean;
+};
+
+/** The all-ads reply in a few words: "Send a message", "Flow: Price list". */
+const allAdsSummary = (
+  allAds: Partial<AdReplySetting> | null | undefined,
   flows: BotCanvasTrigger[]
 ) => {
+  const mode = allAds?.mode || "off";
+  if (mode === "message") return "Send a message";
+  if (mode === "flow") {
+    const name = flowName(allAds?.triggerKey, flows);
+    return name ? `Flow: ${name}` : "a flow that isn't live";
+  }
+  return "Let the bot answer";
+};
+
+/**
+ * The short label on an ad row's Reply control: "Message: Hi! Our…",
+ * "Flow: Price list", "Let the bot answer", or "Same as all ads (now: …)"
+ * when the all-ads setting is known.
+ */
+export const adReplyLabel = (
+  setting: Partial<AdSourceReplySetting> | null | undefined,
+  flows: BotCanvasTrigger[],
+  allAds?: Partial<AdReplySetting> | null
+) => {
   const mode = setting?.mode || "default";
-  if (mode === "message") return "Message";
-  if (mode === "off") return "Normal bot reply";
+  if (mode === "message") return `Message: ${textPreview(setting?.text)}`;
+  if (mode === "off") return "Let the bot answer";
   if (mode === "flow") {
     const name = flowName(setting?.triggerKey, flows);
     return name ? `Flow: ${name}` : "Flow (not live)";
   }
-  return "Same as all ads";
+  return allAds === undefined
+    ? "Same as all ads"
+    : `Same as all ads (now: ${allAdsSummary(allAds, flows)})`;
 };
+
+/** What an ad really sends: its own reply, or the all-ads one. */
+export const effectiveAdReplyMode = (
+  setting: Partial<AdSourceReplySetting> | null | undefined,
+  allAds: Partial<AdReplySetting> | null | undefined
+): AdReplySetting["mode"] => {
+  const own = setting?.mode;
+  if (own && own !== "default") return own;
+  return allAds?.mode || "off";
+};
+
+export const AD_REPLY_BOT_OFF_WARNING =
+  "Your bot is off, so this reply won't be sent. Choose 'Send a message', or turn the bot on in Bot settings.";
+
+/**
+ * Since backend 97508d5 a typed message goes out with the bot off; a flow or
+ * "let the bot answer" doesn't. True when the chosen reply won't be sent.
+ */
+export const adReplyBlockedByBotOff = (
+  mode: AdReplySetting["mode"],
+  isBotEnabled: boolean | undefined
+) => isBotEnabled === false && mode !== "message";
