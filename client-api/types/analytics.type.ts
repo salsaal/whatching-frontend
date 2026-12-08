@@ -11,8 +11,33 @@ export interface AnalyticsTrend {
   changePercent: number;
 }
 
+/** What the plan includes and how much is used (dashboard `planUsage`). Null limits: no limit. */
+export interface PlanUsage {
+  planTier: string;
+  contacts: {
+    used: number;
+    limit: number | null;
+    /** On the broadcast list: who broadcasts and drips reach. */
+    broadcastEligible: number;
+  };
+  agents: { used: number; limit: number | null };
+  aiTokens: {
+    used: number;
+    limit: number | null;
+    resetsAt: string | null;
+  };
+  whatsappPhoneNumbers: { used: number; limit: number | null };
+  features: {
+    bulkMessaging: boolean;
+    chatbotBuilder: boolean;
+    aiAgent: boolean;
+    instagramIntegration: boolean;
+  };
+}
+
 export interface DashboardAnalytics {
   generatedAt: string;
+  planUsage?: PlanUsage;
   range: {
     key: AnalyticsRange;
     days: number;

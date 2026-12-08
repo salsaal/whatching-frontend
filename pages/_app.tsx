@@ -166,8 +166,7 @@ const pageMeta: Record<string, PageMeta> = {
   },
   "/plans": {
     title: "Plans | Whatching",
-    description:
-      "Compare Whatching plans, trial eligibility, GST-inclusive pricing, and available upgrades."
+    description: "Compare Basic and Pro and choose a plan."
   },
   "/campaigns": {
     title: "Meta Ads | Whatching",
@@ -176,8 +175,7 @@ const pageMeta: Record<string, PageMeta> = {
   },
   "/checkout": {
     title: "Checkout | Whatching",
-    description:
-      "Review Whatching plan pricing, GST, billing details, and Razorpay checkout."
+    description: "What you pay today and each month, then pay."
   },
   "/congratulations": {
     title: "Plan Purchased | Whatching",
@@ -215,9 +213,8 @@ const pageMeta: Record<string, PageMeta> = {
       "Invite, edit, and manage team permissions for your Whatching workspace."
   },
   "/settings/billing": {
-    title: "Billing | Whatching",
-    description:
-      "Review plan, subscription, payments, and billing history for Whatching."
+    title: "Plan & billing | Whatching",
+    description: "Your plan, what you pay, what's included and your invoices."
   },
   "/settings/general": {
     title: "General Settings | Whatching",

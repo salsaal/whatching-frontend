@@ -13,7 +13,7 @@ export function PlansLink({
   ...props
 }: Omit<ComponentProps<"a">, "href">) {
   const prompt = usePlanPrompt();
-  if (prompt.isShopifyBilled) {
+  if (prompt.isShopify) {
     return (
       <a {...props} href={prompt.href} target="_blank" rel="noreferrer">
         {prompt.label("")}

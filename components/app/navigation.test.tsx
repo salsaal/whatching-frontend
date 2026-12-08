@@ -220,6 +220,13 @@ describe("one banner at a time", () => {
     expect(pickAppBanner({ ...none, freeEnding: true, noPlan: true })).toBe(
       "freeEnding"
     );
+    // The trial's last days come after a cancelled plan, before the rest.
+    expect(
+      pickAppBanner({ ...none, trialEnding: true, freeEnding: true })
+    ).toBe("trialEnding");
+    expect(pickAppBanner({ ...none, cancelled: true, trialEnding: true })).toBe(
+      "cancelled"
+    );
     expect(pickAppBanner({ ...none, noPlan: true })).toBe("noPlan");
     expect(pickAppBanner(none)).toBe(null);
   });
@@ -363,23 +370,18 @@ describe("the sidebar", () => {
 });
 
 describe("the account menu", () => {
-  it("shows the plan with Change, Plan & billing and Help inside a workspace", async () => {
-    const onChange = vi.fn();
-    render(
-      <UserMenu plan={{ label: "Pro", changeLabel: "Change", onChange }} />
-    );
+  it("shows one Plan & billing item with the plan, and Help, inside a workspace", async () => {
+    render(<UserMenu plan={{ label: "Basic (trial, 4 days left)" }} />);
     openMenu(screen.getByRole("button"));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getByText("Pro")).toBeTruthy();
-    expect(
-      within(menu)
-        .getByRole("menuitem", { name: /Plan & billing/ })
-        .getAttribute("href")
-    ).toBe("/settings/billing");
+    const item = within(menu).getByRole("menuitem", {
+      name: /Plan & billing/
+    });
+    expect(item.getAttribute("href")).toBe("/settings/billing");
+    expect(item.textContent).toContain("Basic (trial, 4 days left)");
+    expect(within(menu).queryByText(/Plan:/)).toBe(null);
     expect(within(menu).getByRole("menuitem", { name: /Help/ })).toBeTruthy();
     expect(within(menu).queryByText(/Switch/)).toBe(null);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: /Plan: Pro/ }));
-    expect(onChange).toHaveBeenCalled();
   });
 
   it("leaves the plan out outside a workspace", async () => {

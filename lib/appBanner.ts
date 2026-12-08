@@ -6,6 +6,7 @@ export type AppBannerKind =
   | "whatsapp"
   | "paymentFailed"
   | "cancelled"
+  | "trialEnding"
   | "freeEnding"
   | "noPlan";
 
@@ -16,6 +17,8 @@ export const pickAppBanner = (state: {
   whatsappNeedsConnecting: boolean;
   paymentFailed: boolean;
   cancelled: boolean;
+  /** The free trial's last 3 days, nothing subscribed yet. */
+  trialEnding?: boolean;
   freeEnding: boolean;
   noPlan: boolean;
 }): AppBannerKind | null => {
@@ -23,6 +26,7 @@ export const pickAppBanner = (state: {
   if (state.whatsappNeedsConnecting) return "whatsapp";
   if (state.paymentFailed) return "paymentFailed";
   if (state.cancelled) return "cancelled";
+  if (state.trialEnding) return "trialEnding";
   if (state.freeEnding) return "freeEnding";
   if (state.noPlan) return "noPlan";
   return null;

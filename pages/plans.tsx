@@ -1,76 +1,183 @@
 "use client";
 
-import {
-  Check,
-  Clock3,
-  CreditCard,
-  Info,
-  Rocket,
-  ShieldCheck,
-  ShoppingBag,
-  XCircle,
-  Zap
-} from "lucide-react";
-import { useRouter } from "next/router";
-import type { ElementType } from "react";
+import { Check, ExternalLink, Minus, ShoppingBag } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
 
+import type { BillingPlan } from "@/client-api/types/organizations.type";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
-import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
-import { ShopifyBilledCard } from "@/components/billing/ShopifyBilledCard";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useHasUsedFreeTrial } from "@/hooks/useHasUsedFreeTrial";
+import { usePlanActions } from "@/hooks/usePlanActions";
 import AppLayout from "@/layouts/AppLayout";
 import {
   buildPlanAction,
   formatDate,
-  getPaymentState,
+  formatPaise,
   getPlanByTier,
-  getPrepaidUpgrade,
-  humanizeBillingMessage,
-  isAdminGrantedPlan,
-  isSubscriptionCanceledWithAccess,
-  plans,
-  PlanDefinition
+  PLAN_SHARED_FEATURES
 } from "@/lib/billing";
-import { isShopifyBilled } from "@/lib/shopifyBilling";
-import { STORE_ADDON_PLANS_TEXT, storeAddonPriceLabel } from "@/lib/storeAddon";
-import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/displayFormat";
+import { getPlanStatus, type PlanStatus } from "@/lib/planStatus";
+import { isShopifyLinked } from "@/lib/shopifyBilling";
+import { storeAddonPriceLabel } from "@/lib/storeAddon";
+import { cn, formatTokenCount } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
-const iconByPlan: Record<PlanDefinition["id"], ElementType> = {
-  basic: Zap,
-  pro: Rocket,
-  enterprise: CreditCard
+type PlanButton =
+  | { kind: "link"; label: string; href: string; primary?: boolean }
+  | { kind: "external"; label: string; href: string }
+  | { kind: "action"; label: string; run: () => void }
+  | { kind: "disabled"; label: string };
+
+/** The six differences, as rows of the compare view. */
+const ROWS: Array<{
+  label: string;
+  value: (plan: BillingPlan) => React.ReactNode;
+}> = [
+  {
+    label: "Broadcast list",
+    value: (plan) =>
+      plan.byRequest || plan.limits.broadcastContacts === null
+        ? "Any size"
+        : `${formatCount(plan.limits.broadcastContacts)} contacts`
+  },
+  {
+    label: "WhatsApp numbers",
+    value: (plan) =>
+      plan.byRequest || plan.limits.whatsappNumbers === null
+        ? "As many as you need"
+        : formatCount(plan.limits.whatsappNumbers)
+  },
+  {
+    label: "Team members",
+    value: (plan) =>
+      plan.byRequest || plan.limits.teamMembers === null
+        ? "No limit"
+        : `${formatCount(plan.limits.teamMembers)}, plus you`
+  },
+  {
+    label: "AI tokens a month",
+    value: (plan) =>
+      plan.byRequest || plan.limits.aiTokensPerMonth === null
+        ? "No limit"
+        : formatTokenCount(plan.limits.aiTokensPerMonth)
+  },
+  {
+    label: "Instagram",
+    value: (plan) =>
+      plan.features.instagram ? (
+        <Check className="size-4 text-primary" aria-label="Included" />
+      ) : (
+        <Minus
+          className="size-4 text-muted-foreground"
+          aria-label="Not included"
+        />
+      )
+  },
+  {
+    label: "Store",
+    value: (plan) => (plan.features.storeIncluded ? "Included" : "Store add-on")
+  }
+];
+
+const priceText = (plan: BillingPlan) => {
+  if (plan.byRequest) return { price: "Custom price", note: "Set up for you" };
+  if (!plan.pricePaise) return { price: "—", note: "" };
+  return {
+    price: `${formatPaise(plan.pricePaise)}/month`,
+    note: `+ GST (${formatPaise(plan.chargePaise)} a month in all)`
+  };
 };
 
+function PlanButtonView({
+  button,
+  isBusy,
+  className
+}: {
+  button: PlanButton;
+  isBusy?: boolean;
+  className?: string;
+}) {
+  if (button.kind === "link") {
+    return (
+      <Button
+        asChild
+        variant={button.primary ? "default" : "outline"}
+        className={className}
+      >
+        <Link href={button.href}>{button.label}</Link>
+      </Button>
+    );
+  }
+  if (button.kind === "external") {
+    return (
+      <Button asChild className={className}>
+        <a href={button.href} target="_blank" rel="noreferrer">
+          {button.label}
+          <ExternalLink className="size-4" />
+        </a>
+      </Button>
+    );
+  }
+  if (button.kind === "action") {
+    return (
+      <Button
+        className={className}
+        isLoading={isBusy}
+        disabled={isBusy}
+        onClick={button.run}
+      >
+        {button.label}
+      </Button>
+    );
+  }
+  return (
+    <Button variant="outline" disabled className={className}>
+      {button.label}
+    </Button>
+  );
+}
+
+function StatusLine({ plan }: { plan: PlanStatus }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {plan.key === "no_plan" ||
+      plan.key === "ended" ||
+      plan.key === "free_ended" ? (
+        "You don't have a plan yet."
+      ) : (
+        <>
+          You&apos;re on{" "}
+          <span className="font-medium text-foreground">{plan.planName}</span>
+          {plan.tag ? ` (${plan.tag.toLowerCase()})` : ""}.
+        </>
+      )}{" "}
+      {plan.note && plan.key !== "no_plan" ? `${plan.note} ` : ""}
+      <Link
+        href="/settings/billing"
+        className="font-medium text-primary hover:underline"
+      >
+        Plan &amp; billing
+      </Link>
+    </p>
+  );
+}
+
 export default function PlansPage() {
-  const router = useRouter();
-  const activeOrganization = useOrganizationStore(
+  const organization = useOrganizationStore(
     (state) => state.activeOrganization
   );
   const { isOwner, isLoading: isMembershipLoading } = useCurrentMembership();
   const trialUnavailable = useAuthStore((state) => state.trialUnavailable);
   const { hasUsedTrial } = useHasUsedFreeTrial();
-  const preferDirectSubscribe = trialUnavailable || hasUsedTrial;
-  const currentPlan = activeOrganization?.planTier || "none";
-  const isTrialing = activeOrganization?.subscriptionStatus === "trialing";
-  const canceledWithAccess =
-    isSubscriptionCanceledWithAccess(activeOrganization);
-  const paymentState = getPaymentState(activeOrganization);
-  // change-plan 409s for a granted plan, and a direct subscribe could replace
-  // the grant with an unpaid checkout, so Basic/Pro go through support.
-  const isGranted = isAdminGrantedPlan(activeOrganization);
-  // See the matching comment in settings/billing.tsx: the checkout URL stays
-  // populated even after the mandate payment clears, so only
-  // pendingRazorpaySubscriptionStatus tells us whether action is still needed.
-  // After an autopay upgrade is paid, Pro already applies; the scheduled
-  // change only moves the autopay over at the next renewal.
-  const prepaidUpgrade = getPrepaidUpgrade(activeOrganization);
-  const pendingReplacementNeedsAuthorization =
-    Boolean(activeOrganization?.pendingRazorpaySubscriptionCheckoutUrl) &&
-    activeOrganization?.pendingRazorpaySubscriptionStatus !== "authenticated";
+  const { plans, isLoading, isError, refetch } = useBillingPlans();
+  const planActions = usePlanActions();
+  const [phoneTier, setPhoneTier] = useState<"basic" | "pro">("pro");
 
   if (!isMembershipLoading && !isOwner) {
     return (
@@ -80,316 +187,363 @@ export default function PlansPage() {
     );
   }
 
-  // Shopify bills this workspace: no Razorpay checkout may be reachable
-  // (Shopify App Store rule 1.2.1), so the plans point to Shopify instead.
-  if (isShopifyBilled(activeOrganization)) {
+  const status = getPlanStatus(organization);
+
+  // Linked to Shopify: plans are chosen and paid in Shopify (its own
+  // prices), so no compare view or checkout here.
+  if (isShopifyLinked(organization)) {
     return (
       <AppLayout>
-        <div className="mx-auto max-w-7xl space-y-6">
-          <section className="rounded-lg bg-white p-6 shadow-xs">
-            <p className="text-sm font-medium text-primary">Plans</p>
-            <h1 className="mt-1 font-heading text-3xl font-semibold">
-              Your Whatching plan
-            </h1>
+        <div className="mx-auto max-w-3xl space-y-4">
+          <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
+            Plans
+          </h1>
+          <section className="rounded-lg border bg-white p-5 shadow-xs">
+            <p className="font-heading text-xl font-semibold">
+              {status.planName}
+              {status.tag && (
+                <span className="ml-2 text-sm font-medium text-muted-foreground">
+                  {status.tag}
+                </span>
+              )}
+            </p>
+            {status.note && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {status.note}
+              </p>
+            )}
+            {status.action?.kind === "external" && (
+              <PlanButtonView
+                className="mt-4"
+                button={{
+                  kind: "external",
+                  label: status.action.label,
+                  href: status.action.href
+                }}
+              />
+            )}
           </section>
-          <ShopifyBilledCard />
         </div>
       </AppLayout>
     );
   }
 
-  const openCheckout = (plan: PlanDefinition, intent?: "subscribe") => {
-    if (plan.id === "enterprise") {
-      router.push({
-        pathname: "/settings/help",
-        query: {
-          category: "billing",
-          subject: "Enterprise plan enquiry"
-        }
-      });
-      return;
-    }
+  const currentTier = organization?.planTier || "none";
+  const preferDirectSubscribe = trialUnavailable || hasUsedTrial;
+  const periodEnd = formatDate(organization?.subscriptionCurrentPeriodEnd);
 
-    router.push({
-      pathname: "/checkout",
-      query: { tier: plan.id, ...(intent ? { intent } : {}) }
+  const buttonFor = (plan: BillingPlan): PlanButton => {
+    if (plan.byRequest) {
+      return {
+        kind: "link",
+        label: "Contact us",
+        href: "/settings/help?category=billing&subject=Enterprise%20plan"
+      };
+    }
+    const tier = plan.tier as "basic" | "pro";
+    const isCurrent = tier === currentTier;
+    switch (status.key) {
+      case "free":
+        return isCurrent
+          ? {
+              kind: "disabled",
+              label:
+                "Free until " +
+                formatDate(
+                  organization?.complimentaryPlan?.until ||
+                    organization?.subscriptionCurrentPeriodEnd
+                )
+            }
+          : {
+              kind: "link",
+              label: "Contact us",
+              href: "/settings/help?category=billing"
+            };
+      case "cancelled":
+        return isCurrent
+          ? {
+              kind: "action",
+              label: `Keep ${plan.name}`,
+              run: planActions.resume
+            }
+          : { kind: "disabled", label: `After ${periodEnd}` };
+      case "downgrade":
+        return isCurrent
+          ? {
+              kind: "action",
+              label: `Keep ${plan.name}`,
+              run: () => planActions.keepCurrent(tier)
+            }
+          : {
+              kind: "disabled",
+              label: `From ${formatDate(organization?.scheduledPlanChangeAt)}`
+            };
+      case "upgrade_waiting":
+        return isCurrent
+          ? { kind: "disabled", label: "Current plan" }
+          : status.action?.kind === "external"
+            ? {
+                kind: "external",
+                label: status.action.label,
+                href: status.action.href
+              }
+            : { kind: "disabled", label: "Waiting for approval" };
+      case "upgrade_paid":
+      case "change_scheduled":
+        return {
+          kind: "disabled",
+          label: isCurrent ? "Current plan" : "Change on its way"
+        };
+      case "active":
+      case "change_failed":
+      case "enterprise":
+        if (isCurrent) return { kind: "disabled", label: "Current plan" };
+        break;
+      default:
+        break;
+    }
+    const definition = getPlanByTier(tier);
+    if (!definition) return { kind: "disabled", label: plan.name };
+    const action = buildPlanAction(definition, organization, {
+      preferDirectSubscribe
     });
+    return {
+      kind: "link",
+      label: action.label,
+      href:
+        action.kind === "change"
+          ? `/checkout?tier=${tier}`
+          : `/checkout?tier=${tier}${action.kind === "subscribe" ? "&intent=subscribe" : ""}`,
+      primary: tier === "pro" || isCurrent
+    };
   };
+
+  const trialOffered = (plan: BillingPlan) => {
+    const definition = getPlanByTier(plan.tier);
+    return (
+      definition &&
+      !plan.byRequest &&
+      buildPlanAction(definition, organization, { preferDirectSubscribe })
+        .kind === "trial" &&
+      buttonFor(plan).kind === "link"
+    );
+  };
+
+  const paid = plans.filter((plan) => !plan.byRequest);
+  const enterprise = plans.find((plan) => plan.byRequest);
+  const phonePlan = paid.find((plan) => plan.tier === phoneTier);
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-7xl space-y-6">
-        <section className="rounded-lg bg-white p-6 shadow-xs">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="text-sm font-medium text-primary">Plans</p>
-              <h1 className="mt-1 font-heading text-3xl font-semibold">
-                Choose a Whatching plan
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                Review broadcast list sizes, team access, automation features,
-                GST, and checkout requirements before starting or changing a
-                plan.
-              </p>
-            </div>
-            <div className="rounded-md border bg-muted/40 px-4 py-3 text-sm">
-              <p className="text-xs text-muted-foreground">Current plan</p>
-              <p className="mt-1 font-heading font-semibold">
-                {currentPlan === "none"
-                  ? "No plan"
-                  : getPlanByTier(currentPlan)?.name || currentPlan}
-                {isTrialing ? " trial" : ""}
-                {paymentState === "grace" ? " · Payment failed" : ""}
-              </p>
-            </div>
+      <div className="mx-auto max-w-5xl space-y-5">
+        <div>
+          <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
+            {currentTier === "none" ? "Choose a plan" : "Change plan"}
+          </h1>
+          <div className="mt-1">
+            <StatusLine plan={status} />
           </div>
-        </section>
+        </div>
 
-        <PaymentFailedNotice variant="banner" />
-
-        {activeOrganization?.lastPlanChangeFailureReason && (
-          <section className="rounded-lg border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
-            <div className="flex items-start gap-3">
-              <XCircle className="mt-0.5 size-4 shrink-0" />
-              <div>
-                <p className="font-medium">Your last plan change failed</p>
-                <p className="mt-1">
-                  {humanizeBillingMessage(
-                    activeOrganization.lastPlanChangeFailureReason
-                  )}
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {prepaidUpgrade ? (
-          <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
-            <span className="font-semibold">Pro</span>. Autopay switches to Pro
-            on{" "}
-            <span className="font-semibold">
-              {formatDate(
-                activeOrganization?.scheduledPlanChangeAt ||
-                  activeOrganization?.pendingRazorpaySubscriptionStartsAt ||
-                  prepaidUpgrade.until
-              )}
-            </span>
-            .
-          </section>
-        ) : activeOrganization?.scheduledPlanTier &&
-          pendingReplacementNeedsAuthorization ? (
-          <section className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              You started switching to{" "}
-              <span className="font-semibold capitalize">
-                {activeOrganization.pendingRazorpaySubscriptionTier}
-              </span>
-              , but it needs a new Razorpay authorization to take effect. Your
-              current plan keeps running until then -- nothing changes
-              automatically.
-            </p>
-            <Button size="sm" onClick={() => router.push("/settings/billing")}>
-              Complete in Billing
-            </Button>
-          </section>
-        ) : activeOrganization?.scheduledPlanTier ? (
-          <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            A plan change to{" "}
-            <span className="font-semibold capitalize">
-              {activeOrganization.scheduledPlanTier}
-            </span>{" "}
-            is scheduled for{" "}
-            <span className="font-semibold">
-              {formatDate(activeOrganization.scheduledPlanChangeAt)}
-            </span>
-            .
-          </section>
-        ) : null}
-
-        {canceledWithAccess && (
-          <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-950">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-red-600" />
-              <p>
-                Your current subscription is cancelled and remains usable until{" "}
-                <span className="font-semibold">
-                  {formatDate(activeOrganization?.subscriptionCurrentPeriodEnd)}
-                </span>
-                . You can choose a new plan once it ends.
-              </p>
-            </div>
-          </section>
-        )}
-
-        {isGranted && (
-          <section className="flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <Info className="mt-0.5 size-4 shrink-0 text-sky-600" />
-              <p>
-                Your plan is managed by the Whatching team until{" "}
-                <span className="font-semibold">
-                  {formatDate(activeOrganization?.subscriptionCurrentPeriodEnd)}
-                </span>
-                .
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className="shrink-0"
-              onClick={() =>
-                router.push({
-                  pathname: "/settings/help",
-                  query: { category: "billing" }
-                })
-              }
+        {isLoading ? (
+          <Skeleton className="h-80" />
+        ) : isError || !plans.length ? (
+          <div className="rounded-lg border bg-white p-5 text-sm shadow-xs">
+            The plans couldn&apos;t be loaded.{" "}
+            <button
+              type="button"
+              className="cursor-pointer font-medium text-primary hover:underline"
+              onClick={() => refetch()}
             >
-              Contact support
-            </Button>
-          </section>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Desktop: the three plans side by side. */}
+            <section className="hidden overflow-hidden rounded-lg border bg-white shadow-xs md:block">
+              <table className="w-full table-fixed text-sm">
+                <thead>
+                  <tr className="border-b align-top">
+                    <th className="w-[22%] p-4 text-left font-normal text-muted-foreground">
+                      <span className="sr-only">Plan</span>
+                    </th>
+                    {plans.map((plan) => {
+                      const { price, note } = priceText(plan);
+                      const isCurrent = plan.tier === currentTier;
+                      return (
+                        <th
+                          key={plan.tier}
+                          className={cn(
+                            "p-4 text-left font-normal",
+                            isCurrent && "bg-primary/5"
+                          )}
+                        >
+                          <p className="font-heading text-lg font-semibold">
+                            {plan.name}
+                            {isCurrent && (
+                              <span className="ml-2 text-xs font-medium text-primary">
+                                Your plan
+                              </span>
+                            )}
+                          </p>
+                          <p className="mt-1 font-heading text-2xl font-semibold">
+                            {price}
+                          </p>
+                          <p className="min-h-5 text-xs text-muted-foreground">
+                            {note}
+                          </p>
+                          <PlanButtonView
+                            className="mt-3 w-full"
+                            button={buttonFor(plan)}
+                            isBusy={planActions.isBusy}
+                          />
+                          {trialOffered(plan) && (
+                            <Link
+                              href={`/checkout?tier=${plan.tier}&intent=subscribe`}
+                              className="mt-2 block text-center text-xs text-muted-foreground hover:text-primary hover:underline"
+                            >
+                              Used a trial before? Subscribe instead
+                            </Link>
+                          )}
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {ROWS.map((row) => (
+                    <tr key={row.label} className="border-b last:border-0">
+                      <th className="p-4 py-3 text-left font-normal text-muted-foreground">
+                        {row.label}
+                      </th>
+                      {plans.map((plan) => (
+                        <td
+                          key={plan.tier}
+                          className={cn(
+                            "p-4 py-3",
+                            plan.tier === currentTier && "bg-primary/5"
+                          )}
+                        >
+                          {row.value(plan)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            {/* Phone: Basic | Pro tabs, one plan at a time. */}
+            <section className="space-y-3 md:hidden">
+              <div
+                role="tablist"
+                aria-label="Plans"
+                className="grid grid-cols-2 gap-1 rounded-lg border bg-white p-1"
+              >
+                {paid.map((plan) => (
+                  <button
+                    key={plan.tier}
+                    type="button"
+                    role="tab"
+                    aria-selected={phoneTier === plan.tier}
+                    onClick={() => setPhoneTier(plan.tier as "basic" | "pro")}
+                    className={cn(
+                      "cursor-pointer rounded-md py-2 text-sm font-medium",
+                      phoneTier === plan.tier
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {plan.name}
+                    {plan.tier === currentTier ? " (yours)" : ""}
+                  </button>
+                ))}
+              </div>
+              {phonePlan && (
+                <div
+                  role="tabpanel"
+                  className="rounded-lg border bg-white p-4 shadow-xs"
+                >
+                  <p className="font-heading text-2xl font-semibold">
+                    {priceText(phonePlan).price}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {priceText(phonePlan).note}
+                  </p>
+                  <dl className="mt-3 divide-y text-sm">
+                    {ROWS.map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between gap-3 py-2"
+                      >
+                        <dt className="text-muted-foreground">{row.label}</dt>
+                        <dd className="text-right">{row.value(phonePlan)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <PlanButtonView
+                    className="mt-3 w-full"
+                    button={buttonFor(phonePlan)}
+                    isBusy={planActions.isBusy}
+                  />
+                  {trialOffered(phonePlan) && (
+                    <Link
+                      href={`/checkout?tier=${phonePlan.tier}&intent=subscribe`}
+                      className="mt-2 block text-center text-xs text-muted-foreground hover:text-primary hover:underline"
+                    >
+                      Used a trial before? Subscribe instead
+                    </Link>
+                  )}
+                </div>
+              )}
+              {enterprise && (
+                <p className="text-sm text-muted-foreground">
+                  Need more numbers or any volume?{" "}
+                  <Link
+                    href="/settings/help?category=billing&subject=Enterprise%20plan"
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Ask about Enterprise
+                  </Link>
+                </p>
+              )}
+            </section>
+          </>
         )}
 
-        <section className="grid gap-5 lg:grid-cols-3">
-          {plans.map((plan) => {
-            const Icon = iconByPlan[plan.id];
-            const action = buildPlanAction(plan, activeOrganization, {
-              preferDirectSubscribe
-            });
-            // While a payment is failing the current tier's button is the
-            // pay-again action, so it must stay enabled.
-            const isCurrentPlan =
-              plan.id === currentPlan &&
-              !isTrialing &&
-              !canceledWithAccess &&
-              paymentState === "ok";
-            const isBlockedByCancellation =
-              canceledWithAccess && plan.id !== "enterprise";
-            const isManaged = isGranted && plan.id !== "enterprise";
+        <details className="group rounded-lg border bg-white p-4 shadow-xs">
+          <summary className="cursor-pointer text-sm font-medium">
+            Everything in both plans
+          </summary>
+          <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+            {PLAN_SHARED_FEATURES.map((feature) => (
+              <li key={feature} className="flex gap-2">
+                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                <span className="text-muted-foreground">{feature}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
 
-            return (
-              <article
-                key={plan.id}
-                className={cn(
-                  "flex flex-col rounded-lg bg-white p-6 shadow-xs",
-                  plan.highlighted && !isCurrentPlan && "bg-emerald-50",
-                  isCurrentPlan && "bg-primary/10 ring-1 ring-primary/20"
-                )}
-              >
-                <div>
-                  <div className="mb-4 flex size-11 items-center justify-center rounded-sm bg-primary/10 text-primary">
-                    <Icon className="size-5" />
-                  </div>
-                  <h2 className="font-heading text-xl font-semibold">
-                    {plan.name}
-                  </h2>
-                  <p className="mt-2 min-h-10 text-sm text-muted-foreground">
-                    {plan.description}
-                  </p>
-                  <p className="mt-6 font-heading text-3xl font-semibold">
-                    {plan.priceLabel}
-                    {plan.monthlyPrice ? (
-                      <span className="ml-1 text-sm font-normal text-muted-foreground">
-                        /month
-                      </span>
-                    ) : null}
-                  </p>
-                  {plan.monthlyPrice ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      +18% GST, added at checkout.
-                    </p>
-                  ) : null}
-                </div>
-
-                <Button
-                  variant={plan.highlighted ? "default" : "outline"}
-                  className="mt-6 w-full"
-                  disabled={
-                    isManaged || isCurrentPlan || isBlockedByCancellation
-                  }
-                  onClick={() => openCheckout(plan)}
-                >
-                  {isManaged
-                    ? "Managed by Whatching"
-                    : isCurrentPlan
-                      ? "Current plan"
-                      : isBlockedByCancellation
-                        ? "Available after period ends"
-                        : action.label}
-                </Button>
-
-                {action.kind === "trial" &&
-                  !isManaged &&
-                  !isCurrentPlan &&
-                  !isBlockedByCancellation && (
-                    <button
-                      type="button"
-                      className="mt-2 text-center text-xs text-muted-foreground underline-offset-2 hover:text-primary hover:underline"
-                      onClick={() => openCheckout(plan, "subscribe")}
-                    >
-                      Already used a trial? Subscribe directly instead
-                    </button>
-                  )}
-
-                <ul className="mt-6 flex-1 space-y-3">
-                  {plan.features.map((feature) => (
-                    <li key={feature} className="flex gap-2 text-sm">
-                      <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                      <span className="text-muted-foreground">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                {plan.bonusFeatures ? (
-                  <div className="mt-5 border-t pt-5">
-                    <p className="mb-3 text-sm font-semibold">
-                      {plan.bonusFeatures.title}
-                    </p>
-                    <ul className="space-y-3">
-                      {plan.bonusFeatures.items.map((feature) => (
-                        <li key={feature} className="flex gap-2 text-sm">
-                          <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                          <span className="text-muted-foreground">
-                            {feature}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {plan.comingSoon?.length ? (
-                  <div className="mt-5 border-t pt-5">
-                    <p className="mb-3 text-sm font-semibold">Coming soon</p>
-                    <ul className="space-y-3">
-                      {plan.comingSoon.map((feature) => (
-                        <li key={feature} className="flex gap-2 text-sm">
-                          <Clock3 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                          <span className="text-muted-foreground">
-                            {feature}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </article>
-            );
-          })}
-        </section>
-
-        <section className="flex gap-4 rounded-lg bg-white p-6 shadow-xs">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-sm bg-primary/10 text-primary">
-            <ShoppingBag className="size-5" />
+        <section className="flex flex-col gap-3 rounded-lg border bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <ShoppingBag className="size-4" />
+            </div>
+            <div>
+              <p className="text-sm font-medium">
+                Store add-on · {storeAddonPriceLabel(organization?.storeAccess)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Order updates, cash-on-delivery confirmations and cart reminders
+                for your online store. Renews with your plan.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="font-heading text-lg font-semibold">
-              Store add-on:{" "}
-              {storeAddonPriceLabel(activeOrganization?.storeAccess)}
-            </h2>
-            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-              {STORE_ADDON_PLANS_TEXT}
-            </p>
-          </div>
+          <Button asChild variant="outline" size="sm" className="shrink-0">
+            <Link href="/store">See the Store page</Link>
+          </Button>
         </section>
       </div>
     </AppLayout>

@@ -34,6 +34,9 @@ import {
   RetryInvoiceResponse,
   SelectAdAccountResponse,
   StartStoreAddonResponse,
+  StoreAddonOfferResponse,
+  BillingPlansResponse,
+  BillingSummaryResponse,
   StartTrialResponse,
   SupportRequestResponse,
   SupportRequestsResponse,
@@ -417,7 +420,32 @@ export const resumeSubscription =
     return res.data;
   };
 
-// The Store add-on: its own Razorpay subscription.
+// Basic, Pro and Enterprise with prices and limits (any member).
+export const getBillingPlans = async (): Promise<BillingPlansResponse> => {
+  const res = await api.get<BillingPlansResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_PLANS
+  );
+  return res.data;
+};
+
+// The payments coming up (owners).
+export const getBillingSummary = async (): Promise<BillingSummaryResponse> => {
+  const res = await api.get<BillingSummaryResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_SUMMARY
+  );
+  return res.data;
+};
+
+// What adding the Store add-on costs now (owners).
+export const getStoreAddonOffer =
+  async (): Promise<StoreAddonOfferResponse> => {
+    const res = await api.get<StoreAddonOfferResponse>(
+      ORGANIZATION_ENDPOINTS.BILLING_STORE_ADDON_OFFER
+    );
+    return res.data;
+  };
+
+// The Store add-on: its own subscription, renewing with the plan.
 export const startStoreAddon = async (): Promise<StartStoreAddonResponse> => {
   const res = await api.post<StartStoreAddonResponse>(
     ORGANIZATION_ENDPOINTS.BILLING_STORE_ADDON

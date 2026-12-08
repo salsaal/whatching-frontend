@@ -740,7 +740,9 @@ export default function OverviewPage() {
         <AccountStrip
           stats={stats}
           action={
-            isOwner ? { href: "/settings/billing", label: "Plan" } : undefined
+            isOwner
+              ? { href: "/settings/billing", label: "Plan & billing" }
+              : undefined
           }
         />
 

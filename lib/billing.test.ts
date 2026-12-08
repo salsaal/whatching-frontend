@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildPlanAction,
-  calculatePlanTotals,
   canStartFreeTrial,
   formatCurrency,
   getDaysUntil,
@@ -71,16 +70,6 @@ describe("validateBillingProfile", () => {
       gstin: "29ABCDE1234F1Z5"
     });
     expect(errors.gstin).toBe("");
-  });
-});
-
-describe("calculatePlanTotals", () => {
-  it("computes 18% GST and rounds to 2 decimal places", () => {
-    expect(calculatePlanTotals(2499)).toEqual({
-      baseAmount: 2499,
-      gstAmount: 449.82,
-      totalAmount: 2948.82
-    });
   });
 });
 
@@ -166,14 +155,15 @@ describe("buildPlanAction", () => {
       org({ planTier: "basic", subscriptionStatus: "active" })
     );
     expect(upgrading.kind).toBe("change");
-    expect(upgrading.label).toBe("Upgrade plan");
+    expect(upgrading.label).toBe("Upgrade to Pro");
 
     const basicPlan = plans.find((plan) => plan.id === "basic")!;
     const downgrading = buildPlanAction(
       basicPlan,
       org({ planTier: "pro", subscriptionStatus: "active" })
     );
-    expect(downgrading.label).toContain("Downgrade");
+    expect(downgrading.label).toBe("Move to Basic");
+    expect(downgrading.description).toContain("Nothing to pay today");
   });
 
   it("offers pay-again (subscribe) instead of a plan change while past_due", () => {
@@ -344,18 +334,20 @@ describe("isSubscriptionCanceledWithAccess", () => {
 
 describe("getDowngradeSeatCheck", () => {
   it("matches the backend's downgrade message", () => {
-    expect(getDowngradeSeatCheck(5, "basic")).toEqual({
+    expect(getDowngradeSeatCheck(5, 2, "Basic")).toEqual({
       excess: 3,
       message:
         "Basic includes 2 team members besides the owner, and you have 5. Remove 3 team members before switching plans."
     });
-    expect(getDowngradeSeatCheck(3, "basic").message).toContain(
+    expect(getDowngradeSeatCheck(3, 2, "Basic").message).toContain(
       "Remove 1 team member before"
     );
-    expect(getDowngradeSeatCheck(2, "basic")).toEqual({
+    expect(getDowngradeSeatCheck(2, 2, "Basic")).toEqual({
       excess: 0,
       message: ""
     });
+    // The limit comes from GET /billing/plans; none means no limit.
+    expect(getDowngradeSeatCheck(9, null, "Basic").excess).toBe(0);
   });
 });
 

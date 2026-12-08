@@ -45,7 +45,7 @@ const razorpayCheckoutScriptId = "razorpay-checkout-js";
 export const loadRazorpayCheckout = () =>
   new Promise<void>((resolve, reject) => {
     if (typeof window === "undefined") {
-      reject(new Error("Razorpay checkout can only open in the browser."));
+      reject(new Error("The payment window can only open in the browser."));
       return;
     }
 
@@ -62,7 +62,10 @@ export const loadRazorpayCheckout = () =>
       existingScript.addEventListener("load", () => resolve(), { once: true });
       existingScript.addEventListener(
         "error",
-        () => reject(new Error("Razorpay checkout failed to load.")),
+        () =>
+          reject(
+            new Error("The payment window couldn't load. Please try again.")
+          ),
         { once: true }
       );
       return;
@@ -74,6 +77,6 @@ export const loadRazorpayCheckout = () =>
     script.async = true;
     script.onload = () => resolve();
     script.onerror = () =>
-      reject(new Error("Razorpay checkout failed to load."));
+      reject(new Error("The payment window couldn't load. Please try again."));
     document.body.appendChild(script);
   });

@@ -1,6 +1,6 @@
 // Shopify billing (backend docs/SHOPIFY_BILLING_FRONTEND_SPEC.md). A
-// workspace Shopify bills must never see a Razorpay checkout or a link to
-// one (Shopify App Store rule 1.2.1): the web app points it to the
+// workspace linked to Shopify must never see a Razorpay checkout or a link
+// to one (Shopify App Store rule 1.2.1): the web app points it to the
 // Whatching app inside its Shopify admin instead. Pure helpers, tested.
 
 import type {
@@ -11,6 +11,7 @@ import {
   formatCurrency,
   formatDate,
   getPlanByTier,
+  isAdminGrantedPlan,
   plans
 } from "@/lib/billing";
 import type { Organization } from "@/stores/organizationStore";
@@ -29,9 +30,51 @@ type BillingFields = Pick<
   | "paymentGraceUntil"
 >;
 
-export const isShopifyBilled = (
+/**
+ * Linked to Shopify: plans, the Store add-on and AI tokens are bought in
+ * the Whatching app inside Shopify admin, never with a Razorpay checkout
+ * here (Shopify App Store rule 1.2.1). Linking alone doesn't mean Shopify
+ * bills anything: see isShopifyBilled.
+ */
+export const isShopifyLinked = (
   organization?: Pick<Organization, "billingProvider"> | null
 ) => organization?.billingProvider === "shopify";
+
+const LIVE_SHOPIFY_STATUSES = new Set(["ACTIVE", "FROZEN", "PENDING"]);
+
+/** A Shopify subscription that's on, paused for payment, or awaiting approval. */
+export const hasLiveShopifySubscription = (
+  organization?: Pick<Organization, "shopifyBilling"> | null,
+  now = Date.now()
+) => {
+  const status = String(
+    organization?.shopifyBilling?.status || ""
+  ).toUpperCase();
+  if (LIVE_SHOPIFY_STATUSES.has(status)) return true;
+  // Cancelled in Shopify but still paid for: Shopify's "Ends {date}".
+  const periodEnd = organization?.shopifyBilling?.currentPeriodEnd;
+  return (
+    status === "CANCELLED" &&
+    Boolean(periodEnd) &&
+    new Date(periodEnd as string).getTime() > now
+  );
+};
+
+/**
+ * Shopify really bills this workspace: linked, with a live Shopify
+ * subscription, and no free plan from Whatching running (that wins).
+ * Only then does the app say "billed through Shopify".
+ */
+export const isShopifyBilled = (
+  organization?: Organization | null,
+  now = Date.now()
+) =>
+  isShopifyLinked(organization) &&
+  !isAdminGrantedPlan(organization, now) &&
+  hasLiveShopifySubscription(organization, now);
+
+/** Where a linked workspace chooses or changes its plan. */
+export const CHOOSE_IN_SHOPIFY = "Choose a plan in Shopify";
 
 /**
  * The Whatching app in this store's Shopify admin. Shopify admin takes the

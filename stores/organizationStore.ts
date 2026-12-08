@@ -74,6 +74,8 @@ export interface OrganizationStoreAccess {
     graceUntil: string | null;
     /** Given free by Whatching until then. */
     grantedUntil: string | null;
+    /** Bought mid-plan: renews on the plan's date, together with the plan. */
+    startsWithPlan?: boolean;
   };
 }
 

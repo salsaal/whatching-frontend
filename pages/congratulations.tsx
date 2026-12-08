@@ -173,9 +173,9 @@ export default function CongratulationsPage() {
           : changeKind === "upgrade"
             ? isUpgradePending
               ? "Pro turns on as soon as the payment is confirmed."
-              : "You're now on Pro. Razorpay charged the difference for the rest of this billing cycle."
+              : "You're on Pro now. The difference for the rest of this billing month is charged with it."
             : wentThroughRazorpay
-              ? "Payment received. We're confirming it with Razorpay; this usually takes a few seconds."
+              ? "Payment received. We're confirming it; this usually takes a few seconds."
               : lastCheckout?.outcomeMessage
                 ? humanizeBillingMessage(lastCheckout.outcomeMessage)
                 : "Your plan request was processed. Whatching will keep syncing the subscription status.";

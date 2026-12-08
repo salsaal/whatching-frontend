@@ -1,34 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AxiosError } from "axios";
-import {
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
-  CreditCard,
-  ExternalLink,
-  Loader2,
-  ReceiptText,
-  ShieldCheck
-} from "lucide-react";
+import { AlertCircle, ArrowLeft, ExternalLink, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
   changeSubscriptionPlan,
-  getBillingProfile,
   getTeam,
   purchaseSubscription,
-  startFreeTrial,
-  updateBillingProfile
+  startFreeTrial
 } from "@/client-api/functions/organizations";
-import type {
-  BillingProfile,
-  ChangePlanOutcome
-} from "@/client-api/types/organizations.type";
+import type { ChangePlanOutcome } from "@/client-api/types/organizations.type";
+import BillingProfileForm from "@/components/billing/BillingProfileForm";
+import {
+  InvoiceDetailsLine,
+  useInvoiceDetails
+} from "@/components/billing/InvoiceDetails";
+import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,42 +32,29 @@ import {
   AlertDialogTitle
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
-import { ShopifyBilledCard } from "@/components/billing/ShopifyBilledCard";
+import { Skeleton } from "@/components/ui/skeleton";
+import { planPriceParts, useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useHasUsedFreeTrial } from "@/hooks/useHasUsedFreeTrial";
 import AppLayout from "@/layouts/AppLayout";
-import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
-import { isShopifyBilled } from "@/lib/shopifyBilling";
 import {
   buildPlanAction,
-  calculatePlanTotals,
-  emptyBillingProfile,
   formatCurrency,
   formatDate,
+  formatPaise,
   getChangeKind,
   getDowngradeSeatCheck,
   getPaymentState,
   getPlanByTier,
   humanizeBillingMessage,
-  indiaStates,
   isAdminGrantedPlan,
   isSubscriptionCanceledWithAccess,
   PaidPlanTier,
-  resolveChangePlanOutcome,
-  validateBillingProfile
+  resolveChangePlanOutcome
 } from "@/lib/billing";
-import { cn } from "@/lib/utils";
+import { getPlanStatus } from "@/lib/planStatus";
+import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
+import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { useAuthStore } from "@/stores/authStore";
 import { Organization, useOrganizationStore } from "@/stores/organizationStore";
 
@@ -109,18 +88,9 @@ const getErrorMessage = (error: unknown) => {
   return humanizeBillingMessage(
     axiosError.response?.data?.message ||
       axiosError.message ||
-      "Checkout request failed."
+      "That didn't work. Please try again."
   );
 };
-
-const normalizeBillingProfile = (profile: BillingProfile): BillingProfile => ({
-  legalName: profile.legalName.trim(),
-  billingEmail: profile.billingEmail.trim(),
-  address: profile.address.trim(),
-  state: profile.state.trim(),
-  pinCode: profile.pinCode.trim(),
-  gstin: profile.gstin?.trim().toUpperCase() || ""
-});
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -137,14 +107,11 @@ export default function CheckoutPage() {
   );
   const { isOwner, isLoading: isMembershipLoading } = useCurrentMembership();
   const { hasUsedTrial } = useHasUsedFreeTrial();
+  const billingPlans = useBillingPlans();
   const plan = useMemo(() => getPlanByTier(router.query.tier), [router.query]);
   const paidPlan =
-    plan?.id === "basic" || plan?.id === "pro"
-      ? ({
-          ...plan,
-          id: plan.id,
-          monthlyPrice: plan.monthlyPrice || 0
-        } as typeof plan & { id: PaidPlanTier; monthlyPrice: number })
+    plan && (plan.id === "basic" || plan.id === "pro")
+      ? { ...plan, id: plan.id as PaidPlanTier }
       : null;
   const preferDirectSubscribe =
     router.query.intent === "subscribe" || trialUnavailable || hasUsedTrial;
@@ -161,10 +128,19 @@ export default function CheckoutPage() {
     activeOrganization?.planTier === plan?.id &&
     activeOrganization?.subscriptionStatus === "active" &&
     !activeOrganization?.subscriptionCancelAtPeriodEnd;
-  const totals = paidPlan?.monthlyPrice
-    ? calculatePlanTotals(paidPlan.monthlyPrice)
+  // Prices from the backend (GET /billing/plans): the same as the charge.
+  const priceParts = planPriceParts(billingPlans.planFor(paidPlan?.id));
+  const totals = priceParts
+    ? {
+        baseAmount: priceParts.pricePaise / 100,
+        gstAmount: priceParts.gstPaise / 100,
+        totalAmount: priceParts.chargePaise / 100
+      }
     : null;
-  const monthlyTotal = totals ? formatCurrency(totals.totalAmount) : "-";
+  const monthlyTotal = priceParts ? formatPaise(priceParts.chargePaise) : "";
+  const gstHint = priceParts
+    ? `${formatPaise(priceParts.pricePaise)} + ${formatPaise(priceParts.gstPaise)} GST`
+    : "";
   const isChange = action?.kind === "change";
   const isDowngrade =
     isChange &&
@@ -191,7 +167,7 @@ export default function CheckoutPage() {
   const [grantBlockedMessage, setGrantBlockedMessage] = useState("");
   const isGranted =
     isAdminGrantedPlan(activeOrganization) || Boolean(grantBlockedMessage);
-  // Basic has fewer agent seats; the backend 409s a downgrade over the
+  // Basic has fewer team members; the backend 409s a downgrade over the
   // limit, so check first and let the owner choose who to remove.
   const {
     data: teamData,
@@ -209,82 +185,19 @@ export default function CheckoutPage() {
   ).length;
   const seatCheck =
     isDowngrade && !isGranted && teamData
-      ? getDowngradeSeatCheck(activeAgentCount, "basic")
+      ? getDowngradeSeatCheck(
+          activeAgentCount,
+          billingPlans.planFor("basic")?.limits.teamMembers,
+          "Basic"
+        )
       : { excess: 0, message: "" };
   const [downgradeBlockedMessage, setDowngradeBlockedMessage] = useState("");
   const seatMessage = seatCheck.message || downgradeBlockedMessage;
-  const [billingProfile, setBillingProfile] =
-    useState<BillingProfile>(emptyBillingProfile);
 
-  const {
-    data: billingProfileData,
-    isLoading: isBillingProfileLoading,
-    isError: isBillingProfileError
-  } = useQuery({
-    queryKey: ["billing-profile", activeOrganization?._id],
-    queryFn: getBillingProfile,
-    enabled: Boolean(activeOrganization?._id && isPaidAction),
-    refetchOnMount: "always"
-  });
-
-  useEffect(() => {
-    if (!isPaidAction) return;
-
-    const backendProfile = billingProfileData?.data.billingProfile;
-    setBillingProfile({
-      legalName:
-        backendProfile?.legalName ||
-        activeOrganization?.billingProfile?.legalName ||
-        activeOrganization?.name ||
-        "",
-      billingEmail:
-        backendProfile?.billingEmail ||
-        activeOrganization?.billingProfile?.billingEmail ||
-        user?.email ||
-        "",
-      address:
-        backendProfile?.address ||
-        activeOrganization?.billingProfile?.address ||
-        "",
-      state:
-        backendProfile?.state ||
-        activeOrganization?.billingProfile?.state ||
-        "",
-      pinCode:
-        backendProfile?.pinCode ||
-        activeOrganization?.billingProfile?.pinCode ||
-        "",
-      gstin:
-        backendProfile?.gstin || activeOrganization?.billingProfile?.gstin || ""
-    });
-  }, [
-    activeOrganization?.billingProfile,
-    activeOrganization?.name,
-    billingProfileData,
-    isPaidAction,
-    user?.email
-  ]);
-
-  const validation = useMemo(
-    () => validateBillingProfile(billingProfile),
-    [billingProfile]
-  );
-  const hasBillingErrors = Object.values(validation).some(Boolean);
-  // Errors show once a field has been left or the button pressed, not while
-  // someone is still filling the form in.
-  const [touchedFields, setTouchedFields] = useState<
-    Partial<Record<keyof BillingProfile, boolean>>
-  >({});
-  const [showAllErrors, setShowAllErrors] = useState(false);
-  const touchField = (key: keyof BillingProfile) =>
-    setTouchedFields((current) => ({ ...current, [key]: true }));
-  const fieldError = (key: keyof typeof validation) =>
-    touchedFields[key] || showAllErrors ? validation[key] : "";
-
-  const saveBillingProfileMutation = useMutation({
-    mutationFn: (payload: BillingProfile) => updateBillingProfile(payload),
-    meta: { showToast: false }
-  });
+  // The invoice details are saved on their own (one line, or the form when
+  // they're missing); paying waits for them.
+  const invoiceDetails = useInvoiceDetails();
+  const profile = invoiceDetails.profile;
 
   const startTrialMutation = useMutation({
     mutationFn: (tier: PaidPlanTier) => startFreeTrial({ tier }),
@@ -307,16 +220,10 @@ export default function CheckoutPage() {
   });
 
   const paidCheckoutMutation = useMutation({
-    mutationFn: async (tier: PaidPlanTier) => {
-      const normalizedProfile = normalizeBillingProfile(billingProfile);
-      await saveBillingProfileMutation.mutateAsync(normalizedProfile);
-
-      if (action?.kind === "change") {
-        return changeSubscriptionPlan({ tier });
-      }
-
-      return purchaseSubscription({ tier });
-    },
+    mutationFn: async (tier: PaidPlanTier) =>
+      action?.kind === "change"
+        ? changeSubscriptionPlan({ tier })
+        : purchaseSubscription({ tier }),
     meta: { showToast: false },
     onSuccess: async (res, tier) => {
       const responseData = res.data as PaidCheckoutResponseData | undefined;
@@ -344,8 +251,8 @@ export default function CheckoutPage() {
             }
           : {};
       // A replacement that is already authorised only waits for its start
-      // date; there is nothing to pay in Razorpay.
-      const needsRazorpay =
+      // date; there is nothing to pay.
+      const needsPayment =
         Boolean(subscriptionId && razorpayKey) &&
         !(
           outcome === "replacement_pending" &&
@@ -360,7 +267,7 @@ export default function CheckoutPage() {
         upsertOrganization(responseData.organization);
       }
 
-      if (!needsRazorpay || !subscriptionId || !razorpayKey) {
+      if (!needsPayment || !subscriptionId || !razorpayKey) {
         const requestedName =
           getPlanByTier(responseData?.requestedPlanTier)?.name ||
           paidPlan?.name;
@@ -370,15 +277,15 @@ export default function CheckoutPage() {
             )}.`
           : changeKind === "upgrade"
             ? outcome === "upgraded"
-              ? "You're now on Pro. Razorpay charged the difference for the rest of this billing cycle."
-              : "Razorpay accepted the upgrade. Pro turns on as soon as the payment is confirmed."
+              ? "You're on Pro now. The difference for the rest of this billing month is charged with it."
+              : "Your upgrade to Pro is on its way. Pro starts as soon as the payment is confirmed."
             : changeKind && effectiveAt
               ? `Your plan changes to ${requestedName} on ${formatDate(
                   effectiveAt
                 )}. You keep ${currentPlanName} until then.`
               : res.message
                 ? humanizeBillingMessage(res.message)
-                : "Plan request completed. We are syncing your billing status.";
+                : "Done. Your plan will update in a moment.";
         toast.success(outcomeMessage);
 
         if (typeof window !== "undefined") {
@@ -412,8 +319,8 @@ export default function CheckoutPage() {
           callbackUrl,
           subscriptionId,
           startsAt,
-          // Razorpay works out the prorated amount for a change, so only a
-          // fresh subscribe records what was paid.
+          // The amount for a change is worked out by the payment provider,
+          // so only a fresh subscribe records what was paid.
           ...(action?.kind === "subscribe"
             ? {
                 baseAmount: totals?.baseAmount,
@@ -434,12 +341,12 @@ export default function CheckoutPage() {
           const upfrontPaise = responseData?.upfrontAmountPaise;
           toast.info(
             responseData?.appliesImmediately && upfrontPaise
-              ? `Pay ${formatCurrency(upfrontPaise / 100)} now for the rest of this billing cycle and Pro starts right away. Your autopay switches to Pro from ${formatDate(
+              ? `Pay ${formatCurrency(upfrontPaise / 100)} now for the rest of this billing month and Pro starts right away. Your autopay moves to Pro from ${formatDate(
                   effectiveAt
                 )}.`
-              : `Your payment method can't be changed mid-cycle, so the upgrade starts at your next renewal on ${formatDate(
+              : `Your payment method can't be changed mid-month, so the upgrade starts at your next renewal on ${formatDate(
                   effectiveAt
-                )}. Authorise it now.`,
+                )}. Approve it now.`,
             { duration: 10000 }
           );
         }
@@ -448,7 +355,7 @@ export default function CheckoutPage() {
           await loadRazorpayCheckout();
 
           if (!window.Razorpay) {
-            throw new Error("Razorpay checkout is unavailable.");
+            throw new Error("The payment window couldn't open.");
           }
 
           const checkout = new window.Razorpay({
@@ -457,8 +364,8 @@ export default function CheckoutPage() {
             name: "Whatching",
             description: `${paidPlan?.name || "Whatching"} subscription`,
             prefill: {
-              name: user?.name || billingProfile.legalName,
-              email: billingProfile.billingEmail || user?.email || "",
+              name: user?.name || profile?.legalName,
+              email: profile?.billingEmail || user?.email || "",
               contact: user?.phoneNumber || ""
             },
             notes: {
@@ -486,7 +393,7 @@ export default function CheckoutPage() {
               confirm_close: true,
               ondismiss: () => {
                 toast.info(
-                  "Payment window closed. Your plan was not changed -- you can try again anytime."
+                  "Payment window closed. Nothing changed; you can try again any time."
                 );
               }
             }
@@ -512,9 +419,9 @@ export default function CheckoutPage() {
   });
 
   const isProceeding =
-    startTrialMutation.isPending ||
-    paidCheckoutMutation.isPending ||
-    saveBillingProfileMutation.isPending;
+    startTrialMutation.isPending || paidCheckoutMutation.isPending;
+  const needsInvoiceDetails =
+    isPaidAction && !invoiceDetails.isLoading && !invoiceDetails.isComplete;
   const proceedDisabled =
     !paidPlan ||
     isCurrentActivePlan ||
@@ -522,15 +429,10 @@ export default function CheckoutPage() {
     isGranted ||
     (isDowngrade && !isGranted && (isTeamLoading || seatCheck.excess > 0)) ||
     isProceeding ||
-    (isPaidAction && isBillingProfileLoading);
+    (isPaidAction &&
+      (invoiceDetails.isLoading || !invoiceDetails.isComplete)) ||
+    (isPaidAction && !isDowngrade && !priceParts && !isUpgrade);
   const [isDowngradeConfirmOpen, setIsDowngradeConfirmOpen] = useState(false);
-
-  const updateBillingField = (key: keyof BillingProfile, value: string) => {
-    setBillingProfile((current) => ({
-      ...current,
-      [key]: key === "gstin" ? value.toUpperCase() : value
-    }));
-  };
 
   const confirmDowngrade = () => {
     setIsDowngradeConfirmOpen(false);
@@ -539,23 +441,15 @@ export default function CheckoutPage() {
 
   const handleProceed = () => {
     if (!paidPlan || isGranted) return;
-
     if (isTrialAction) {
       startTrialMutation.mutate(paidPlan.id);
       return;
     }
-
-    if (isPaidAction && hasBillingErrors) {
-      setShowAllErrors(true);
-      return;
-    }
-
-    if (isPaidAction && isDowngrade) {
+    if (!isPaidAction || !invoiceDetails.isComplete) return;
+    if (isDowngrade) {
       setIsDowngradeConfirmOpen(true);
       return;
     }
-
-    if (!isPaidAction) return;
     paidCheckoutMutation.mutate(paidPlan.id);
   };
 
@@ -567,11 +461,28 @@ export default function CheckoutPage() {
     );
   }
 
-  // Shopify bills this workspace: never open a Razorpay checkout for it.
-  if (isShopifyBilled(activeOrganization)) {
+  // Linked to Shopify: never a checkout here (Shopify App Store rule 1.2.1).
+  if (isShopifyLinked(activeOrganization)) {
+    const status = getPlanStatus(activeOrganization);
     return (
       <AppLayout>
-        <ShopifyBilledCard className="mx-auto max-w-3xl" />
+        <div className="mx-auto max-w-xl rounded-lg border bg-white p-6 shadow-xs">
+          <h1 className="font-heading text-2xl font-semibold">
+            Plans are chosen in Shopify
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            This workspace is linked to Shopify, so plans and add-ons are bought
+            in the Whatching app inside Shopify.
+          </p>
+          {status.action?.kind === "external" && (
+            <Button asChild className="mt-5">
+              <a href={status.action.href} target="_blank" rel="noreferrer">
+                {status.action.label}
+                <ExternalLink className="size-4" />
+              </a>
+            </Button>
+          )}
+        </div>
       </AppLayout>
     );
   }
@@ -579,464 +490,251 @@ export default function CheckoutPage() {
   if (!plan || !paidPlan) {
     return (
       <AppLayout>
-        <div className="mx-auto max-w-3xl rounded-lg bg-white p-6 shadow-xs">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="mt-1 size-5 shrink-0 text-amber-600" />
-            <div>
-              <h1 className="font-heading text-2xl font-semibold">
-                Select a paid plan
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Checkout is available for Basic and Pro plans. Enterprise
-                requests are handled through support.
-              </p>
-              <Button className="mt-5" onClick={() => router.push("/plans")}>
-                Back to plans
-              </Button>
-            </div>
-          </div>
+        <div className="mx-auto max-w-xl rounded-lg border bg-white p-6 shadow-xs">
+          <h1 className="font-heading text-2xl font-semibold">
+            Choose Basic or Pro
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Enterprise is set up with the Whatching team.
+          </p>
+          <Button asChild className="mt-5">
+            <Link href="/plans">Back to plans</Link>
+          </Button>
         </div>
       </AppLayout>
     );
   }
 
+  // What's paid today and after, per kind of checkout.
+  const title = isTrialAction
+    ? `Try ${paidPlan.name} free for 7 days`
+    : isUpgrade
+      ? `Upgrade to ${paidPlan.name}`
+      : isDowngrade
+        ? `Move to ${paidPlan.name}`
+        : paymentState === "grace" &&
+            activeOrganization?.planTier === paidPlan.id
+          ? `Pay for ${paidPlan.name} again`
+          : `Subscribe to ${paidPlan.name}`;
+  const lines: Array<{ label: string; value: string; hint?: string }> =
+    isTrialAction
+      ? [
+          { label: "Today", value: "Nothing to pay. No card needed." },
+          {
+            label: "After 7 days",
+            value: "The trial ends. Nothing is charged unless you subscribe."
+          }
+        ]
+      : isUpgrade
+        ? [
+            {
+              label: "Today",
+              value: "The difference for the rest of this billing month."
+            },
+            {
+              label: `From ${nextRenewal || "your next renewal"}`,
+              value: `${monthlyTotal} a month`,
+              hint: gstHint
+            }
+          ]
+        : isDowngrade
+          ? [
+              { label: "Today", value: "Nothing to pay." },
+              {
+                label: `From ${nextRenewal || "your next renewal"}`,
+                value: `${monthlyTotal} a month`,
+                hint: `You keep ${currentPlanName} until then.`
+              }
+            ]
+          : isTrialSubscribe
+            ? [
+                { label: "Today", value: "Nothing to pay." },
+                {
+                  label: `From ${trialEndDate}`,
+                  value: `${monthlyTotal} a month`,
+                  hint: gstHint
+                }
+              ]
+            : [
+                { label: "Today", value: monthlyTotal, hint: gstHint },
+                {
+                  label: "Then",
+                  value: `${monthlyTotal} a month on the same date. Cancel any time.`
+                }
+              ];
+  const buttonLabel = isProceeding
+    ? "Processing"
+    : isGranted
+      ? "Managed by Whatching"
+      : isTrialAction
+        ? "Start free trial"
+        : isUpgrade
+          ? `Upgrade to ${paidPlan.name}`
+          : isDowngrade
+            ? `Move to ${paidPlan.name}${nextRenewal ? ` on ${nextRenewal}` : ""}`
+            : isTrialSubscribe
+              ? `Set up ${paidPlan.name}`
+              : monthlyTotal
+                ? `Pay ${monthlyTotal}`
+                : "Continue";
+  const blockedNote = isGranted
+    ? grantBlockedMessage ||
+      `Your plan is free from Whatching until ${formatDate(
+        activeOrganization?.complimentaryPlan?.until ||
+          activeOrganization?.subscriptionCurrentPeriodEnd
+      )}. Contact us to change it.`
+    : canceledWithAccess
+      ? `Your plan is cancelled and works until ${formatDate(
+          activeOrganization?.subscriptionCurrentPeriodEnd
+        )}. Keep it from Plan & billing, or choose a new plan after that date.`
+      : isCurrentActivePlan && paymentState === "ok"
+        ? "This is already your plan."
+        : "";
+
   return (
     <AppLayout>
-      <div className="mx-auto max-w-6xl space-y-6">
-        <section className="flex flex-col gap-4 rounded-lg bg-white p-6 shadow-xs md:flex-row md:items-center md:justify-between">
-          <div>
-            <Button
-              variant="ghost"
-              className="mb-3 -ml-3"
-              onClick={() => router.push("/plans")}
-            >
-              <ArrowLeft className="size-4" />
-              Back to plans
-            </Button>
-            <p className="text-sm font-medium text-primary">Checkout</p>
-            <h1 className="mt-1 font-heading text-3xl font-semibold">
-              {action?.label || `Subscribe to ${paidPlan.name}`}
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              {isTrialSubscribe
-                ? `You won't be charged until your trial ends on ${trialEndDate}.`
-                : action?.description}
+      <div className="mx-auto max-w-xl space-y-4">
+        <Link
+          href="/plans"
+          className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Back to plans
+        </Link>
+        <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
+          {title}
+        </h1>
+
+        <section className="rounded-lg border bg-white p-4 shadow-xs sm:p-5">
+          {billingPlans.isLoading && !isTrialAction ? (
+            <div className="space-y-2">
+              <Skeleton className="h-6" />
+              <Skeleton className="h-6" />
+            </div>
+          ) : (
+            <dl className="divide-y">
+              {lines.map((line) => (
+                <div
+                  key={line.label}
+                  className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:justify-between sm:gap-4"
+                >
+                  <dt className="text-sm text-muted-foreground">
+                    {line.label}
+                  </dt>
+                  <dd className="text-sm sm:text-right">
+                    <span className="font-medium">{line.value}</span>
+                    {line.hint && (
+                      <span className="block text-xs text-muted-foreground">
+                        {line.hint}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {isUpgrade && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Paying by UPI AutoPay? You&apos;ll approve a new autopay for Pro
+              and see today&apos;s amount before you pay.
             </p>
-          </div>
-          <div className="rounded-md border bg-muted/40 px-4 py-3 text-sm">
-            <p className="text-xs text-muted-foreground">Selected plan</p>
-            <p className="mt-1 font-heading text-xl font-semibold">
-              {paidPlan.name}
+          )}
+          {paymentState === "grace" && (
+            <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+              Your {currentPlanName} plan keeps working
+              {activeOrganization?.paymentGraceUntil
+                ? ` until ${formatDate(activeOrganization.paymentGraceUntil)}`
+                : ""}{" "}
+              while you pay again. The new method replaces the one that failed.
             </p>
-          </div>
+          )}
         </section>
 
-        {isGranted && (
-          <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            <div className="flex gap-3">
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              {grantBlockedMessage ? (
-                <p>{grantBlockedMessage}</p>
-              ) : (
-                <p>
-                  Your plan is managed by the Whatching team until{" "}
-                  <span className="font-semibold">
-                    {formatDate(
-                      activeOrganization?.subscriptionCurrentPeriodEnd
-                    )}
-                  </span>
-                  . Contact support to change it.
-                </p>
-              )}
-            </div>
-          </section>
-        )}
-
-        {canceledWithAccess && (
-          <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-950">
-            <div className="flex gap-3">
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
-              <p>
-                This subscription is already cancelled and remains usable until{" "}
-                <span className="font-semibold">
-                  {formatDate(activeOrganization?.subscriptionCurrentPeriodEnd)}
-                </span>
-                . Start a new paid checkout after the current period ends.
-              </p>
-            </div>
-          </section>
-        )}
-
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="space-y-4 rounded-lg bg-white p-6 shadow-xs">
-            <div className="flex items-center gap-2">
-              <ReceiptText className="size-5 text-primary" />
-              <h2 className="font-heading text-xl font-semibold">
-                Billing information
-              </h2>
-            </div>
-
-            {isTrialAction ? (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
-                <div className="flex gap-3">
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <p>
-                    Free trial does not require billing details. Proceeding will
-                    start the 7-day trial for this workspace.
-                  </p>
-                </div>
-              </div>
-            ) : (
+        {isPaidAction && !isGranted && (
+          <section className="rounded-lg border bg-white p-4 shadow-xs sm:p-5">
+            {invoiceDetails.isLoading ? (
+              <Skeleton className="h-5 w-64" />
+            ) : needsInvoiceDetails ? (
               <>
-                {isBillingProfileError && (
-                  <div className="flex gap-3 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                    Couldn&apos;t load your saved billing profile. If
-                    you&apos;ve entered these details before, re-enter them
-                    below to be safe.
-                  </div>
-                )}
-                <div className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
-                  We need these details to send your GST invoice. GSTIN is
-                  optional, but must be valid if you enter it.
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="legalName">Legal name *</Label>
-                    <Input
-                      id="legalName"
-                      placeholder="Acme Private Limited"
-                      value={billingProfile.legalName}
-                      onChange={(event) =>
-                        updateBillingField("legalName", event.target.value)
-                      }
-                      aria-invalid={Boolean(fieldError("legalName"))}
-                      onBlur={() => touchField("legalName")}
-                    />
-                    {fieldError("legalName") ? (
-                      <p className="text-xs text-destructive">
-                        {fieldError("legalName")}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="billingEmail">Billing email *</Label>
-                    <Input
-                      id="billingEmail"
-                      type="email"
-                      placeholder="billing@example.com"
-                      value={billingProfile.billingEmail}
-                      onChange={(event) =>
-                        updateBillingField("billingEmail", event.target.value)
-                      }
-                      aria-invalid={Boolean(fieldError("billingEmail"))}
-                      onBlur={() => touchField("billingEmail")}
-                    />
-                    {fieldError("billingEmail") ? (
-                      <p className="text-xs text-destructive">
-                        {fieldError("billingEmail")}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="state">State *</Label>
-                    <Select
-                      value={billingProfile.state}
-                      onValueChange={(value) =>
-                        updateBillingField("state", value)
-                      }
-                      onOpenChange={(open) => {
-                        if (!open) touchField("state");
-                      }}
-                    >
-                      <SelectTrigger id="state" className="h-11 w-full">
-                        <SelectValue placeholder="Select state" />
-                      </SelectTrigger>
-                      <SelectContent className="max-h-72">
-                        {indiaStates.map((state) => (
-                          <SelectItem key={state} value={state}>
-                            {state}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {fieldError("state") ? (
-                      <p className="text-xs text-destructive">
-                        {fieldError("state")}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="pinCode">PIN code *</Label>
-                    <Input
-                      id="pinCode"
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="560001"
-                      value={billingProfile.pinCode}
-                      onChange={(event) =>
-                        updateBillingField("pinCode", event.target.value)
-                      }
-                      aria-invalid={Boolean(fieldError("pinCode"))}
-                      onBlur={() => touchField("pinCode")}
-                    />
-                    {fieldError("pinCode") ? (
-                      <p className="text-xs text-destructive">
-                        {fieldError("pinCode")}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="address">Billing address *</Label>
-                    <Textarea
-                      id="address"
-                      placeholder="12 MG Road, Bengaluru"
-                      className="max-h-[180px] min-h-24 resize-y overflow-y-auto"
-                      value={billingProfile.address}
-                      onChange={(event) =>
-                        updateBillingField("address", event.target.value)
-                      }
-                      aria-invalid={Boolean(fieldError("address"))}
-                      onBlur={() => touchField("address")}
-                    />
-                    {fieldError("address") ? (
-                      <p className="text-xs text-destructive">
-                        {fieldError("address")}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="gstin">GSTIN optional</Label>
-                    <Input
-                      id="gstin"
-                      placeholder="29ABCDE1234F1Z5"
-                      value={billingProfile.gstin || ""}
-                      onChange={(event) =>
-                        updateBillingField("gstin", event.target.value)
-                      }
-                      aria-invalid={Boolean(fieldError("gstin"))}
-                      onBlur={() => touchField("gstin")}
-                    />
-                    {fieldError("gstin") ? (
-                      <p className="text-xs text-destructive">
-                        {fieldError("gstin")}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        Leave blank if you&apos;re not claiming GST credit.
-                      </p>
-                    )}
-                  </div>
-                </div>
+                <h2 className="font-medium">Invoice details</h2>
+                <p className="mt-1 mb-4 text-sm text-muted-foreground">
+                  These go on your GST invoices. GSTIN is optional.
+                </p>
+                <BillingProfileForm saveLabel="Save invoice details" />
               </>
+            ) : (
+              <InvoiceDetailsLine />
             )}
           </section>
+        )}
 
-          <aside className="space-y-4">
-            <section className="rounded-lg bg-white p-5 shadow-xs">
-              <div className="flex items-center gap-2">
-                <CreditCard className="size-5 text-primary" />
-                <h2 className="font-heading text-xl font-semibold">
-                  Plan summary
-                </h2>
-              </div>
+        {blockedNote && (
+          <p className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            {blockedNote}
+          </p>
+        )}
 
-              <div className="mt-5 space-y-3 text-sm">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-muted-foreground">{paidPlan.name}</span>
-                  <span className="font-medium">
-                    {totals ? formatCurrency(totals.baseAmount) : "-"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-muted-foreground">GST 18%</span>
-                  <span className="font-medium">
-                    {totals ? formatCurrency(totals.gstAmount) : "-"}
-                  </span>
-                </div>
-                <div className="border-t pt-3">
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="font-semibold">
-                      {isChange
-                        ? "Monthly total"
-                        : isTrialSubscribe
-                          ? `Monthly total, from ${trialEndDate}`
-                          : "Total payable"}
-                    </span>
-                    <span className="font-heading text-xl font-semibold">
-                      {monthlyTotal}
-                    </span>
-                  </div>
-                  {isGranted ? (
-                    <p className="mt-2 text-foreground">
-                      Your plan is managed by the Whatching team, so nothing
-                      changes here.
-                    </p>
-                  ) : isUpgrade ? (
-                    <>
-                      <p className="mt-2 text-foreground">
-                        Razorpay charges the difference for the rest of this
-                        billing cycle today. From your next renewal:{" "}
-                        {monthlyTotal}/month.
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        If you pay by UPI AutoPay, you&apos;ll authorise a new
-                        autopay for Pro and see what&apos;s due today before you
-                        pay.
-                      </p>
-                    </>
-                  ) : isDowngrade ? (
-                    <p className="mt-2 text-foreground">
-                      Nothing to pay today. {monthlyTotal}/month from{" "}
-                      {nextRenewal || "your next renewal"}.
-                    </p>
-                  ) : isTrialSubscribe ? (
-                    <p className="mt-2 text-foreground">
-                      You won&apos;t be charged until your trial ends on{" "}
-                      {trialEndDate}.
-                    </p>
-                  ) : null}
-                  {!isChange ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Prices shown on the plan page are exclusive of GST; this
-                      checkout shows the GST added on top.
-                    </p>
-                  ) : null}
-                </div>
-                {paymentState === "grace" ? (
-                  <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-950">
-                    Your {currentPlanName} plan keeps working{" "}
-                    {activeOrganization?.paymentGraceUntil
-                      ? `until ${formatDate(activeOrganization.paymentGraceUntil)}`
-                      : "for now"}{" "}
-                    while you pay again. Paying with a new method replaces the
-                    one that failed.
-                  </p>
-                ) : null}
-              </div>
-            </section>
-
-            {!isGranted ? (
-              <section className="rounded-lg border border-primary/20 bg-primary/5 p-5">
-                <div className="flex gap-3">
-                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <p className="text-sm text-muted-foreground">
-                    You&apos;ll pay securely on Razorpay. Your plan switches on
-                    as soon as the payment is confirmed.
-                  </p>
-                </div>
-              </section>
-            ) : null}
-
-            {isDowngrade && !isGranted && seatMessage ? (
-              <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                <div className="flex gap-3">
-                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                  <div>
-                    <p>{seatMessage}</p>
-                    <Link
-                      href="/settings/agents"
-                      className="mt-2 inline-block font-medium text-primary underline-offset-2 hover:underline"
-                    >
-                      Manage team
-                    </Link>
-                  </div>
-                </div>
-              </section>
-            ) : null}
-
-            <Button
-              size="lg"
-              className="w-full"
-              disabled={proceedDisabled}
-              onClick={handleProceed}
-            >
-              {isProceeding ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : isTrialAction ? (
-                <CheckCircle2 className="size-4" />
-              ) : (
-                <ExternalLink className="size-4" />
-              )}
-              {isProceeding
-                ? "Processing"
-                : isGranted
-                  ? "Managed by Whatching"
-                  : isTrialAction
-                    ? "Start free trial"
-                    : action?.kind === "change"
-                      ? isDowngrade
-                        ? "Confirm downgrade"
-                        : "Confirm plan change"
-                      : "Proceed to Razorpay"}
-            </Button>
-
-            <AlertDialog
-              open={isDowngradeConfirmOpen}
-              onOpenChange={setIsDowngradeConfirmOpen}
-            >
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>
-                    Downgrade to {paidPlan?.name}?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This takes effect{" "}
-                    {nextRenewal
-                      ? `on ${nextRenewal}`
-                      : "at the end of your current billing cycle"}
-                    . You&apos;ll keep Pro features until then, but move to
-                    Basic&apos;s lower contact and team-member limits afterward.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="flex gap-3 rounded-sm bg-amber-50 p-3 text-sm text-amber-800">
-                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                  Features that exceed Basic&apos;s limits (extra team members,
-                  additional phone numbers) may stop working once the downgrade
-                  takes effect.
-                </div>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Keep current plan</AlertDialogCancel>
-                  <AlertDialogAction onClick={confirmDowngrade}>
-                    Confirm downgrade
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-
-            {isPaidAction && showAllErrors && hasBillingErrors ? (
-              <p className="text-center text-xs text-destructive">
-                Complete the highlighted billing fields to continue.
-              </p>
-            ) : null}
-
-            {isCurrentActivePlan ? (
-              <p className="text-center text-xs text-muted-foreground">
-                This is already your active plan.
-              </p>
-            ) : null}
-          </aside>
-        </div>
-
-        <section className="grid gap-3 md:grid-cols-3">
-          {paidPlan.features.slice(0, 6).map((feature) => (
-            <div
-              key={feature}
-              className={cn(
-                "rounded-md border bg-white px-4 py-3 text-sm shadow-xs",
-                paidPlan.highlighted && "border-primary/20"
-              )}
-            >
-              {feature}
+        {isDowngrade && !isGranted && seatMessage && (
+          <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <div>
+              <p>{seatMessage}</p>
+              <Link
+                href="/settings/agents"
+                className="mt-1 inline-block font-medium text-primary hover:underline"
+              >
+                Manage team
+              </Link>
             </div>
-          ))}
-        </section>
+          </div>
+        )}
+
+        <Button
+          size="lg"
+          className="w-full"
+          disabled={proceedDisabled}
+          onClick={handleProceed}
+        >
+          {isProceeding && <Loader2 className="size-4 animate-spin" />}
+          {buttonLabel}
+        </Button>
+        {needsInvoiceDetails && (
+          <p className="text-center text-xs text-muted-foreground">
+            Save your invoice details to continue.
+          </p>
+        )}
+        {isPaidAction && !isDowngrade && !proceedDisabled && (
+          <p className="text-center text-xs text-muted-foreground">
+            A secure payment window opens to finish.
+          </p>
+        )}
+
+        <AlertDialog
+          open={isDowngradeConfirmOpen}
+          onOpenChange={setIsDowngradeConfirmOpen}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Move to {paidPlan.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {paidPlan.name} starts{" "}
+                {nextRenewal
+                  ? `on ${nextRenewal}`
+                  : "when this billing month ends"}
+                . You keep Pro until then. After that, anything over{" "}
+                {paidPlan.name}&apos;s limits (extra team members or WhatsApp
+                numbers) may stop working.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep Pro</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmDowngrade}>
+                Move to {paidPlan.name}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </AppLayout>
   );

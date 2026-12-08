@@ -354,17 +354,105 @@ export interface ResumeSubscriptionResponse {
 }
 
 /** POST /billing/store-addon: a Razorpay subscription to authorise. */
+/**
+ * What adding the Store add-on costs now (GET /billing/store-addon/offer).
+ * Bought mid-plan it renews with the plan: today pays only the days until
+ * the plan renews, then ₹499 a month on the plan's date.
+ */
+export interface StoreAddonOffer {
+  canBuy: boolean;
+  /** Why it can't be bought now, in plain words; null when it can. */
+  message: string | null;
+  /** The invoice details aren't complete: ask for them before paying. */
+  needsBillingProfile: boolean;
+  /** When the monthly charge starts; null: it starts today. */
+  startsAt: string | null;
+  todayPaise: number;
+  monthlyPaise: number;
+  /** Renews on the plan's date, together with the plan. */
+  withPlan: boolean;
+  /** Ready to show, e.g. "₹299.40 today for the days until your plan renews on 26 Dec 2026, then ₹499 a month with your plan." */
+  summary: string;
+}
+
+export interface StoreAddonOfferResponse {
+  status: string;
+  data: StoreAddonOffer;
+}
+
 export interface StartStoreAddonResponse {
   status: string;
-  /** e.g. "The Store add-on is set up and starts on 28 Dec 2026." */
+  /** The offer's summary line. */
   message?: string;
-  data: {
+  data: Omit<StoreAddonOffer, "canBuy" | "message" | "needsBillingProfile"> & {
     subscriptionId: string;
     paymentUrl: string | null;
     key: string;
-    startsAt: string | null;
     /** An unpaid checkout from earlier, handed back. */
     reused: boolean;
+  };
+}
+
+/** One plan from GET /billing/plans. Prices in paise; null limits: no limit. */
+export interface BillingPlan {
+  tier: "basic" | "pro" | "enterprise";
+  name: string;
+  /** Enterprise: set up by the Whatching team. */
+  byRequest: boolean;
+  /** Before GST. */
+  pricePaise: number | null;
+  /** What's charged each month, GST included; null if it couldn't be read. */
+  chargePaise: number | null;
+  gstPercent: number;
+  limits: {
+    broadcastContacts: number | null;
+    whatsappNumbers: number | null;
+    teamMembers: number | null;
+    aiTokensPerMonth: number | null;
+  };
+  features: {
+    broadcastsAndDrips: boolean;
+    aiReplies: boolean;
+    flowBuilder: boolean;
+    instagram: boolean;
+    forms: boolean;
+    storeIncluded: boolean;
+  };
+}
+
+export interface BillingPlansResponse {
+  status: string;
+  data: {
+    plans: BillingPlan[];
+    storeAddon: { chargePaise: number; priceIncludesGst: boolean };
+  };
+}
+
+export interface UpcomingPaymentItem {
+  kind: "plan" | "store_addon";
+  label: string;
+  amountPaise: number | null;
+}
+
+export interface UpcomingPayment {
+  date: string;
+  items: UpcomingPaymentItem[];
+  /** Null when an item's amount couldn't be read. */
+  totalPaise: number | null;
+}
+
+/**
+ * GET /billing/summary: only what Whatching charges, only future dates.
+ * A scheduled downgrade or an approved upgrade already shows the new price.
+ */
+export interface BillingSummaryResponse {
+  status: string;
+  data: {
+    upcoming: {
+      billedBy: "whatching" | "shopify" | null;
+      payments: UpcomingPayment[];
+      next: UpcomingPayment | null;
+    };
   };
 }
 

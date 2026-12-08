@@ -8,9 +8,6 @@ vi.mock("@/hooks/useCurrentMembership", () => ({
   useCurrentMembership: () => ({ isOwner: true, isLoading: false })
 }));
 
-const { ShopifyBilledCard } = await import(
-  "@/components/billing/ShopifyBilledCard"
-);
 const { PlansLink } = await import("@/components/billing/PlansLink");
 const { PaymentFailedNotice } = await import(
   "@/components/billing/PaymentFailedNotice"
@@ -48,19 +45,23 @@ afterEach(() => {
 });
 
 describe("a workspace Shopify bills", () => {
-  it("gets one card that points to Shopify", () => {
-    setOrganization(shopifyBilled);
-    render(<ShopifyBilledCard />);
+  it("sends a free workspace linked to Shopify to choose its plan there", () => {
+    // Free from Whatching: nothing is billed, so not "Manage in Shopify".
+    setOrganization({
+      billingProvider: "shopify",
+      planTier: "pro",
+      shopifyBilling: { shopDomain: "asha-store.myshopify.com", status: null },
+      complimentaryPlan: {
+        tier: "pro",
+        until: new Date(Date.now() + 200 * 86_400_000).toISOString()
+      }
+    });
+    render(<PlansLink>View plans</PlansLink>);
     expect(
-      screen.getByText("Your plan is billed through Shopify.")
-    ).toBeTruthy();
-    expect(screen.getByText("Basic plan")).toBeTruthy();
-    expect(screen.getByText("Renews 28 Dec 2026")).toBeTruthy();
-    const link = screen.getByRole("link", { name: /Manage in Shopify/ });
-    expect(link.getAttribute("href")).toBe(
-      "https://admin.shopify.com/store/asha-store/apps/testclientid"
-    );
-    expect(link.getAttribute("target")).toBe("_blank");
+      screen
+        .getByRole("link", { name: "Choose a plan in Shopify" })
+        .getAttribute("href")
+    ).toBe("https://admin.shopify.com/store/asha-store/apps/testclientid");
   });
 
   it("is sent to Shopify by plan prompts, others to the Plans page", () => {
@@ -79,7 +80,7 @@ describe("a workspace Shopify bills", () => {
     ).toBe("https://admin.shopify.com/store/asha-store/apps/testclientid");
   });
 
-  it("reads Shopify's unpaid bill, not Razorpay's retry", () => {
+  it("reads Shopify's unpaid bill, not our retry", () => {
     setOrganization({
       ...shopifyBilled,
       subscriptionStatus: "past_due",

@@ -1,6 +1,7 @@
 import { ConnectedStore } from "@/components/store/ConnectedStore";
 import {
   StoreConnectForm,
+  StoreFreeAccessLine,
   StorePlanNotice
 } from "@/components/store/StoreConnectScreens";
 import { StoreGate } from "@/components/store/StoreGate";
@@ -21,9 +22,10 @@ export default function StorePage() {
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
                 Order updates, cash-on-delivery checks and cart reminders for
-                your WooCommerce store.
+                your online store.
               </p>
             </section>
+            {screen !== "plan" && <StoreFreeAccessLine />}
             {screen === "plan" && <StorePlanNotice />}
             {screen === "connect" && (
               <>

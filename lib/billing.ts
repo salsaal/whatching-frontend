@@ -9,11 +9,11 @@ export type PaidPlanTier = "basic" | "pro";
 export type PlanTier = PaidPlanTier | "enterprise";
 export type PlanActionKind = "trial" | "subscribe" | "change" | "enterprise";
 
+// The plans' names and the longer "everything in both plans" copy. Prices
+// and limits come from GET /billing/plans (useBillingPlans), never from here.
 export type PlanDefinition = {
   id: PlanTier;
   name: string;
-  priceLabel: string;
-  monthlyPrice: number | null;
   description: string;
   highlighted?: boolean;
   features: string[];
@@ -29,27 +29,22 @@ export type PlanAction = {
   description: string;
 };
 
-export const GST_RATE = 0.18;
-
-// Agent seats per plan, on top of the owner (backend config/planConfig.ts).
-export const planAgentLimits: Record<PaidPlanTier, number> = {
-  basic: 2,
-  pro: 5
-};
-
-// How many agents must go before moving to `tier`, and the same sentence the
-// backend's change-plan 409 uses.
+/**
+ * How many team members must go before moving to a plan that allows
+ * `allowed` (besides the owner), in the backend's change-plan 409 words.
+ * `allowed` comes from GET /billing/plans; null means no limit.
+ */
 export const getDowngradeSeatCheck = (
   activeAgents: number,
-  tier: PaidPlanTier
+  allowed: number | null | undefined,
+  planName: string
 ) => {
-  const allowed = planAgentLimits[tier];
-  const excess = Math.max(0, activeAgents - allowed);
-  const name = tier === "basic" ? "Basic" : "Pro";
+  const excess =
+    typeof allowed === "number" ? Math.max(0, activeAgents - allowed) : 0;
   return {
     excess,
     message: excess
-      ? `${name} includes ${allowed} team member${allowed === 1 ? "" : "s"} besides the owner, and you have ${activeAgents}. Remove ${excess} team member${excess === 1 ? "" : "s"} before switching plans.`
+      ? `${planName} includes ${allowed} team member${allowed === 1 ? "" : "s"} besides the owner, and you have ${activeAgents}. Remove ${excess} team member${excess === 1 ? "" : "s"} before switching plans.`
       : ""
   };
 };
@@ -58,8 +53,6 @@ export const plans: PlanDefinition[] = [
   {
     id: "basic",
     name: "Basic",
-    priceLabel: "₹2,499",
-    monthlyPrice: 2499,
     description: "Ideal for small businesses",
     features: [
       "Bulk WhatsApp Messaging",
@@ -85,8 +78,6 @@ export const plans: PlanDefinition[] = [
   {
     id: "pro",
     name: "Pro",
-    priceLabel: "₹3,999",
-    monthlyPrice: 3999,
     description: "Advanced features for growing businesses",
     highlighted: true,
     features: [
@@ -111,8 +102,6 @@ export const plans: PlanDefinition[] = [
   {
     id: "enterprise",
     name: "Enterprise",
-    priceLabel: "For Scale",
-    monthlyPrice: null,
     description: "For high-scale businesses",
     features: [
       "Includes all Pro features",
@@ -127,10 +116,23 @@ export const plans: PlanDefinition[] = [
   }
 ];
 
-export const paidPlans = plans.filter(
-  (plan): plan is PlanDefinition & { id: PaidPlanTier; monthlyPrice: number } =>
-    plan.id === "basic" || plan.id === "pro"
-);
+/**
+ * "Everything in both plans" on the Plans page: what Basic and Pro share,
+ * in plain words. The differences (prices and limits) come from the API.
+ */
+export const PLAN_SHARED_FEATURES = [
+  "Shared inbox for your team, with roles and permissions",
+  "Broadcasts and drip campaigns",
+  "Chatbot builder and automatic follow-ups",
+  "AI replies on WhatsApp",
+  "Tags contacts automatically",
+  "Message templates",
+  "Analytics",
+  "See which Meta ads bring chats",
+  "Keep using the WhatsApp Business app on your phone",
+  "Unlimited contacts and incoming chats",
+  "No markup on WhatsApp's message charges"
+];
 
 export const indiaStates = [
   "Andaman and Nicobar Islands",
@@ -210,21 +212,16 @@ export const getPlanByTier = (tier?: string | string[]) => {
   return plans.find((plan) => plan.id === normalized) || null;
 };
 
-export const calculatePlanTotals = (baseAmount: number) => {
-  const gstAmount = Number((baseAmount * GST_RATE).toFixed(2));
-  return {
-    baseAmount,
-    gstAmount,
-    totalAmount: Number((baseAmount + gstAmount).toFixed(2))
-  };
-};
-
 export const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: Number.isInteger(amount) ? 0 : 2
   }).format(amount);
+
+/** Paise from the API as rupees: 294882 -> "₹2,948.82". */
+export const formatPaise = (paise?: number | null) =>
+  typeof paise === "number" ? formatCurrency(paise / 100) : "";
 
 // Billing dates use the app's one date style ("9 Nov 2026").
 export const formatDate = (date?: string | null) => formatAppDate(date);
@@ -276,9 +273,9 @@ export const buildPlanAction = (
       kind: "enterprise",
       tier: "enterprise",
       planName: plan.name,
-      label: "Contact Sales",
+      label: "Contact us",
       description:
-        "Enterprise setup is handled by the Whatching team for custom usage, more numbers, and dedicated support."
+        "The Whatching team sets up Enterprise for you: more numbers, any volume and a dedicated account manager."
     };
   }
 
@@ -294,7 +291,7 @@ export const buildPlanAction = (
           ? "Pay now with another method"
           : `Subscribe to ${plan.name}`,
       description:
-        "Your last payment didn't go through. Review your GST billing details, then pay with a different method."
+        "Your last payment didn't go through. Pay with another method; it replaces the one that failed."
     };
   }
 
@@ -304,7 +301,7 @@ export const buildPlanAction = (
       tier: plan.id,
       planName: plan.name,
       label: "Start free trial",
-      description: `Start a 7-day ${plan.name} trial for this workspace. No payment method is required. Only your first trial across all workspaces is free -- if you've already used one, subscribe directly instead.`
+      description: `Try ${plan.name} free for 7 days. No card needed, and nothing is charged unless you subscribe. Your first trial is free; after that, subscribe directly.`
     };
   }
 
@@ -314,8 +311,7 @@ export const buildPlanAction = (
       tier: plan.id,
       planName: plan.name,
       label: `Subscribe to ${plan.name}`,
-      description:
-        "Review GST billing details before opening Razorpay checkout."
+      description: `${plan.name}, paid monthly. Cancel any time.`
     };
   }
 
@@ -325,21 +321,66 @@ export const buildPlanAction = (
     planName: plan.name,
     label:
       currentPlan === "basic" && plan.id === "pro"
-        ? "Upgrade plan"
-        : `Downgrade to ${plan.name}`,
+        ? `Upgrade to ${plan.name}`
+        : `Move to ${plan.name}`,
     description:
-      "Review GST billing details before scheduling or authorizing this plan change."
+      currentPlan === "basic" && plan.id === "pro"
+        ? `${plan.name} starts now. The difference for the rest of this billing month is charged with it.`
+        : `${plan.name} starts when this billing month ends. Nothing to pay today.`
   };
 };
+
+// A date still ahead of us. Plan-change fields whose date has passed are a
+// stale record (the backend keeps the waiting-upgrade pointer on purpose),
+// so every rule below ignores them.
+export const isFutureDate = (value?: string | null, now = Date.now()) => {
+  if (!value) return false;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) && time > now;
+};
+
+/** A replacement subscription still to come; null when none or stale. */
+export const getPendingReplacement = (
+  organization: Organization | null | undefined,
+  now = Date.now()
+) => {
+  if (!organization?.pendingRazorpaySubscriptionId) return null;
+  if ((organization.planTier || "none") === "none") return null;
+  const startsAt =
+    organization.pendingRazorpaySubscriptionStartsAt ||
+    organization.scheduledPlanChangeAt ||
+    null;
+  if (startsAt && !isFutureDate(startsAt, now)) return null;
+  return {
+    tier: organization.pendingRazorpaySubscriptionTier || null,
+    status: organization.pendingRazorpaySubscriptionStatus || null,
+    startsAt,
+    checkoutUrl: organization.pendingRazorpaySubscriptionCheckoutUrl || null,
+    /** Approved: it takes over on its own at startsAt. */
+    approved: organization.pendingRazorpaySubscriptionStatus === "authenticated"
+  };
+};
+
+/** A plan change set for a future date; null when none or stale. */
+export const getScheduledPlanChange = (
+  organization: Organization | null | undefined,
+  now = Date.now()
+) =>
+  organization?.scheduledPlanTier &&
+  isFutureDate(organization.scheduledPlanChangeAt, now)
+    ? {
+        tier: organization.scheduledPlanTier,
+        at: organization.scheduledPlanChangeAt as string
+      }
+    : null;
 
 // An authorised replacement subscription is waiting to take over (a plan
 // change paid by autopay). The old subscription is set to end as part of
 // that change, so its "canceled" status doesn't mean the customer is leaving.
 export const hasAuthorizedReplacement = (
-  organization: Organization | null | undefined
-) =>
-  organization?.pendingRazorpaySubscriptionStatus === "authenticated" &&
-  Boolean(organization?.pendingRazorpaySubscriptionId);
+  organization: Organization | null | undefined,
+  now = Date.now()
+) => Boolean(getPendingReplacement(organization, now)?.approved);
 
 export const isSubscriptionCanceledWithAccess = (
   organization: Organization | null | undefined
@@ -356,7 +397,7 @@ export const isSubscriptionCanceledWithAccess = (
 export type PaymentState = "ok" | "grace" | "ended";
 
 // past_due with a tier and grace still open -> "grace" (the plan keeps
-// working while Razorpay retries); past_due with no tier or a lapsed grace
+// working while the payment is retried); past_due with no tier or a lapsed grace
 // date -> "ended" (the backend job drops the tier shortly after the date).
 export const getPaymentState = (
   organization: Organization | null | undefined
@@ -371,16 +412,27 @@ export const getPaymentState = (
 };
 
 // A plan the Whatching team granted by hand: active, a real tier, and no
-// Razorpay (or Shopify) subscription behind it (a trial is "trialing", so never matches).
+// Razorpay subscription behind it (a trial is "trialing", so never matches).
+// A workspace linked to Shopify has no Razorpay subscription either, so
+// there it needs the grant itself: while complimentaryPlan.until is ahead,
+// the grant wins over any Shopify wording (nothing is billed).
 export const isAdminGrantedPlan = (
-  organization: Organization | null | undefined
-) =>
-  // A plan Shopify bills has no Razorpay subscription either.
-  organization?.billingProvider !== "shopify" &&
-  organization?.subscriptionStatus === "active" &&
-  (organization?.planTier || "none") !== "none" &&
-  !organization?.razorpaySubscriptionId &&
-  !organization?.pendingRazorpaySubscriptionId;
+  organization: Organization | null | undefined,
+  now = Date.now()
+) => {
+  if (
+    organization?.subscriptionStatus !== "active" ||
+    (organization?.planTier || "none") === "none" ||
+    organization?.razorpaySubscriptionId ||
+    getPendingReplacement(organization, now)
+  ) {
+    return false;
+  }
+  if (organization.billingProvider === "shopify") {
+    return isFutureDate(organization.complimentaryPlan?.until, now);
+  }
+  return true;
+};
 
 const subscriptionStatusLabels: Record<string, string> = {
   active: "Active",
@@ -495,7 +547,7 @@ export const getComplimentaryNotice = (
   if (!Number.isFinite(untilTime)) return null;
 
   if (
-    isAdminGrantedPlan(organization) &&
+    isAdminGrantedPlan(organization, now) &&
     untilTime > now &&
     untilTime - now <= COMPLIMENTARY_ENDING_SOON_MS
   ) {

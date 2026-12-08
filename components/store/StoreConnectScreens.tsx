@@ -1,46 +1,215 @@
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, Info, Loader2, ShoppingBag } from "lucide-react";
+import {
+  AlertTriangle,
+  Banknote,
+  ExternalLink,
+  Info,
+  Loader2,
+  PackageCheck,
+  ShoppingCart
+} from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { connectWooCommerce } from "@/client-api/functions/stores";
 import type { StoreConnection } from "@/client-api/types/stores.type";
+import type { TemplateComponent } from "@/client-api/types/templates.type";
+import { StoreAddonButton } from "@/components/store/StoreAddonButton";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { StoreAddonButton } from "@/components/store/StoreAddonButton";
 import { Label } from "@/components/ui/label";
+import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
-import { isShopifyBilled } from "@/lib/shopifyBilling";
+import { formatDate } from "@/lib/billing";
+import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { storeErrorMessage } from "@/lib/store";
-import { needsPlanForStoreAddon, storeAddonPriceLabel } from "@/lib/storeAddon";
+import {
+  needsPlanForStoreAddon,
+  shopifyAppStoreUrl,
+  storeAddonPriceLabel
+} from "@/lib/storeAddon";
 import { disconnectedByOwner, formatDayMonth } from "@/lib/storePage";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
+const WHAT_IT_DOES = [
+  {
+    icon: PackageCheck,
+    title: "Order updates",
+    text: "Confirmed, shipped and cancelled, sent as they happen."
+  },
+  {
+    icon: Banknote,
+    title: "Cash on delivery",
+    text: "Customers confirm or cancel a COD order on WhatsApp before you ship."
+  },
+  {
+    icon: ShoppingCart,
+    title: "Cart reminders",
+    text: "Up to three reminders when a shopper leaves (WooCommerce)."
+  }
+];
+
+// A sample order message for the preview (English sample names).
+const SAMPLE_ORDER_MESSAGE: TemplateComponent[] = [
+  {
+    type: "BODY",
+    text: "Hi Emma, your order #1042 from Linen House is confirmed. Total: \u20b91,499. We'll message you here when it ships."
+  } as TemplateComponent,
+  { type: "FOOTER", text: "Linen House" } as TemplateComponent
+];
+
+/** Free in the trial, or given by Whatching: a line above the store screens. */
+export function StoreFreeAccessLine() {
+  const { isOwner } = useCurrentMembership();
+  const organization = useOrganizationStore(
+    (state) => state.activeOrganization
+  );
+  const access = organization?.storeAccess;
+  if (!access || isShopifyLinked(organization)) return null;
+  const addon = access.addon;
+  // Already bought to carry on after: nothing to offer.
+  if (["pending", "authenticated", "active"].includes(addon.status)) {
+    return null;
+  }
+  const until =
+    access.reason === "trial"
+      ? organization?.trialEndsAt
+      : access.reason === "grant"
+        ? addon.grantedUntil
+        : null;
+  if (!until) return null;
+  const price = storeAddonPriceLabel(access).replace("/month", " a month");
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border bg-white p-4 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <p>
+        {access.reason === "trial"
+          ? "Included in your free trial."
+          : `Free from Whatching until ${formatDate(until)}.`}{" "}
+        <span className="text-muted-foreground">
+          {isOwner
+            ? `After ${formatDate(until)}: ${price} if you keep it.`
+            : `After ${formatDate(until)}, your workspace owner can keep it for ${price}.`}
+        </span>
+      </p>
+      {isOwner && (
+        <StoreAddonButton
+          className="shrink-0"
+          showSummary={false}
+          label={
+            access.reason === "trial"
+              ? "Keep it after the trial"
+              : `Keep it after ${formatDate(until).replace(/ \d{4}$/, "")}`
+          }
+        />
+      )}
+    </div>
+  );
+}
+
 /**
- * Screen A: store features are off. Connecting needs the Store add-on (and
- * a plan first, when there's none). Its price is the Razorpay one, so a
- * workspace Shopify bills (Shopify has its own prices) isn't shown it.
+ * Screen A: the store is off. What the Store add-on does, which stores it
+ * works with, what it costs next to the plan, and the one next step: choose
+ * a plan, add the add-on here, or ask the owner.
  */
 export function StorePlanNotice() {
   const organization = useOrganizationStore(
     (state) => state.activeOrganization
   );
+  const linked = isShopifyLinked(organization);
+  const needsPlan = needsPlanForStoreAddon(organization);
   const price = storeAddonPriceLabel(organization?.storeAccess);
+  const appStoreUrl = shopifyAppStoreUrl();
+
   return (
-    <section className="rounded-lg border bg-white p-6 shadow-xs sm:p-8">
-      <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <ShoppingBag className="size-5" />
-      </div>
-      <p className="mt-4 max-w-xl text-sm text-muted-foreground">
-        {isShopifyBilled(organization)
-          ? "Choose a plan in Shopify to connect your store."
-          : needsPlanForStoreAddon(organization)
-            ? `Choose a plan and add the Store add-on (${price}) to connect your store.`
-            : `Connect your store with the Store add-on (${price}).`}
-      </p>
-      <div className="mt-5 text-sm text-muted-foreground">
+    <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="space-y-5 rounded-lg border bg-white p-5 shadow-xs sm:p-6">
+        <ul className="space-y-3">
+          {WHAT_IT_DOES.map(({ icon: Icon, title, text }) => (
+            <li key={title} className="flex gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <Icon className="size-4" />
+              </div>
+              <div>
+                <p className="text-sm font-medium">{title}</p>
+                <p className="text-sm text-muted-foreground">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div>
+          <p className="text-sm font-medium">Works with</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-md border p-3 text-sm">
+              <p className="font-medium">WooCommerce</p>
+              <p className="text-muted-foreground">
+                Connect it here once the Store add-on is on.
+              </p>
+            </div>
+            <div className="rounded-md border p-3 text-sm">
+              <p className="font-medium">Shopify</p>
+              {appStoreUrl ? (
+                <>
+                  <p className="text-muted-foreground">
+                    Install Whatching from the Shopify App Store; Shopify bills
+                    it with your plan.
+                  </p>
+                  <a
+                    href={appStoreUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                  >
+                    Open Shopify App Store
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                </>
+              ) : (
+                <p className="text-muted-foreground">
+                  Coming soon to the Shopify App Store.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {!linked && (
+          <div className="rounded-md bg-muted/50 p-3 text-sm">
+            <p className="font-medium">Store add-on: {price}</p>
+            <p className="text-muted-foreground">
+              {needsPlan
+                ? "Added to a Basic or Pro plan; it renews with your plan each month."
+                : "Cancel any time; it works until the date you've paid for."}
+            </p>
+          </div>
+        )}
+
+        {needsPlan && !linked && (
+          <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <li>
+              <span className="font-medium text-foreground">1</span> Choose a
+              plan
+            </li>
+            <li>
+              <span className="font-medium text-foreground">2</span> Add the
+              Store add-on
+            </li>
+            <li>
+              <span className="font-medium text-foreground">3</span> Connect
+              your store
+            </li>
+          </ol>
+        )}
+
         <StoreAddonButton />
       </div>
+
+      <aside className="self-start rounded-lg border bg-[#efeae2] p-4 shadow-xs">
+        <p className="mb-2 text-xs font-medium text-slate-600">
+          What your customer sees
+        </p>
+        <WhatsAppPreview components={SAMPLE_ORDER_MESSAGE} compact />
+      </aside>
     </section>
   );
 }

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { plans } from "@/lib/billing";
 import {
   needsPlanForStoreAddon,
+  STORE_ADDON_WHAT,
   storeAddonCancelText,
-  storeAddonDescription,
   storeAddonPriceLabel,
   storeAddonView
 } from "@/lib/storeAddon";
@@ -43,11 +43,9 @@ const show = (value: OrganizationStoreAccess) => {
 };
 
 describe("the Store add-on card", () => {
-  it("shows the price and what it covers", () => {
+  it("shows the price and what it covers, for any online store", () => {
     expect(storeAddonPriceLabel(access())).toBe("₹499/month incl. GST");
-    expect(storeAddonDescription(access())).toBe(
-      "Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. ₹499/month incl. GST."
-    );
+    expect(STORE_ADDON_WHAT).not.toMatch(/WooCommerce/);
   });
 
   it('adds "+ GST" only when the price doesn\'t include it', () => {
@@ -62,25 +60,34 @@ describe("the Store add-on card", () => {
       "₹599/month incl. GST"
     );
     expect(show(access({ priceMonthly: 599 }))).toEqual([
-      "Off.",
-      "Add Store add-on, ₹599/month incl. GST"
+      "Off. ₹599/month incl. GST.",
+      "Add"
     ]);
   });
 
-  it("follows each state of the spec", () => {
+  it("follows each state of the review's table", () => {
     expect(show(access({ reason: "plan", available: true }))).toEqual([
       "Included in your plan.",
       null
     ]);
-    expect(show(access({ reason: "trial", available: true }))).toEqual([
-      "Included in your free trial. Add the Store add-on to keep it after the trial.",
-      "Add"
-    ]);
+    // Buying from nothing happens on the Store page.
+    const trial = storeAddonView(
+      access({ reason: "trial", available: true }),
+      now
+    );
+    expect(trial).toMatchObject({
+      text: "Included in your trial. ₹499 a month after it if you keep it.",
+      action: "store_page",
+      actionLabel: "Keep it after the trial"
+    });
     expect(
       show(
         access({ reason: "grant", available: true }, { grantedUntil: later })
       )
-    ).toEqual(["Free until 28 Dec 2026.", "Add"]);
+    ).toEqual([
+      "Free until 28 Dec 2026. ₹499 a month after that if you keep it.",
+      "Keep it after 28 Dec"
+    ]);
     expect(
       show(
         access({}, { status: "pending", checkoutUrl: "https://rzp.io/i/abc" })
@@ -90,7 +97,7 @@ describe("the Store add-on card", () => {
       show(
         access({ reason: "addon" }, { status: "active", paidThrough: later })
       )
-    ).toEqual(["On, renews 28 Dec 2026.", "Cancel"]);
+    ).toEqual(["₹499 · renews 28 Dec 2026.", "Cancel"]);
     expect(
       show(
         access(
@@ -98,19 +105,36 @@ describe("the Store add-on card", () => {
           { status: "active", paidThrough: later, cancelAtPeriodEnd: true }
         )
       )
-    ).toEqual(["Cancelled, works until 28 Dec 2026.", "Turn back on"]);
+    ).toEqual(["Works until 28 Dec 2026, won't renew.", "Turn back on"]);
     expect(
       show(
         access({ reason: "addon" }, { status: "cancelled", paidThrough: later })
       )
-    ).toEqual(["Cancelled, works until 28 Dec 2026.", "Turn back on"]);
+    ).toEqual(["Works until 28 Dec 2026, won't renew.", "Turn back on"]);
     expect(
       show(access({}, { status: "authenticated", startsAt: later }))
-    ).toEqual(["Starts on 28 Dec 2026.", "Cancel"]);
-    expect(show(access())).toEqual([
-      "Off.",
-      "Add Store add-on, ₹499/month incl. GST"
-    ]);
+    ).toEqual(["₹499 a month from 28 Dec 2026.", "Cancel"]);
+    expect(show(access())).toEqual(["Off. ₹499/month incl. GST.", "Add"]);
+  });
+
+  it("renews with the plan when bought mid-plan", () => {
+    expect(
+      show(
+        access(
+          { reason: "addon", available: true },
+          { status: "authenticated", startsAt: later, startsWithPlan: true }
+        )
+      )
+    ).toEqual(["₹499 · renews with your plan on 28 Dec 2026.", "Cancel"]);
+    // Approved means paid through the renewal: cancelling keeps those days.
+    expect(
+      storeAddonCancelText(
+        access(
+          {},
+          { status: "authenticated", startsAt: later, startsWithPlan: true }
+        )
+      )
+    ).toBe("Your store keeps working until 28 Dec 2026; it won't renew.");
   });
 
   it("warns when a renewal didn't go through", () => {
@@ -119,7 +143,7 @@ describe("the Store add-on card", () => {
       now
     );
     expect(result).toMatchObject({
-      text: "Your Store add-on payment didn't go through. Your store keeps working until 28 Dec 2026.",
+      text: "Payment didn't go through. Your store keeps working until 28 Dec 2026.",
       warning: true,
       action: "pay_now",
       actionLabel: "Pay now"
@@ -129,8 +153,10 @@ describe("the Store add-on card", () => {
   it("is off once a cancelled add-on's paid month is over", () => {
     expect(
       show(access({}, { status: "cancelled", paidThrough: earlier }))
-    ).toEqual(["Off.", "Add Store add-on, ₹499/month incl. GST"]);
-    expect(show(access({}, { status: "halted" }))[0]).toBe("Off.");
+    ).toEqual(["Off. ₹499/month incl. GST.", "Add"]);
+    expect(show(access({}, { status: "halted" }))[0]).toBe(
+      "Off. ₹499/month incl. GST."
+    );
   });
 
   it("shows an add-on bought during the trial instead of offering it again", () => {
@@ -141,7 +167,7 @@ describe("the Store add-on card", () => {
           { status: "authenticated", startsAt: later }
         )
       )
-    ).toEqual(["Starts on 28 Dec 2026.", "Cancel"]);
+    ).toEqual(["₹499 a month from 28 Dec 2026.", "Cancel"]);
   });
 
   it("says what cancelling does", () => {

@@ -75,6 +75,31 @@ vi.mock("@/hooks/useCurrentMembership", () => ({
     isLoading: false
   })
 }));
+const getStoreAddonOffer = vi.fn();
+const startStoreAddon = vi.fn();
+vi.mock("@/client-api/functions/organizations", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getStoreAddonOffer: () => getStoreAddonOffer(),
+  startStoreAddon: () => startStoreAddon(),
+  syncStoreAddon: vi.fn(),
+  cancelStoreAddon: vi.fn()
+}));
+const OFFER_LINE =
+  "₹299.40 today for the days until your plan renews on 26 Dec 2026, then ₹499 a month with your plan.";
+const offer = (extra: object = {}) => ({
+  status: "success",
+  data: {
+    canBuy: true,
+    message: null,
+    needsBillingProfile: false,
+    startsAt: "2026-12-26T00:00:00.000Z",
+    todayPaise: 29940,
+    monthlyPaise: 49900,
+    withPlan: true,
+    summary: OFFER_LINE,
+    ...extra
+  }
+});
 vi.mock("@/components/whatsapp/WhatsAppNumberSwitcher", () => ({
   useWhatsAppNumberContext: () => ({
     numbers: [
@@ -103,7 +128,7 @@ vi.mock("next/router", () => ({
 }));
 
 const { ConnectedStore } = await import("@/components/store/ConnectedStore");
-const { StoreConnectForm, StorePlanNotice } = await import(
+const { StoreConnectForm, StoreFreeAccessLine, StorePlanNotice } = await import(
   "@/components/store/StoreConnectScreens"
 );
 const { StorePastOrders } = await import("@/components/store/StorePastOrders");
@@ -656,7 +681,9 @@ describe("Store screens", () => {
     expect(getStoreOrders).not.toHaveBeenCalled();
   });
 
-  it("points a paid workspace without the add-on to the Billing card", () => {
+  it("explains the add-on and sells it right here to a paid workspace", async () => {
+    getStoreAddonOffer.mockResolvedValue(offer());
+    startStoreAddon.mockReturnValue(new Promise(() => {}));
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
@@ -666,21 +693,74 @@ describe("Store screens", () => {
           available: false,
           reason: null,
           priceMonthly: 499,
-          priceIncludesGst: true
+          priceIncludesGst: true,
+          addon: { status: "none" }
         }
       }
     } as never);
     render(<StorePlanNotice />, { wrapper });
+    expect(screen.getByText("Order updates")).toBeTruthy();
+    expect(screen.getByText("Cash on delivery")).toBeTruthy();
+    expect(screen.getByText("WooCommerce")).toBeTruthy();
+    // The listing isn't public yet: no claim that Shopify works.
     expect(
-      screen.getByText(
-        "Connect your store with the Store add-on (₹499/month incl. GST)."
+      screen.getByText("Coming soon to the Shopify App Store.")
+    ).toBeTruthy();
+    expect(screen.getByText("Store add-on: ₹499/month incl. GST")).toBeTruthy();
+    expect(await screen.findByText(OFFER_LINE)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add Store add-on" }));
+    await waitFor(() => expect(startStoreAddon).toHaveBeenCalled());
+    // Bought here, not on another page.
+    expect(screen.queryByRole("link", { name: /Billing/ })).toBe(null);
+  });
+
+  it("links to the Shopify App Store once the listing is set", () => {
+    vi.stubEnv(
+      "NEXT_PUBLIC_SHOPIFY_APP_STORE_URL",
+      "https://apps.shopify.com/whatching"
+    );
+    try {
+      useOrganizationStore.setState({
+        activeOrganization: {
+          _id: "org-1",
+          name: "Asha's Shop",
+          planTier: "none"
+        }
+      } as never);
+      render(<StorePlanNotice />, { wrapper });
+      expect(
+        screen
+          .getByRole("link", { name: /Open Shopify App Store/ })
+          .getAttribute("href")
+      ).toBe("https://apps.shopify.com/whatching");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("says why it can't be bought now", async () => {
+    getStoreAddonOffer.mockResolvedValue(
+      offer({
+        canBuy: false,
+        message:
+          "Your plan ends on 26 Dec 2026. Resume it to add the Store add-on."
+      })
+    );
+    useOrganizationStore.setState({
+      activeOrganization: { _id: "org-1", name: "Asha's Shop", planTier: "pro" }
+    } as never);
+    render(<StorePlanNotice />, { wrapper });
+    expect(
+      await screen.findByText(
+        /Your plan ends on 26 Dec 2026. Resume it to add the Store add-on./
       )
     ).toBeTruthy();
     expect(
-      screen
-        .getByRole("link", { name: "Add Store add-on" })
-        .getAttribute("href")
-    ).toBe("/settings/billing#store-addon");
+      screen.getByRole("link", { name: "Plan & billing" }).getAttribute("href")
+    ).toBe("/settings/billing");
+    expect(screen.queryByRole("button", { name: "Add Store add-on" })).toBe(
+      null
+    );
   });
 
   it("asks a workspace without a plan to choose one first", () => {
@@ -692,17 +772,24 @@ describe("Store screens", () => {
       }
     } as never);
     render(<StorePlanNotice />, { wrapper });
+    expect(screen.getByText("Store add-on: ₹499/month incl. GST")).toBeTruthy();
+    // The three steps, then the one button.
     expect(
-      screen.getByText(
-        "Choose a plan and add the Store add-on (₹499/month incl. GST) to connect your store."
-      )
-    ).toBeTruthy();
+      screen.getAllByRole("listitem").map((item) => item.textContent)
+    ).toEqual(
+      expect.arrayContaining([
+        "1 Choose a plan",
+        "2 Add the Store add-on",
+        "3 Connect your store"
+      ])
+    );
     expect(
-      screen.getByRole("link", { name: "See plans" }).getAttribute("href")
+      screen.getByRole("link", { name: "Choose a plan" }).getAttribute("href")
     ).toBe("/plans");
+    expect(getStoreAddonOffer).not.toHaveBeenCalled();
   });
 
-  it("shows no Razorpay price to a workspace Shopify bills", () => {
+  it("shows no price here to a workspace linked to Shopify", () => {
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
@@ -718,16 +805,14 @@ describe("Store screens", () => {
       }
     } as never);
     render(<StorePlanNotice />, { wrapper });
+    expect(screen.queryByText(/Store add-on: ₹/)).toBe(null);
     expect(
-      screen.getByText("Choose a plan in Shopify to connect your store.")
-    ).toBeTruthy();
-    expect(screen.queryByText(/₹/)).toBe(null);
-    expect(
-      screen.getByRole("link", { name: "Manage in Shopify" })
+      screen.getByRole("link", { name: /Choose a plan in Shopify/ })
     ).toBeTruthy();
   });
 
-  it("says store messages are paused when the add-on is off", () => {
+  it("says store messages are paused when the add-on is off", async () => {
+    getStoreAddonOffer.mockResolvedValue(offer());
     useOrganizationStore.setState({
       activeOrganization: { _id: "org-1", name: "Asha's Shop", planTier: "pro" }
     } as never);
@@ -741,7 +826,44 @@ describe("Store screens", () => {
     expect(
       screen.getByText("Store messages are paused: the Store add-on is off.")
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Add Store add-on" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Add Store add-on" })
+    ).toBeTruthy();
+  });
+
+  it("offers to keep the store after the trial", async () => {
+    getStoreAddonOffer.mockResolvedValue(
+      offer({
+        summary: "Free until 12 Dec 2026, then ₹499 a month.",
+        withPlan: false
+      })
+    );
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Asha's Shop",
+        planTier: "basic",
+        subscriptionStatus: "trialing",
+        trialEndsAt: "2026-12-12T00:00:00.000Z",
+        storeAccess: {
+          available: true,
+          reason: "trial",
+          priceMonthly: 499,
+          priceIncludesGst: true,
+          addon: { status: "none" }
+        }
+      }
+    } as never);
+    render(<StoreFreeAccessLine />, { wrapper });
+    expect(screen.getByText("Included in your free trial.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "After 12 Dec 2026: ₹499 a month incl. GST if you keep it."
+      )
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Keep it after the trial" })
+    ).toBeTruthy();
   });
 });
 

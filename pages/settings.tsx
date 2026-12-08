@@ -70,8 +70,8 @@ const settingsLinks: Array<{
   },
   {
     href: "/settings/billing",
-    title: "Billing",
-    description: "Plan, invoices, and payment history.",
+    title: "Plan & billing",
+    description: "Your plan, what you pay and your invoices.",
     icon: CreditCard,
     ownerOnly: true
   },
@@ -218,7 +218,7 @@ export default function SettingsPage() {
             <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
             <AlertDialogDescription>
               This cannot be undone. Type the workspace name or slug to confirm.
-              If a subscription is active, cancel it from Billing first.
+              If a plan is active, cancel it from Plan & billing first.
               {shopifyCancelledOnDelete(activeOrganization) &&
                 " Your Shopify subscription will be cancelled."}
             </AlertDialogDescription>

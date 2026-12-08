@@ -4,7 +4,6 @@ import {
   KeyRound,
   LifeBuoy,
   LogOut,
-  Sparkles,
   UserRound
 } from "lucide-react";
 import Link from "next/link";
@@ -41,8 +40,8 @@ export function UserAvatar({
 }
 
 // The one account menu: in the Workspaces and Account top bars and the app
-// sidebar. Inside a workspace it also shows the plan ("Plan: Pro · Change"),
-// Plan & billing and Help; switching workspace lives in the sidebar.
+// sidebar. Inside a workspace it also shows "Plan & billing · Pro" and
+// Help; switching workspace lives in the sidebar.
 export function UserMenu({
   plan,
   side = "bottom",
@@ -50,8 +49,8 @@ export function UserMenu({
   trigger,
   triggerLabel
 }: {
-  /** The workspace's plan, inside a workspace. */
-  plan?: { label: string; changeLabel: string; onChange: () => void };
+  /** The workspace's plan, inside a workspace: "Basic (trial, 4 days left)". */
+  plan?: { label: string };
   side?: "top" | "bottom" | "right";
   align?: "start" | "end";
   /** Custom trigger content; defaults to avatar + name + chevron. */
@@ -109,19 +108,15 @@ export function UserMenu({
         {plan && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={plan.onChange}>
-              <Sparkles className="size-4" />
-              <span className="min-w-0 flex-1 truncate">
-                Plan: <span className="font-medium">{plan.label}</span>
-              </span>
-              <span className="shrink-0 text-xs font-medium text-primary">
-                {plan.changeLabel}
-              </span>
-            </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link href="/settings/billing">
                 <CreditCard className="size-4" />
-                Plan &amp; billing
+                <span className="min-w-0 flex-1">
+                  Plan &amp; billing
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {plan.label}
+                  </span>
+                </span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>

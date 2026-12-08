@@ -34,7 +34,17 @@ const normalizeBillingProfile = (profile: BillingProfile): BillingProfile => ({
   gstin: profile.gstin?.trim().toUpperCase() || ""
 });
 
-export default function BillingProfileForm() {
+/**
+ * The invoice details (GST billing profile). Saves itself; `onSaved` runs
+ * after a save (the dialog closes, a checkout carries on).
+ */
+export default function BillingProfileForm({
+  onSaved,
+  saveLabel = "Save invoice details"
+}: {
+  onSaved?: () => void;
+  saveLabel?: string;
+} = {}) {
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState<BillingProfile>(emptyBillingProfile);
   const [touched, setTouched] = useState(false);
@@ -65,9 +75,11 @@ export default function BillingProfileForm() {
     mutationFn: (payload: BillingProfile) => updateBillingProfile(payload),
     meta: { showToast: false },
     onSuccess: () => {
-      toast.success("Billing profile updated.");
+      toast.success("Invoice details saved.");
       setTouched(false);
       queryClient.invalidateQueries({ queryKey: ["billing-profile"] });
+      queryClient.invalidateQueries({ queryKey: ["store-addon-offer"] });
+      onSaved?.();
     }
   });
 
@@ -195,7 +207,7 @@ export default function BillingProfileForm() {
         disabled={isSaving || (touched && hasErrors)}
         onClick={() => saveProfile(normalizeBillingProfile(profile))}
       >
-        Save billing profile
+        {saveLabel}
       </Button>
     </div>
   );

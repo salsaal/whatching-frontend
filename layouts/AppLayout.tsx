@@ -20,10 +20,11 @@ import {
   formatDate,
   getDaysUntil,
   getComplimentaryNotice,
-  getPaymentState,
-  getPlanByTier
+  getPaymentState
 } from "@/lib/billing";
 import { AppBannerKind, pickAppBanner } from "@/lib/appBanner";
+import { getTrialEndingNotice, planMenuLabel } from "@/lib/planStatus";
+import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { toggleSidebar, useSidebarCollapsed } from "@/lib/sidebarState";
 import { cn } from "@/lib/utils";
 import { isWorkspacePaused } from "@/lib/workspacePause";
@@ -113,10 +114,6 @@ export default function AppLayout({
   // becomes a full-height column and the page fits under it.
   const isPaused = isWorkspacePaused(activeOrganization);
   const pausedOnFullPage = isPaused && hideHeader;
-  const currentPlanName = getPlanByTier(currentPlan)?.name || currentPlan;
-  const planChipLabel = isNoPlan
-    ? "No plan"
-    : `${currentPlanName}${paymentState === "grace" ? " · Payment failed" : ""}`;
   // Checkout and congratulations are mid-payment; plans and billing render
   // the same notice in their own layout.
   const shouldShowPaymentFailedBanner = ![
@@ -127,10 +124,11 @@ export default function AppLayout({
   ].includes(router.pathname);
   const canceledWithAccess =
     isSubscriptionCanceledWithAccess(activeOrganization);
+  // Plans and Plan & billing say it in their own status line.
   const shouldShowCancelledPlanBanner =
     router.pathname === "/overview" ||
-    router.pathname === "/plans" ||
-    router.pathname.startsWith("/settings");
+    (router.pathname.startsWith("/settings") &&
+      router.pathname !== "/settings/billing");
   const cancelBannerKey =
     activeOrgId && activeOrganization?.subscriptionCurrentPeriodEnd
       ? `whatching:dismissed-cancel-banner:${activeOrgId}:${activeOrganization.subscriptionCurrentPeriodEnd}`
@@ -288,12 +286,9 @@ export default function AppLayout({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sidebarOverlay]);
   const crumbs = breadcrumbFor(router.pathname);
-  // "Plan: Pro · Change" in the account menu (Shopify: manage it there).
-  const planMenu = {
-    label: planChipLabel,
-    changeLabel: planPrompt.label(isNoPlan ? "Choose" : "Change"),
-    onChange: planPrompt.open
-  };
+  // "Plan & billing · Basic (trial, 4 days left)" in the account menu.
+  const planMenu = { label: planMenuLabel(activeOrganization) };
+  const trialEnding = getTrialEndingNotice(activeOrganization);
 
   // One banner at a time, the most urgent first. Pausing shows on the
   // full-screen pages too; the rest only with the top bar.
@@ -317,6 +312,7 @@ export default function AppLayout({
     whatsappNeedsConnecting,
     paymentFailed: shouldShowPaymentFailedBanner && paymentState !== "ok",
     cancelled: showCancelledBanner,
+    trialEnding: Boolean(trialEnding),
     freeEnding: Boolean(freeEnding),
     noPlan: showNoPlanBanner
   });
@@ -359,14 +355,11 @@ export default function AppLayout({
             ? ` (${daysUntilAccessEnds} day${daysUntilAccessEnds === 1 ? "" : "s"} left).`
             : "."}
         </p>
-        <Button
-          type="button"
-          size="sm"
-          className="h-8 shrink-0"
-          onClick={planPrompt.open}
-        >
-          {planPrompt.label("Renew plan")}
-        </Button>
+        {isOwner && (
+          <Button asChild size="sm" className="h-8 shrink-0">
+            <Link href="/settings/billing">Keep my plan</Link>
+          </Button>
+        )}
         <Button
           type="button"
           size="icon"
@@ -379,22 +372,52 @@ export default function AppLayout({
         </Button>
       </div>
     ),
+    trialEnding: () => (
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:flex-row sm:items-center">
+        <AlertCircle className="hidden size-4 shrink-0 text-amber-600 sm:block" />
+        <p className="min-w-0 flex-1">
+          Your {trialEnding?.planName} trial ends on{" "}
+          <span className="font-semibold">
+            {formatDate(trialEnding?.endsAt)}
+          </span>
+          . Nothing is charged unless you subscribe.
+          {!isOwner && " Ask your workspace owner to subscribe."}
+        </p>
+        {isOwner && trialEnding && (
+          <Button asChild size="sm" className="h-8 shrink-0">
+            <Link href={`/checkout?tier=${trialEnding.tier}&intent=subscribe`}>
+              Subscribe to {trialEnding.planName}
+            </Link>
+          </Button>
+        )}
+      </div>
+    ),
     freeEnding: () => (
       <div className="mx-auto flex max-w-7xl items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
         <AlertCircle className="size-4 shrink-0 text-amber-600" />
         <p className="min-w-0 flex-1">
-          Your free {freeEnding?.planName} access ends on{" "}
+          Your free {freeEnding?.planName} plan ends on{" "}
           <span className="font-semibold">{formatDate(freeEnding?.until)}</span>
-          . Choose a plan to keep everything running.
+          .{" "}
+          {isShopifyLinked(activeOrganization)
+            ? "Choose a plan in Shopify to keep everything running."
+            : "Contact us to switch to a paid plan."}
         </p>
-        <Button
-          type="button"
-          size="sm"
-          className="h-8 shrink-0"
-          onClick={planPrompt.open}
-        >
-          {planPrompt.label("Choose a plan")}
-        </Button>
+        {isOwner &&
+          (isShopifyLinked(activeOrganization) ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 shrink-0"
+              onClick={planPrompt.open}
+            >
+              {planPrompt.label("Choose a plan")}
+            </Button>
+          ) : (
+            <Button asChild size="sm" className="h-8 shrink-0">
+              <Link href="/settings/help?category=billing">Contact us</Link>
+            </Button>
+          ))}
       </div>
     ),
     noPlan: () => (

@@ -1,37 +1,31 @@
 "use client";
 
-import {
-  AlertTriangle,
-  Building2,
-  CalendarClock,
-  Download,
-  ReceiptText,
-  RefreshCw,
-  RotateCcw,
-  TimerReset,
-  XCircle
-} from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
+import { Download, ExternalLink, Mail } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { getDashboardAnalytics } from "@/client-api/functions/analytics";
 import {
   cancelSubscription,
   downloadInvoicePdf,
   getBillingHistory,
+  getBillingSummary,
   listInvoices,
-  resumeSubscription,
   retryInvoice,
   syncBillingSubscription
 } from "@/client-api/functions/organizations";
-import { Invoice } from "@/client-api/types/organizations.type";
-import BillingProfileForm from "@/components/billing/BillingProfileForm";
+import type {
+  Invoice,
+  UpcomingPayment
+} from "@/client-api/types/organizations.type";
+import { InvoiceDetailsLine } from "@/components/billing/InvoiceDetails";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
-import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
-import { ShopifyBilledCard } from "@/components/billing/ShopifyBilledCard";
 import { StoreAddonCard } from "@/components/billing/StoreAddonCard";
-import { Badge } from "@/components/ui/badge";
+import { SettingsBackLink } from "@/components/settings/SettingsBackLink";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,248 +34,554 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger
+  AlertDialogTitle
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from "@/components/ui/table";
-import { SettingsBackLink } from "@/components/settings/SettingsBackLink";
-import { QueryErrorState } from "@/components/shared/QueryErrorState";
+import { planPriceParts, useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { usePlanActions } from "@/hooks/usePlanActions";
 import AppLayout from "@/layouts/AppLayout";
 import {
-  calculatePlanTotals,
-  formatCurrency,
   formatDate,
-  getDaysUntil,
-  getPlanByTier,
-  getPrepaidUpgrade,
-  getOrganizationStatusLabel,
-  getPaymentState,
-  hasAuthorizedReplacement,
+  formatPaise,
+  getPendingReplacement,
   humanizeBillingMessage,
-  isAdminGrantedPlan,
-  isSubscriptionCanceledWithAccess
+  isAdminGrantedPlan
 } from "@/lib/billing";
-import { isShopifyBilled } from "@/lib/shopifyBilling";
+import {
+  mergePayments,
+  PAYMENT_STATUS_TEXT,
+  type PaymentRow
+} from "@/lib/billingPayments";
+import { formatCount } from "@/lib/displayFormat";
+import { getPlanStatus, type PlanStatus } from "@/lib/planStatus";
+import { isShopifyBilled, isShopifyLinked } from "@/lib/shopifyBilling";
+import { cn, formatTokenCount } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
-function BillingSkeleton() {
+const errorText = (error: unknown, fallback: string) =>
+  humanizeBillingMessage(
+    (error as AxiosError<{ message?: string }>).response?.data?.message ||
+      fallback
+  );
+
+function Section({
+  title,
+  children,
+  className
+}: {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="space-y-3 rounded-lg bg-white p-4 shadow-xs">
-      {Array.from({ length: 5 }).map((_, index) => (
-        <div key={index} className="grid gap-3 sm:grid-cols-4">
-          <Skeleton className="h-5" />
-          <Skeleton className="h-5" />
-          <Skeleton className="h-5" />
-          <Skeleton className="h-5" />
+    <section
+      className={cn(
+        "rounded-lg border bg-white p-4 shadow-xs sm:p-5",
+        className
+      )}
+    >
+      <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+
+const TONE_CLASS: Record<PlanStatus["tone"], string> = {
+  neutral: "text-muted-foreground",
+  amber: "rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-950",
+  red: "rounded-md border border-red-200 bg-red-50 p-3 text-red-950"
+};
+
+/** "₹2,499 + ₹449.82 GST", or "Pro plan ₹4,718.82 + Store add-on ₹499". */
+const usePaymentHint = (payment?: UpcomingPayment | null) => {
+  const { plans } = useBillingPlans();
+  if (!payment) return null;
+  if (payment.items.length > 1) {
+    return payment.items
+      .map((item) => `${item.label} ${formatPaise(item.amountPaise)}`)
+      .join(" + ");
+  }
+  const item = payment.items[0];
+  if (item?.kind !== "plan") return null;
+  const plan = plans.find((candidate) =>
+    item.label.toLowerCase().startsWith(candidate.name.toLowerCase())
+  );
+  const parts = planPriceParts(plan);
+  return parts && parts.chargePaise === item.amountPaise
+    ? `${formatPaise(parts.pricePaise)} + ${formatPaise(parts.gstPaise)} GST`
+    : null;
+};
+
+function YourPlan({
+  plan,
+  next,
+  isSummaryLoading,
+  onResume,
+  onKeepCurrent,
+  isBusy
+}: {
+  plan: PlanStatus;
+  next: UpcomingPayment | null;
+  isSummaryLoading: boolean;
+  onResume: () => void;
+  onKeepCurrent: (tier: "basic" | "pro") => void;
+  isBusy: boolean;
+}) {
+  const hint = usePaymentHint(next);
+  const action = plan.action;
+  const button = (() => {
+    if (!action) return null;
+    if (action.kind === "link") {
+      return (
+        <Button asChild size="sm" className="shrink-0">
+          <Link href={action.href}>{action.label}</Link>
+        </Button>
+      );
+    }
+    if (action.kind === "external") {
+      return (
+        <Button asChild size="sm" className="shrink-0">
+          <a href={action.href} target="_blank" rel="noreferrer">
+            {action.label}
+            <ExternalLink className="size-4" />
+          </a>
+        </Button>
+      );
+    }
+    return (
+      <Button
+        size="sm"
+        className="shrink-0"
+        isLoading={isBusy}
+        disabled={isBusy}
+        onClick={() =>
+          action.kind === "resume" ? onResume() : onKeepCurrent(action.tier)
+        }
+      >
+        {action.label}
+      </Button>
+    );
+  })();
+  // The main button sits with the note when there's one; "Change plan"
+  // alone sits next to the name.
+  const buttonByName = !plan.note;
+
+  return (
+    <Section title="Your plan">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-baseline gap-x-2 font-heading text-2xl font-semibold">
+            {plan.planName}
+            {plan.tag && (
+              <span className="text-sm font-medium text-muted-foreground">
+                {plan.tag}
+              </span>
+            )}
+          </p>
+          {isSummaryLoading ? (
+            <Skeleton className="mt-2 h-5 w-48" />
+          ) : next ? (
+            <p className="mt-1 text-sm">
+              <span className="font-medium">
+                {next.totalPaise !== null
+                  ? `${formatPaise(next.totalPaise)} on ${formatDate(next.date)}`
+                  : `Next payment on ${formatDate(next.date)}`}
+              </span>
+              {hint && <span className="text-muted-foreground"> ({hint})</span>}
+            </p>
+          ) : null}
+        </div>
+        {buttonByName && button}
+      </div>
+      {plan.note && (
+        <div
+          className={cn(
+            "mt-3 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between",
+            TONE_CLASS[plan.tone]
+          )}
+        >
+          <p>{plan.note}</p>
+          {button}
+        </div>
+      )}
+      {plan.canChangePlan &&
+        !(action?.kind === "link" && action.href === "/plans") && (
+          <Link
+            href="/plans"
+            className="mt-3 inline-block text-sm font-medium text-primary hover:underline"
+          >
+            Compare plans
+          </Link>
+        )}
+    </Section>
+  );
+}
+
+function WhatYouPay({ payments }: { payments: UpcomingPayment[] }) {
+  return (
+    <div className="divide-y">
+      {payments.map((payment) => (
+        <div key={payment.date} className="py-2 first:pt-0 last:pb-0">
+          {payment.items.map((item) => (
+            <div
+              key={item.label}
+              className="flex items-baseline justify-between gap-3 py-1 text-sm"
+            >
+              <span>
+                {item.label}
+                {payment.items.length === 1 && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · next {formatDate(payment.date)}
+                  </span>
+                )}
+                {item.kind === "store_addon" && (
+                  <span className="ml-2">
+                    <StoreAddonCard cancelOnly />
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 tabular-nums">
+                {item.amountPaise !== null
+                  ? formatPaise(item.amountPaise)
+                  : "—"}
+              </span>
+            </div>
+          ))}
+          {payment.items.length > 1 && (
+            <div className="flex items-baseline justify-between gap-3 border-t py-1 text-sm font-medium">
+              <span>Together on {formatDate(payment.date)}</span>
+              <span className="shrink-0 tabular-nums">
+                {payment.totalPaise !== null
+                  ? formatPaise(payment.totalPaise)
+                  : "—"}
+              </span>
+            </div>
+          )}
         </div>
       ))}
     </div>
   );
 }
 
-export default function BillingSettingsPage() {
+function UsageRow({
+  label,
+  value,
+  extra
+}: {
+  label: string;
+  value: string;
+  extra?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right">
+        {value}
+        {extra}
+      </span>
+    </div>
+  );
+}
+
+const ofLimit = (used: number, limit: number | null, unit = "") =>
+  limit === null
+    ? `${formatCount(used)}${unit} · no limit`
+    : `${formatCount(used)} of ${formatCount(limit)}${unit}`;
+
+function WhatsIncluded() {
+  const organizationId = useOrganizationStore(
+    (state) => state.activeOrganization?._id
+  );
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["billing-usage", organizationId],
+    queryFn: () => getDashboardAnalytics({ range: "7d" }),
+    enabled: Boolean(organizationId)
+  });
+  const usage = data?.data.dashboard.planUsage;
+
+  if (isLoading) {
+    return (
+      <div className="space-y-2">
+        <Skeleton className="h-5" />
+        <Skeleton className="h-5" />
+        <Skeleton className="h-5" />
+      </div>
+    );
+  }
+  if (isError || !usage) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Usage couldn&apos;t be loaded right now.
+      </p>
+    );
+  }
+  return (
+    <div className="divide-y">
+      <UsageRow
+        label="Broadcast list"
+        value={ofLimit(
+          usage.contacts.broadcastEligible,
+          usage.contacts.limit,
+          " contacts"
+        )}
+      />
+      <UsageRow
+        label="Team members"
+        value={`${ofLimit(usage.agents.used, usage.agents.limit)}, plus you`}
+      />
+      <UsageRow
+        label="WhatsApp numbers"
+        value={ofLimit(
+          usage.whatsappPhoneNumbers.used,
+          usage.whatsappPhoneNumbers.limit
+        )}
+      />
+      <UsageRow
+        label="AI tokens"
+        value={
+          usage.aiTokens.limit === null
+            ? `${formatTokenCount(usage.aiTokens.used)} · no limit`
+            : `${formatTokenCount(usage.aiTokens.used)} of ${formatTokenCount(usage.aiTokens.limit)}`
+        }
+        extra={
+          <>
+            {usage.aiTokens.resetsAt && (
+              <span className="text-muted-foreground">
+                {" "}
+                · resets {formatDate(usage.aiTokens.resetsAt)}
+              </span>
+            )}{" "}
+            <Link
+              href="/bot/ai#usage"
+              className="font-medium whitespace-nowrap text-primary hover:underline"
+            >
+              Buy more
+            </Link>
+          </>
+        }
+      />
+      <UsageRow
+        label="Instagram"
+        value={usage.features.instagramIntegration ? "Included" : "On Pro"}
+      />
+    </div>
+  );
+}
+
+function PaymentsAndInvoices({ shopifyBilled }: { shopifyBilled: boolean }) {
+  const organizationId = useOrganizationStore(
+    (state) => state.activeOrganization?._id
+  );
+  const [showAll, setShowAll] = useState(false);
+  const history = useQuery({
+    queryKey: ["billing-history", organizationId],
+    queryFn: () => getBillingHistory(),
+    enabled: Boolean(organizationId),
+    refetchOnMount: "always"
+  });
+  const invoices = useQuery({
+    queryKey: ["invoices", organizationId],
+    queryFn: () => listInvoices(),
+    enabled: Boolean(organizationId),
+    refetchOnMount: "always"
+  });
+
+  const { mutate: download, isPending: isDownloading } = useMutation({
+    mutationFn: (invoice: Invoice) => downloadInvoicePdf(invoice._id),
+    meta: { showToast: false },
+    onSuccess: (blob, invoice) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${invoice.invoiceNumber}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    },
+    onError: () => toast.error("The invoice couldn't be downloaded.")
+  });
+  const { mutate: emailAgain, isPending: isEmailing } = useMutation({
+    mutationFn: (invoice: Invoice) => retryInvoice(invoice._id),
+    meta: { showToast: false },
+    onSuccess: () => {
+      toast.success("We'll email the invoice again.");
+      invoices.refetch();
+    },
+    onError: (error) =>
+      toast.error(errorText(error, "The invoice couldn't be emailed."))
+  });
+
+  if (history.isLoading || invoices.isLoading) {
+    return (
+      <div className="space-y-2">
+        <Skeleton className="h-10" />
+        <Skeleton className="h-10" />
+      </div>
+    );
+  }
+  if (history.isError && invoices.isError) {
+    return <QueryErrorState message="Payments couldn't be loaded." />;
+  }
+
+  const rows = mergePayments(
+    history.data?.data.transactions || [],
+    invoices.data?.data.invoices || []
+  );
+  const shown = showAll ? rows : rows.slice(0, 6);
+
+  return (
+    <div>
+      {rows.length ? (
+        <ul className="divide-y">
+          {shown.map((row: PaymentRow) => (
+            <li
+              key={row.id}
+              className="flex items-start justify-between gap-3 py-2 text-sm"
+            >
+              <div className="min-w-0">
+                <p className="break-words">{row.label}</p>
+                <p className="text-xs text-muted-foreground">
+                  {formatDate(row.date)}
+                  {row.invoice ? ` · ${row.invoice.invoiceNumber}` : ""}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                <span className="font-medium tabular-nums">
+                  {formatPaise(Math.round(row.amount * 100))}
+                </span>
+                <span
+                  className={cn(
+                    "text-xs",
+                    row.status === "failed"
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {PAYMENT_STATUS_TEXT[row.status]}
+                </span>
+                {row.invoice && (
+                  <span className="flex items-center gap-3 text-xs">
+                    <button
+                      type="button"
+                      className="inline-flex cursor-pointer items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+                      disabled={isDownloading}
+                      onClick={() => download(row.invoice as Invoice)}
+                    >
+                      <Download className="size-3.5" />
+                      PDF
+                    </button>
+                    {row.invoice.status === "failed" && (
+                      <button
+                        type="button"
+                        className="inline-flex cursor-pointer items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+                        disabled={isEmailing}
+                        onClick={() => emailAgain(row.invoice as Invoice)}
+                      >
+                        <Mail className="size-3.5" />
+                        Email again
+                      </button>
+                    )}
+                  </span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">No payments yet.</p>
+      )}
+      {rows.length > shown.length && (
+        <button
+          type="button"
+          className="mt-2 cursor-pointer text-sm font-medium text-primary hover:underline"
+          onClick={() => setShowAll(true)}
+        >
+          Show all {formatCount(rows.length)}
+        </button>
+      )}
+      {shopifyBilled && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          What Shopify charges is on your Shopify bill.
+        </p>
+      )}
+      {!shopifyBilled && <InvoiceDetailsLine className="mt-4 border-t pt-3" />}
+    </div>
+  );
+}
+
+export default function PlanAndBillingPage() {
   const queryClient = useQueryClient();
-  const activeOrganization = useOrganizationStore(
+  const organization = useOrganizationStore(
     (state) => state.activeOrganization
   );
   const upsertOrganization = useOrganizationStore(
     (state) => state.upsertOrganization
   );
   const { isOwner, isLoading: isMembershipLoading } = useCurrentMembership();
+  const [confirm, setConfirm] = useState<"cancel" | null>(null);
+  const organizationId = organization?._id;
 
-  const {
-    data,
-    isLoading,
-    isError: isBillingHistoryError,
-    refetch
-  } = useQuery({
-    queryKey: ["billing-history", activeOrganization?._id],
-    queryFn: getBillingHistory,
-    enabled: Boolean(activeOrganization?._id) && isOwner,
+  const summary = useQuery({
+    queryKey: ["billing-summary", organizationId],
+    queryFn: () => getBillingSummary(),
+    enabled: Boolean(organizationId) && isOwner,
     refetchOnMount: "always"
   });
+  const payments = summary.data?.data.upcoming.payments || [];
+  const next = summary.data?.data.upcoming.next || null;
 
-  const {
-    data: invoicesData,
-    isLoading: isLoadingInvoices,
-    isError: isInvoicesError
-  } = useQuery({
-    queryKey: ["invoices", activeOrganization?._id],
-    queryFn: listInvoices,
-    enabled: Boolean(activeOrganization?._id) && isOwner,
-    refetchOnMount: "always"
-  });
-
-  const { mutate: cancelSubscriptionMutate, isPending: isCancelling } =
-    useMutation({
-      mutationFn: cancelSubscription,
-      onSuccess: (res) => {
-        if (res.data?.organization) {
-          upsertOrganization(res.data.organization);
-        }
-        toast.success(res.message);
-        refetch();
-        queryClient.invalidateQueries({
-          queryKey: ["organization", activeOrganization?._id]
-        });
-      }
+  const refresh = () => {
+    queryClient.invalidateQueries({
+      queryKey: ["organization", organizationId]
     });
+    queryClient.invalidateQueries({ queryKey: ["billing-summary"] });
+  };
 
-  const { mutate: resumeSubscriptionMutate, isPending: isResuming } =
-    useMutation({
-      mutationFn: resumeSubscription,
-      meta: { showToast: false },
-      onSuccess: (res) => {
-        upsertOrganization(res.data.organization);
-        toast.success(
-          res.data.requiresAuthorization
-            ? `Your ${getPlanByTier(res.data.planTier)?.name || "current"} plan stays active until ${formatDate(res.data.effectiveAt)}. Authorise the new subscription now so it takes over automatically at that date, otherwise your plan will end as scheduled.`
-            : humanizeBillingMessage(res.message)
-        );
-        queryClient.invalidateQueries({
-          queryKey: ["organization", activeOrganization?._id]
-        });
-        if (res.data.paymentUrl) {
-          window.open(res.data.paymentUrl, "_blank", "noopener,noreferrer");
-        }
-      },
-      onError: (error: AxiosError<{ message?: string }>) => {
-        toast.error(
-          humanizeBillingMessage(
-            error.response?.data?.message ||
-              "Could not resume the subscription. Please try again."
-          )
-        );
-      }
-    });
-
-  const { mutate: syncSubscriptionMutate, isPending: isSyncing } = useMutation({
-    mutationFn: syncBillingSubscription,
+  // The status is checked when the page opens, so there's no Refresh
+  // button: only for a workspace with a subscription to check.
+  const hasSubscription = Boolean(
+    organization?.razorpaySubscriptionId ||
+      organization?.pendingRazorpaySubscriptionId
+  );
+  const syncedFor = useRef<string | null>(null);
+  const { mutate: sync } = useMutation({
+    mutationFn: () => syncBillingSubscription(),
     meta: { showToast: false },
     onSuccess: (res) => {
       upsertOrganization(res.data.organization);
-      toast.success("Billing status refreshed.");
-      refetch();
+      queryClient.invalidateQueries({ queryKey: ["billing-summary"] });
     }
   });
+  useEffect(() => {
+    if (!isOwner || !organizationId || !hasSubscription) return;
+    if (isShopifyLinked(organization)) return;
+    if (syncedFor.current === organizationId) return;
+    syncedFor.current = organizationId;
+    sync();
+  }, [hasSubscription, isOwner, organization, organizationId, sync]);
 
-  const { mutate: retryInvoiceMutate, isPending: isRetryingInvoice } =
-    useMutation({
-      mutationFn: retryInvoice,
-      meta: { invalidateQueries: ["invoices", activeOrganization?._id] }
-    });
+  const planActions = usePlanActions();
 
-  const { mutate: downloadInvoice, isPending: isDownloadingInvoice } =
-    useMutation({
-      mutationFn: (invoice: Invoice) => downloadInvoicePdf(invoice._id),
-      meta: { showToast: false },
-      onSuccess: (blob, invoice) => {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${invoice.invoiceNumber}.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-      },
-      onError: () => {
-        toast.error("Unable to download invoice.");
-      }
-    });
-
-  // Shopify bills this workspace: no Razorpay buttons at all (Shopify App
-  // Store rule 1.2.1), one card that points to Shopify instead.
-  const shopifyBilled = isShopifyBilled(activeOrganization);
-  const transactions = data?.data.transactions || [];
-  const invoices = invoicesData?.data.invoices || [];
-  const plan = getPlanByTier(activeOrganization?.planTier);
-  // A plan the Whatching team granted has no Razorpay subscription and no
-  // monthly charge.
-  const isGranted = isAdminGrantedPlan(activeOrganization);
-  const monthlyPrice =
-    typeof plan?.monthlyPrice === "number" ? plan.monthlyPrice : null;
-  const totals =
-    monthlyPrice !== null && !isGranted
-      ? calculatePlanTotals(monthlyPrice)
-      : null;
-  const grantedUntil = formatDate(
-    activeOrganization?.subscriptionCurrentPeriodEnd
-  );
-  const canceledWithAccess =
-    isSubscriptionCanceledWithAccess(activeOrganization);
-  const daysUntilPeriodEnd = getDaysUntil(
-    activeOrganization?.subscriptionCurrentPeriodEnd
-  );
-  const isActiveSubscription =
-    activeOrganization?.subscriptionStatus === "active" &&
-    !activeOrganization?.subscriptionCancelAtPeriodEnd;
-  const isTrialing = activeOrganization?.subscriptionStatus === "trialing";
-  // A trial never creates a Razorpay subscription, so a pure-trial org has
-  // no razorpaySubscriptionId yet -- it can still end its trial early, so
-  // that case must not require one. Mirrors the backend's own guard in
-  // cancelMySubscription.
-  const canCancel =
-    Boolean(activeOrganization) &&
-    activeOrganization?.planTier !== "none" &&
-    !activeOrganization?.subscriptionCancelAtPeriodEnd &&
-    (Boolean(activeOrganization?.razorpaySubscriptionId) ||
-      Boolean(activeOrganization?.pendingRazorpaySubscriptionCheckoutUrl) ||
-      isTrialing);
-  const isTrialWithoutSubscription =
-    isTrialing &&
-    !activeOrganization?.razorpaySubscriptionId &&
-    !activeOrganization?.pendingRazorpaySubscriptionCheckoutUrl;
-  // When a plan change is already queued (a replacement subscription
-  // awaiting/at authorization), the backend's cancel endpoint cancels THAT
-  // pending change first, not the currently active plan -- the button and
-  // dialog need to say so, or a user trying to cancel their whole
-  // subscription is surprised to find only the queued change was affected.
-  const hasPendingReplacement = Boolean(
-    activeOrganization?.pendingRazorpaySubscriptionId
-  );
-  // pendingRazorpaySubscriptionCheckoutUrl stays populated even after the
-  // customer has paid the mandate charge (it's only cleared once the plan
-  // actually switches over) -- so it alone can't tell us whether action is
-  // still needed. `pendingRazorpaySubscriptionStatus` can: 'authenticated'
-  // means the payment already cleared and we're just waiting on the date.
-  // After an autopay upgrade is paid, Pro already applies; the scheduled
-  // change only moves the autopay over at the next renewal.
-  const prepaidUpgrade = getPrepaidUpgrade(activeOrganization);
-  const paymentState = getPaymentState(activeOrganization);
-  // When an authorised replacement takes over, the next charge is the new
-  // plan's, on the day it starts.
-  const replacementPlan = hasAuthorizedReplacement(activeOrganization)
-    ? getPlanByTier(
-        activeOrganization?.pendingRazorpaySubscriptionTier || undefined
-      )
-    : null;
-  const replacementTotals =
-    typeof replacementPlan?.monthlyPrice === "number"
-      ? calculatePlanTotals(replacementPlan.monthlyPrice)
-      : null;
-  const replacementStartsAt = replacementPlan
-    ? activeOrganization?.pendingRazorpaySubscriptionStartsAt ||
-      activeOrganization?.scheduledPlanChangeAt
-    : null;
-  const pendingReplacementNeedsAuthorization =
-    Boolean(activeOrganization?.pendingRazorpaySubscriptionCheckoutUrl) &&
-    activeOrganization?.pendingRazorpaySubscriptionStatus !== "authenticated";
+  const { mutate: cancel, isPending: isCancelling } = useMutation({
+    mutationFn: () => cancelSubscription(),
+    meta: { showToast: false },
+    onSuccess: (res) => {
+      if (res.data?.organization) upsertOrganization(res.data.organization);
+      toast.success(humanizeBillingMessage(res.message));
+      refresh();
+    },
+    onError: (error) =>
+      toast.error(errorText(error, "That didn't work. Please try again."))
+  });
 
   if (!isMembershipLoading && !isOwner) {
     return (
       <AppLayout>
-        <div className="mx-auto max-w-6xl space-y-6">
+        <div className="mx-auto max-w-3xl space-y-6">
           <SettingsBackLink />
           <OwnerOnlyNotice />
         </div>
@@ -289,526 +589,147 @@ export default function BillingSettingsPage() {
     );
   }
 
+  const plan = getPlanStatus(organization);
+  const linked = isShopifyLinked(organization);
+  // A paid add-on is a line in "What you pay"; its row would repeat it.
+  const addonInPayments = payments.some((payment) =>
+    payment.items.some((item) => item.kind === "store_addon")
+  );
+  const shopifyBilled = isShopifyBilled(organization);
+  const hasPlan = !["no_plan", "ended", "free_ended"].includes(plan.key);
+  const pending = getPendingReplacement(organization);
+
+  // The quiet link at the bottom: end the trial, cancel the plan, or cancel
+  // a plan change still waiting for approval (the backend cancels that
+  // first). Not for a free plan, Shopify, or a change already approved.
+  const isTrialing = organization?.subscriptionStatus === "trialing";
+  const trialOnly =
+    isTrialing &&
+    !organization?.razorpaySubscriptionId &&
+    !organization?.pendingRazorpaySubscriptionCheckoutUrl;
+  const canCancel =
+    hasPlan &&
+    !linked &&
+    !isAdminGrantedPlan(organization) &&
+    plan.key !== "cancelled" &&
+    plan.key !== "enterprise" &&
+    !pending?.approved &&
+    (Boolean(organization?.razorpaySubscriptionId) ||
+      Boolean(pending?.checkoutUrl) ||
+      isTrialing);
+  const cancelKind: "trial" | "change" | "plan" = trialOnly
+    ? "trial"
+    : pending && !pending.approved
+      ? "change"
+      : "plan";
+  const cancelText = {
+    trial: {
+      link: "End trial",
+      title: "End your free trial now?",
+      body: "Paid features stop right away, not when the trial ends. You can subscribe any time.",
+      confirm: "End trial",
+      keep: "Keep the trial"
+    },
+    change: {
+      link: "Cancel the plan change",
+      title: "Cancel the plan change?",
+      body: `This cancels the change to ${pending?.tier === "basic" ? "Basic" : "Pro"} only. Your ${plan.planName} plan carries on as it is.`,
+      confirm: "Cancel the change",
+      keep: "Keep the change"
+    },
+    plan: {
+      link: "Cancel plan",
+      title: `Cancel ${plan.planName}?`,
+      body: `${plan.planName} keeps working until ${formatDate(organization?.subscriptionCurrentPeriodEnd)}, then stops. You can keep it any time before then.`,
+      confirm: "Cancel plan",
+      keep: `Keep ${plan.planName}`
+    }
+  }[cancelKind];
+
   return (
     <AppLayout>
-      <div className="mx-auto max-w-7xl space-y-6">
+      <div className="mx-auto max-w-3xl space-y-4">
         <SettingsBackLink />
-        <section className="flex flex-col gap-4 rounded-lg bg-white p-5 shadow-xs lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="text-sm font-medium text-primary">Settings</p>
-            <h1 className="mt-1 font-heading text-3xl font-semibold">
-              Billing settings
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Review billing activity and manage your active subscription.
-            </p>
-          </div>
+        <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
+          Plan &amp; billing
+        </h1>
 
-          {!shopifyBilled && (
-            <div className="flex flex-col gap-2 lg:items-end">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  disabled={!activeOrganization || isSyncing}
-                  onClick={() => syncSubscriptionMutate()}
-                >
-                  {isSyncing ? (
-                    <RefreshCw className="size-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="size-4" />
-                  )}
-                  Refresh status
-                </Button>
+        <YourPlan
+          plan={plan}
+          next={next}
+          isSummaryLoading={summary.isLoading}
+          onResume={planActions.resume}
+          onKeepCurrent={planActions.keepCurrent}
+          isBusy={planActions.isBusy}
+        />
 
-                {canceledWithAccess && (
-                  <Button
-                    variant="outline"
-                    disabled={isResuming}
-                    title="Undo the scheduled cancellation and keep this plan"
-                    onClick={() => resumeSubscriptionMutate()}
-                  >
-                    {isResuming ? (
-                      <RefreshCw className="size-4 animate-spin" />
-                    ) : (
-                      <RotateCcw className="size-4" />
-                    )}
-                    Resume subscription
-                  </Button>
-                )}
-
-                {!canceledWithAccess && (
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className="text-destructive hover:text-destructive"
-                        title={
-                          isGranted
-                            ? "Your plan is managed by the Whatching team, so there is no subscription to cancel."
-                            : isTrialWithoutSubscription
-                              ? "End your free trial immediately"
-                              : hasPendingReplacement
-                                ? "Cancel the pending plan change"
-                                : "Stop renewal at the end of the current billing period"
-                        }
-                        disabled={
-                          !canCancel || isCancelling || Boolean(replacementPlan)
-                        }
-                      >
-                        <XCircle className="size-4" />
-                        {isTrialWithoutSubscription
-                          ? "End trial"
-                          : hasPendingReplacement
-                            ? "Cancel pending plan change"
-                            : "Cancel subscription"}
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>
-                          {isTrialWithoutSubscription
-                            ? "End your free trial?"
-                            : hasPendingReplacement
-                              ? "Cancel the pending plan change?"
-                              : "Cancel subscription?"}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                          {isTrialWithoutSubscription
-                            ? "This ends your free trial immediately. Paid features stop working right away, not at the end of the trial period."
-                            : hasPendingReplacement
-                              ? `This cancels the queued change to ${activeOrganization?.pendingRazorpaySubscriptionTier === "basic" ? "Basic" : "Pro"} only. Your current ${activeOrganization?.planTier === "basic" ? "Basic" : "Pro"} plan keeps running as-is -- this does not cancel it.`
-                              : "Your subscription will remain active until the end of the current billing period. This action will stop renewal."}
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <div className="flex gap-3 rounded-sm bg-amber-50 p-3 text-sm text-amber-800">
-                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                        {isTrialWithoutSubscription
-                          ? "This cannot be undone. You can still subscribe to a paid plan at any time."
-                          : hasPendingReplacement
-                            ? "To cancel your active plan instead, wait for this pending change to resolve first."
-                            : "You can continue using paid features until the current cycle ends."}
-                      </div>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>
-                          {hasPendingReplacement
-                            ? "Keep the pending change"
-                            : "Keep subscription"}
-                        </AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => cancelSubscriptionMutate()}
-                          className="bg-destructive text-white hover:bg-destructive/90"
-                        >
-                          {isTrialWithoutSubscription
-                            ? "End trial"
-                            : hasPendingReplacement
-                              ? "Cancel pending plan change"
-                              : "Cancel subscription"}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                )}
+        {(payments.length > 0 || (hasPlan && !linked && !addonInPayments)) && (
+          <Section
+            title={payments.length ? "What you pay each month" : "Add-ons"}
+          >
+            {payments.length > 0 && <WhatYouPay payments={payments} />}
+            {hasPlan && !linked && !addonInPayments && (
+              <div className={cn(payments.length > 0 && "mt-3 border-t pt-3")}>
+                <StoreAddonCard />
               </div>
-              {isGranted && (
-                <p className="max-w-sm text-sm text-muted-foreground lg:text-right">
-                  Your plan is managed by the Whatching team, so there is no
-                  subscription to cancel. Contact support to change or end it.
-                </p>
-              )}
-              {replacementPlan && !canceledWithAccess && (
-                <p className="max-w-sm text-sm text-muted-foreground lg:text-right">
-                  Your plan change is already paid for and starts on{" "}
-                  {formatDate(replacementStartsAt)}. To cancel after that, use
-                  Cancel subscription then, or contact support.
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-
-        {shopifyBilled ? (
-          <ShopifyBilledCard />
-        ) : (
-          <>
-            <PaymentFailedNotice variant="card" />
-
-            {activeOrganization?.lastPlanChangeFailureReason ? (
-              <section className="flex gap-3 rounded-lg border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
-                <XCircle className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p className="font-medium">Your last plan change failed</p>
-                  <p className="mt-1">
-                    {humanizeBillingMessage(
-                      activeOrganization.lastPlanChangeFailureReason
-                    )}
-                  </p>
-                  {activeOrganization.lastPlanChangeFailureAt && (
-                    <p className="mt-1 text-xs text-destructive/70">
-                      {formatDate(activeOrganization.lastPlanChangeFailureAt)}
-                    </p>
-                  )}
-                </div>
-              </section>
-            ) : null}
-
-            {prepaidUpgrade ? (
-              <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
-                <span className="font-semibold">Pro</span>. Autopay switches to
-                Pro on{" "}
-                <span className="font-semibold">
-                  {formatDate(
-                    activeOrganization?.scheduledPlanChangeAt ||
-                      activeOrganization?.pendingRazorpaySubscriptionStartsAt ||
-                      prepaidUpgrade.until
-                  )}
-                </span>
-                .
-              </section>
-            ) : activeOrganization?.scheduledPlanTier &&
-              pendingReplacementNeedsAuthorization ? (
-              <section className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                <div>
-                  <p>
-                    You started switching to{" "}
-                    <span className="font-semibold capitalize">
-                      {activeOrganization.pendingRazorpaySubscriptionTier}
-                    </span>
-                    , but Razorpay needs a new payment authorization before it
-                    can take effect.
-                  </p>
-                  <p className="mt-1">
-                    Your current{" "}
-                    <span className="font-semibold capitalize">
-                      {activeOrganization.planTier}
-                    </span>{" "}
-                    plan keeps running as-is until you finish authorizing --
-                    nothing changes automatically. If you complete it in time,{" "}
-                    <span className="font-semibold capitalize">
-                      {activeOrganization.scheduledPlanTier}
-                    </span>{" "}
-                    takes over on{" "}
-                    <span className="font-semibold">
-                      {formatDate(activeOrganization.scheduledPlanChangeAt)}
-                    </span>
-                    .
-                  </p>
-                </div>
-                <div>
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      window.open(
-                        activeOrganization.pendingRazorpaySubscriptionCheckoutUrl ||
-                          undefined,
-                        "_blank",
-                        "noopener,noreferrer"
-                      )
-                    }
-                  >
-                    Complete authorization
-                  </Button>
-                </div>
-              </section>
-            ) : activeOrganization?.scheduledPlanTier ? (
-              <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                A plan change to{" "}
-                <span className="font-semibold capitalize">
-                  {activeOrganization.scheduledPlanTier}
-                </span>{" "}
-                is scheduled for{" "}
-                <span className="font-semibold">
-                  {formatDate(activeOrganization.scheduledPlanChangeAt)}
-                </span>
-                .
-              </section>
-            ) : null}
-
-            {isGranted && (
-              <section className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm font-medium text-sky-950">
-                Complimentary {plan?.name || "paid"} plan until {grantedUntil}.
-              </section>
             )}
-
-            <section className="grid gap-4 lg:grid-cols-3">
-              <div className="rounded-lg bg-white p-5 shadow-xs">
-                <p className="text-sm text-muted-foreground">Current plan</p>
-                <p className="mt-2 font-heading text-2xl font-semibold capitalize">
-                  {activeOrganization?.planTier === "none"
-                    ? "No plan"
-                    : activeOrganization?.planTier || "-"}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {isGranted
-                    ? "Complimentary"
-                    : getOrganizationStatusLabel(activeOrganization) ||
-                      "Not started"}
-                </p>
-              </div>
-
-              <div className="rounded-lg bg-white p-5 shadow-xs">
-                <div className="flex items-center gap-2">
-                  <CalendarClock className="size-5 text-primary" />
-                  <p className="font-heading font-semibold">
-                    {canceledWithAccess
-                      ? "Access ends"
-                      : isGranted
-                        ? "Plan ends"
-                        : isTrialing
-                          ? "Trial ends"
-                          : "Next deduction"}
-                  </p>
-                </div>
-                <p className="mt-3 text-sm text-muted-foreground">
-                  {canceledWithAccess ? (
-                    <>
-                      Paid features stop working on{" "}
-                      <span className="font-semibold text-foreground">
-                        {formatDate(
-                          activeOrganization?.subscriptionCurrentPeriodEnd
-                        )}
-                      </span>
-                      {typeof daysUntilPeriodEnd === "number"
-                        ? ` (${daysUntilPeriodEnd} day${daysUntilPeriodEnd === 1 ? "" : "s"} left).`
-                        : "."}
-                    </>
-                  ) : isTrialing ? (
-                    <>
-                      Trial access ends on{" "}
-                      <span className="font-semibold text-foreground">
-                        {formatDate(activeOrganization?.trialEndsAt)}
-                      </span>
-                      .
-                    </>
-                  ) : isGranted ? (
-                    <>
-                      Your plan runs until{" "}
-                      <span className="font-semibold text-foreground">
-                        {grantedUntil}
-                      </span>
-                      . You won&apos;t be charged.
-                    </>
-                  ) : replacementStartsAt && replacementTotals ? (
-                    <>
-                      {formatCurrency(replacementTotals.totalAmount)} will be
-                      deducted on{" "}
-                      <span className="font-semibold text-foreground">
-                        {formatDate(replacementStartsAt)}
-                      </span>
-                      .
-                    </>
-                  ) : paymentState === "grace" ? (
-                    "Razorpay is retrying your payment."
-                  ) : isActiveSubscription && totals ? (
-                    <>
-                      {formatCurrency(totals.totalAmount)} will be deducted on{" "}
-                      <span className="font-semibold text-foreground">
-                        {formatDate(
-                          activeOrganization?.subscriptionCurrentPeriodEnd
-                        )}
-                      </span>
-                      .
-                    </>
-                  ) : (
-                    "No upcoming subscription deduction."
-                  )}
-                </p>
-              </div>
-
-              <div className="rounded-lg bg-white p-5 shadow-xs">
-                <div className="flex items-center gap-2">
-                  <TimerReset className="size-5 text-primary" />
-                  <p className="font-heading font-semibold">Amount breakdown</p>
-                </div>
-                {totals ? (
-                  <div className="mt-3 space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Plan price</span>
-                      <span>{formatCurrency(totals.baseAmount)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">GST 18%</span>
-                      <span>{formatCurrency(totals.gstAmount)}</span>
-                    </div>
-                    <div className="flex justify-between border-t pt-2 font-semibold">
-                      <span>Total</span>
-                      <span>{formatCurrency(totals.totalAmount)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {isGranted
-                      ? "Complimentary. No monthly charge."
-                      : "Select a paid plan to see subscription pricing."}
-                  </p>
-                )}
-              </div>
-            </section>
-
-            <StoreAddonCard />
-          </>
+          </Section>
         )}
+
+        {hasPlan && (
+          <Section title="What's included">
+            <WhatsIncluded />
+          </Section>
+        )}
+
+        <Section title="Payments and invoices">
+          <PaymentsAndInvoices shopifyBilled={shopifyBilled} />
+        </Section>
 
         <p className="text-sm text-muted-foreground">
           WhatsApp (Meta) charges for messages separately from your Whatching
-          plan. Each number gets 1,000 free customer replies a month; see{" "}
+          plan; see{" "}
           <Link
             href="/analytics"
-            className="font-medium text-primary underline-offset-4 hover:underline"
+            className="font-medium text-primary hover:underline"
           >
             Analytics
-          </Link>{" "}
-          for how many you&apos;ve used.
+          </Link>
+          .
         </p>
 
-        {/* Shopify invoices a workspace it bills; no GST profile here. */}
-        {!shopifyBilled && (
-          <section
-            id="billing-profile"
-            className="scroll-mt-24 rounded-lg bg-white p-5 shadow-xs"
+        {canCancel && (
+          <button
+            type="button"
+            className="cursor-pointer text-sm text-muted-foreground hover:text-destructive hover:underline"
+            onClick={() => setConfirm("cancel")}
           >
-            <div className="mb-4 flex items-center gap-2">
-              <Building2 className="size-5 text-primary" />
-              <h2 className="font-heading text-xl font-semibold">
-                Billing profile
-              </h2>
-            </div>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Required for GST invoicing and AI token top-ups.
-            </p>
-            <BillingProfileForm />
-          </section>
+            {cancelText.link}
+          </button>
         )}
-
-        <section className="rounded-lg bg-white p-5 shadow-xs">
-          <div className="mb-4 flex items-center gap-2">
-            <ReceiptText className="size-5 text-primary" />
-            <h2 className="font-heading text-xl font-semibold">
-              Billing history
-            </h2>
-          </div>
-
-          {isLoading ? (
-            <BillingSkeleton />
-          ) : isBillingHistoryError ? (
-            <QueryErrorState message="Billing history could not be loaded." />
-          ) : transactions.length ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {transactions.map((transaction) => (
-                  <TableRow key={transaction._id}>
-                    <TableCell>{formatDate(transaction.createdAt)}</TableCell>
-                    <TableCell className="capitalize">
-                      {transaction.type.replaceAll("_", " ")}
-                    </TableCell>
-                    <TableCell className="max-w-md whitespace-normal">
-                      {transaction.description}
-                    </TableCell>
-                    <TableCell className="capitalize">
-                      {transaction.status}
-                    </TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatCurrency(transaction.amount)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <div className="rounded-sm bg-muted/50 p-6 text-center text-sm text-muted-foreground">
-              No billing transactions yet.
-            </div>
-          )}
-        </section>
-
-        <section className="rounded-lg bg-white p-5 shadow-xs">
-          <div className="mb-4 flex items-center gap-2">
-            <ReceiptText className="size-5 text-primary" />
-            <h2 className="font-heading text-xl font-semibold">Invoices</h2>
-          </div>
-
-          {isLoadingInvoices ? (
-            <BillingSkeleton />
-          ) : isInvoicesError ? (
-            <QueryErrorState message="Invoices could not be loaded." />
-          ) : invoices.length ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Invoice</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {invoices.map((invoice) => (
-                  <TableRow key={invoice._id}>
-                    <TableCell className="font-medium">
-                      {invoice.invoiceNumber}
-                    </TableCell>
-                    <TableCell>{formatDate(invoice.invoiceDate)}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          invoice.status === "sent"
-                            ? "default"
-                            : invoice.status === "failed"
-                              ? "destructive"
-                              : "secondary"
-                        }
-                        className="capitalize"
-                      >
-                        {invoice.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatCurrency(invoice.amountTotalPaise / 100)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          tooltip="Download PDF"
-                          disabled={isDownloadingInvoice}
-                          onClick={() => downloadInvoice(invoice)}
-                        >
-                          <Download className="size-4" />
-                        </Button>
-                        {invoice.status === "failed" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            tooltip="Retry delivery"
-                            disabled={isRetryingInvoice}
-                            onClick={() => retryInvoiceMutate(invoice._id)}
-                          >
-                            <RotateCcw className="size-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <div className="rounded-sm bg-muted/50 p-6 text-center text-sm text-muted-foreground">
-              No invoices yet.
-            </div>
-          )}
-        </section>
       </div>
+
+      <AlertDialog
+        open={confirm === "cancel"}
+        onOpenChange={(open) => !open && setConfirm(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{cancelText.title}</AlertDialogTitle>
+            <AlertDialogDescription>{cancelText.body}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{cancelText.keep}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isCancelling}
+              onClick={() => cancel()}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              {cancelText.confirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }

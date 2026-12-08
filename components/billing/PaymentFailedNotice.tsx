@@ -6,7 +6,7 @@ import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { formatDate, getPaymentState, getPlanByTier } from "@/lib/billing";
 import {
   MANAGE_IN_SHOPIFY,
-  isShopifyBilled,
+  isShopifyLinked,
   shopifyManageUrl
 } from "@/lib/shopifyBilling";
 import { cn } from "@/lib/utils";
@@ -31,9 +31,9 @@ export function PaymentFailedNotice({
   const planName =
     getPlanByTier(activeOrganization.planTier)?.name || "current";
   const graceUntil = activeOrganization.paymentGraceUntil;
-  // Shopify bills this workspace: Shopify's own wording, and the way to
-  // pay is in Shopify admin, never a Razorpay checkout.
-  const shopify = isShopifyBilled(activeOrganization);
+  // Linked to Shopify: Shopify's own wording, and the way to pay is in
+  // Shopify admin, never a checkout here.
+  const shopify = isShopifyLinked(activeOrganization);
   const message = shopify
     ? paymentState === "ended"
       ? "Your plan ended because the Shopify bill wasn't paid."
@@ -42,7 +42,7 @@ export function PaymentFailedNotice({
         }.`
     : paymentState === "ended"
       ? "Your plan ended because the payment didn't go through."
-      : `Your last payment didn't go through. Razorpay will try again, and your ${planName} plan keeps working ${
+      : `Your last payment didn't go through. We'll try again automatically, and your ${planName} plan keeps working ${
           graceUntil ? `until ${formatDate(graceUntil)}` : "for now"
         }.`;
 

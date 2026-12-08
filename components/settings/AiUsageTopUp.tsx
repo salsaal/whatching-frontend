@@ -16,7 +16,7 @@ import { formatCurrency } from "@/lib/billing";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
 import {
   MANAGE_IN_SHOPIFY,
-  isShopifyBilled,
+  isShopifyLinked,
   shopifyManageUrl
 } from "@/lib/shopifyBilling";
 import { useAuthStore } from "@/stores/authStore";
@@ -41,8 +41,8 @@ export function AiUsageTopUp() {
   const [payingPackageId, setPayingPackageId] = useState<string | null>(null);
   const [isVerifyingTopup, setIsVerifyingTopup] = useState(false);
 
-  // Shopify bills this workspace: AI tokens are bought in Shopify admin.
-  const shopifyBilled = isShopifyBilled(activeOrganization);
+  // Linked to Shopify: AI tokens are bought in Shopify admin.
+  const shopifyBilled = isShopifyLinked(activeOrganization);
   const canUseAiTokenTopup =
     !shopifyBilled &&
     Boolean(activeOrganization) &&
@@ -95,7 +95,7 @@ export function AiUsageTopUp() {
 
         await loadRazorpayCheckout();
         if (!window.Razorpay) {
-          throw new Error("Razorpay checkout is unavailable.");
+          throw new Error("The payment window couldn't open.");
         }
 
         const checkout = new window.Razorpay({
@@ -146,7 +146,7 @@ export function AiUsageTopUp() {
         toast.error(
           error instanceof Error
             ? error.message
-            : "Could not open Razorpay checkout."
+            : "The payment window couldn't open. Please try again."
         );
       }
     },
@@ -202,7 +202,7 @@ export function AiUsageTopUp() {
 
       {isVerifyingTopup ? (
         <p className="mb-3 rounded-sm bg-primary/5 p-2.5 text-xs text-primary">
-          Confirming your payment with Razorpay...
+          Confirming your payment…
         </p>
       ) : null}
 

@@ -25,16 +25,30 @@ export const storeAddonPriceLabel = (access?: PriceFields | null) =>
     access?.priceIncludesGst === false ? "+ GST" : "incl. GST"
   }`;
 
-export const storeAddonDescription = (access?: PriceFields | null) =>
-  `Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. ${storeAddonPriceLabel(access)}.`;
+/**
+ * The Whatching app's Shopify App Store listing. Empty until the listing is
+ * public (the app is in Shopify's review): the Store page then says
+ * "Coming soon" and never claims Shopify is available. Written out in full
+ * so Next.js inlines it at build time.
+ */
+export const shopifyAppStoreUrl = () => {
+  const value = (process.env.NEXT_PUBLIC_SHOPIFY_APP_STORE_URL || "").trim();
+  return /^https:\/\//.test(value) ? value : "";
+};
 
-/** The Plans page box. */
-export const STORE_ADDON_PLANS_TEXT =
-  "Connect your WooCommerce store: order confirmations, cash-on-delivery confirmations and cart reminders on WhatsApp. Free during the 7-day trial.";
+/** What the add-on does, in one line (both store types). */
+export const STORE_ADDON_WHAT =
+  "Order updates, cash-on-delivery confirmations and cart reminders on WhatsApp for your online store.";
 
 export type StoreAddonAction =
   /** Billed through Shopify: a link to the Whatching app there. */
-  "shopify" | "add" | "finish" | "cancel" | "turn_back_on" | "pay_now";
+  | "shopify"
+  /** Buying from nothing happens on the Store page, where it's explained. */
+  | "store_page"
+  | "finish"
+  | "cancel"
+  | "turn_back_on"
+  | "pay_now";
 
 export type StoreAddonView = {
   text: string;
@@ -46,7 +60,7 @@ export type StoreAddonView = {
 
 const ACTION_LABELS: Record<StoreAddonAction, string> = {
   shopify: "Manage in Shopify",
-  add: "Add",
+  store_page: "Add",
   finish: "Finish payment",
   cancel: "Cancel",
   turn_back_on: "Turn back on",
@@ -70,10 +84,14 @@ const view = (
   ...extra
 });
 
+const monthly = (access: PriceFields) =>
+  `${formatCurrency(access.priceMonthly || STORE_ADDON_PRICE_MONTHLY)}`;
+
 /**
- * The Billing card's line and button. An add-on the owner already started
- * (unpaid, starting later, failing or cancelled) wins over the trial and
- * grant lines: offering Add again there would only answer "already on".
+ * The Store add-on row on Plan & billing: one line and one button. An
+ * add-on the owner already started (unpaid, failing, cancelled, on) wins
+ * over the trial and free lines. Bought mid-plan, it renews together with
+ * the plan, so its date is the plan's.
  */
 export const storeAddonView = (
   access?: OrganizationStoreAccess | null,
@@ -84,8 +102,7 @@ export const storeAddonView = (
 
   if (reason === "plan") return view("Included in your plan.", null);
 
-  // Bought inside Shopify (a plan on Razorpay, the add-on through Shopify):
-  // only Shopify can change it, so no Razorpay button.
+  // Bought inside Shopify: only Shopify can change it.
   if (addon.source === "shopify") {
     if (addon.status === "past_due") {
       return view(
@@ -97,7 +114,7 @@ export const storeAddonView = (
       );
     }
     if (addon.status === "active") {
-      return view("On, billed through Shopify.", "shopify");
+      return view("Billed by Shopify.", "shopify");
     }
     if (isFuture(addon.paidThrough, now)) {
       return view(
@@ -113,23 +130,37 @@ export const storeAddonView = (
   if (addon.status === "past_due") {
     return view(
       addon.graceUntil
-        ? `Your Store add-on payment didn't go through. Your store keeps working until ${formatDate(addon.graceUntil)}.`
-        : "Your Store add-on payment didn't go through.",
+        ? `Payment didn't go through. Your store keeps working until ${formatDate(addon.graceUntil)}.`
+        : "Payment didn't go through.",
       "pay_now",
       { warning: true }
     );
   }
-  if (addon.status === "authenticated") {
+  const live = addon.status === "active" || addon.status === "authenticated";
+  if (live && !addon.cancelAtPeriodEnd) {
+    const renews = addon.startsWithPlan
+      ? addon.startsAt || addon.paidThrough
+      : addon.status === "authenticated"
+        ? addon.startsAt
+        : addon.paidThrough;
+    if (addon.startsWithPlan) {
+      return view(
+        renews
+          ? `${monthly(access)} · renews with your plan on ${formatDate(renews)}.`
+          : `${monthly(access)} · renews with your plan.`,
+        "cancel"
+      );
+    }
+    if (addon.status === "authenticated") {
+      return view(
+        renews
+          ? `${monthly(access)} a month from ${formatDate(renews)}.`
+          : "Starting.",
+        "cancel"
+      );
+    }
     return view(
-      addon.startsAt ? `Starts on ${formatDate(addon.startsAt)}.` : "Starting.",
-      "cancel"
-    );
-  }
-  if (addon.status === "active" && !addon.cancelAtPeriodEnd) {
-    return view(
-      addon.paidThrough
-        ? `On, renews ${formatDate(addon.paidThrough)}.`
-        : "On.",
+      renews ? `${monthly(access)} · renews ${formatDate(renews)}.` : "On.",
       "cancel"
     );
   }
@@ -138,33 +169,46 @@ export const storeAddonView = (
     isFuture(addon.paidThrough, now)
   ) {
     return view(
-      `Cancelled, works until ${formatDate(addon.paidThrough)}.`,
+      `Works until ${formatDate(addon.paidThrough)}, won't renew.`,
       "turn_back_on"
     );
   }
 
   if (reason === "trial") {
     return view(
-      "Included in your free trial. Add the Store add-on to keep it after the trial.",
-      "add"
+      `Included in your trial. ${monthly(access)} a month after it if you keep it.`,
+      "store_page",
+      { actionLabel: "Keep it after the trial" }
     );
   }
   if (reason === "grant") {
-    return view(`Free until ${formatDate(addon.grantedUntil)}.`, "add");
+    return view(
+      `Free until ${formatDate(addon.grantedUntil)}. ${monthly(access)} a month after that if you keep it.`,
+      "store_page",
+      {
+        actionLabel: `Keep it after ${formatDate(addon.grantedUntil).replace(/ \d{4}$/, "")}`
+      }
+    );
   }
 
-  return view("Off.", "add", {
-    actionLabel: `Add Store add-on, ${storeAddonPriceLabel(access)}`
-  });
+  return view(`Off. ${storeAddonPriceLabel(access)}.`, "store_page");
 };
 
 /** What the Cancel dialog says before cancelling. */
 export const storeAddonCancelText = (
   access?: OrganizationStoreAccess | null
-) =>
-  access?.addon.status === "authenticated"
-    ? "It hasn't started yet, so it's cancelled now and you won't be charged."
-    : `Your store keeps working until ${formatDate(access?.addon.paidThrough)}; it won't renew.`;
+) => {
+  const addon = access?.addon;
+  // Bought mid-plan and approved: today's days are paid, through the
+  // plan's renewal.
+  if (addon?.status === "authenticated" && !addon.startsWithPlan) {
+    return "It hasn't started yet, so it's cancelled now and you won't be charged.";
+  }
+  const until = addon?.paidThrough || addon?.startsAt;
+  return until
+    ? `Your store keeps working until ${formatDate(until)}; it won't renew.`
+    : "It won't renew.";
+};
 
 /** A workspace without a paid plan has to choose one before the add-on. */
 export const needsPlanForStoreAddon = (

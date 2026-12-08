@@ -115,7 +115,7 @@ describe("Shopify billing in the web app", () => {
       }
     });
     expect(storeAddonView(access({}), now)).toMatchObject({
-      text: "On, billed through Shopify.",
+      text: "Billed by Shopify.",
       action: "shopify",
       actionLabel: "Manage in Shopify"
     });

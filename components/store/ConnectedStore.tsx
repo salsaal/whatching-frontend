@@ -290,7 +290,7 @@ export function ConnectedStore({
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
             Store messages are paused: the Store add-on is off.
           </p>
-          <StoreAddonButton className="shrink-0" />
+          <StoreAddonButton className="shrink-0" showSummary={false} />
         </div>
       )}
 
