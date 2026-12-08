@@ -6,7 +6,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 
 - Owner-approved combined spec (the Store + billing review with the owner's four answers), for backend 57f31b0 + 72c1abf (local when written; the backend deploys first). Not pushed when written.
 - One "Plan & billing" page (your plan, what you pay, what's included, payments and invoices), Plans as a short compare view, Checkout summary-first with one Pay button, the Store page explaining and selling the add-on in place, the trial banner (last 3 days) and the menu line. Prices, payments and the add-on offer come from the new endpoints; no Razorpay in customer text.
-- Free from Whatching wins over Shopify wording while it runs; stale plan-change dates are ignored.
+- Free from Whatching wins over Shopify wording while it runs; stale plan-change dates are ignored. "Free from Whatching" comes from the backend's `organization.freePlan` (fba6353: the billing emails' rule, so older grants with an empty `complimentaryPlan` count too, e.g. Whatching Official), through `getFreePlan` in `lib/billing.ts`; `complimentaryPlan` is only the fallback for older API answers. A plan Shopify really pays for (an active, frozen or still-running cancelled plan subscription) is never shown as free.
 - Flagged to the backend: an upgrade waiting for approval sets `scheduledPlanTier`, so `GET /billing/summary` charges the new plan's price at the renewal (the spec says the current plan's).
 - Checked in the preview with sample states (the dev workspace has no plan) at 1280×780 and 390px.
 

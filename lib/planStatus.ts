@@ -6,13 +6,13 @@
 import {
   formatDate,
   getComplimentaryNotice,
+  getFreePlan,
   getPaymentState,
   getPendingReplacement,
   getPlanByTier,
   getPrepaidUpgrade,
   getScheduledPlanChange,
   humanizeBillingMessage,
-  isAdminGrantedPlan,
   isFutureDate
 } from "@/lib/billing";
 import {
@@ -134,8 +134,9 @@ export const getPlanStatus = (
   // ---- Linked to Shopify: purchases happen in Shopify admin ----------------
   if (isShopifyLinked(organization)) {
     const shopifyUrl = shopifyManageUrl(organization);
-    if (isAdminGrantedPlan(organization, now)) {
-      const until = organization.complimentaryPlan?.until;
+    const free = getFreePlan(organization, now);
+    if (free) {
+      const until = free.until;
       const days = daysUntil(until, now) ?? 999;
       const storeFree = organization.storeAccess?.reason === "grant";
       return status("free_shopify", name, {
@@ -220,10 +221,9 @@ export const getPlanStatus = (
   }
 
   // ---- Free from Whatching -----------------------------------------------------
-  if (isAdminGrantedPlan(organization, now)) {
-    const until =
-      organization.complimentaryPlan?.until ||
-      organization.subscriptionCurrentPeriodEnd;
+  const free = getFreePlan(organization, now);
+  if (free) {
+    const until = free.until;
     const days = daysUntil(until, now) ?? 999;
     return status("free", name, {
       tag: "Free from Whatching",

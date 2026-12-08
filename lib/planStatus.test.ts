@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { getPendingReplacement, isAdminGrantedPlan } from "@/lib/billing";
+import {
+  getComplimentaryNotice,
+  getFreePlan,
+  getPendingReplacement,
+  isAdminGrantedPlan
+} from "@/lib/billing";
 import {
   getPlanStatus,
   getTrialEndingNotice,
@@ -236,6 +241,119 @@ describe("Shopify", () => {
       key: "shopify_other",
       action: { label: "Choose a plan in Shopify" }
     });
+  });
+});
+
+describe("free from Whatching: the backend's freePlan decides", () => {
+  // Whatching Official on production: an older grant, so no
+  // complimentaryPlan record, linked to Shopify with nothing billed.
+  const official = org({
+    planTier: "pro",
+    razorpaySubscriptionId: undefined,
+    billingProvider: "shopify",
+    shopifyBilling: {
+      shopDomain: "whatching-demo.myshopify.com",
+      status: null
+    },
+    subscriptionCurrentPeriodEnd: "2027-09-10T00:00:00.000Z",
+    complimentaryPlan: { tier: null, until: null },
+    freePlan: { tier: "pro", until: "2027-09-10T00:00:00.000Z" },
+    storeAccess: {
+      available: true,
+      reason: "grant",
+      priceMonthly: 499,
+      gstPercent: 18,
+      addon: {
+        status: "none",
+        paidThrough: null,
+        cancelAtPeriodEnd: false,
+        startsAt: null,
+        checkoutUrl: null,
+        graceUntil: null,
+        grantedUntil: "2027-09-10T00:00:00.000Z"
+      }
+    }
+  });
+
+  it("counts an older grant with no record", () => {
+    expect(getFreePlan(official, now)).toEqual({
+      tier: "pro",
+      until: "2027-09-10T00:00:00.000Z"
+    });
+    expect(isShopifyBilled(official, now)).toBe(false);
+    expect(getPlanStatus(official, now)).toMatchObject({
+      key: "free_shopify",
+      tag: "Free from Whatching",
+      note: "Free until 10 Sept 2027, with the Store add-on. Nothing is billed; when it ends, you'll choose a plan in Shopify.",
+      action: null
+    });
+    expect(planMenuLabel(official, now)).toBe("Pro (free)");
+  });
+
+  it("reminds in the last 3 days, older grants too", () => {
+    const ending = org({
+      razorpaySubscriptionId: undefined,
+      complimentaryPlan: { tier: null, until: null },
+      freePlan: { tier: "basic", until: day(2) }
+    });
+    expect(getComplimentaryNotice(ending, now)).toMatchObject({
+      kind: "ending",
+      planName: "Basic",
+      until: day(2)
+    });
+    expect(getPlanStatus(ending, now)).toMatchObject({
+      key: "free",
+      tone: "amber",
+      action: { label: "Contact us" }
+    });
+  });
+
+  it("is not free when freePlan is null, whatever the record says", () => {
+    const paidElsewhere = org({
+      razorpaySubscriptionId: undefined,
+      complimentaryPlan: { tier: "basic", until: day(-30) },
+      freePlan: null
+    });
+    expect(getFreePlan(paidElsewhere, now)).toBe(null);
+    expect(getPlanStatus(paidElsewhere, now).key).toBe("active");
+  });
+
+  it("a plan Shopify pays for is billed by Shopify, even if freePlan says free", () => {
+    const shopifyPaid = org({
+      razorpaySubscriptionId: undefined,
+      billingProvider: "shopify",
+      shopifyBilling: {
+        shopDomain: "linen-house.myshopify.com",
+        product: "pro_store",
+        status: "ACTIVE",
+        currentPeriodEnd: day(15)
+      },
+      planTier: "pro",
+      freePlan: { tier: "pro", until: day(15) }
+    });
+    expect(getFreePlan(shopifyPaid, now)).toBe(null);
+    expect(getPlanStatus(shopifyPaid, now).key).toBe("shopify");
+    // Only the Store add-on through Shopify: the plan is still free.
+    const addonOnly = org({
+      ...shopifyPaid,
+      shopifyBilling: {
+        shopDomain: "linen-house.myshopify.com",
+        product: "store_addon",
+        status: "ACTIVE",
+        currentPeriodEnd: day(15)
+      }
+    });
+    expect(getPlanStatus(addonOnly, now).key).toBe("free_shopify");
+  });
+
+  it("falls back to complimentaryPlan on older API answers", () => {
+    const older = org({
+      razorpaySubscriptionId: undefined,
+      complimentaryPlan: { tier: "pro", until: day(20) },
+      planTier: "pro"
+    });
+    expect(older.freePlan).toBeUndefined();
+    expect(getFreePlan(older, now)).toEqual({ tier: "pro", until: day(20) });
   });
 });
 

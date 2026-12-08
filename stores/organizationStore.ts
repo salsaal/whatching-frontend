@@ -132,6 +132,13 @@ export interface Organization {
     until?: string | null;
     grantedAt?: string | null;
   } | null;
+  /**
+   * A plan given free by the Whatching team, older grants with no
+   * complimentaryPlan record included (the backend's billing-email rule).
+   * Null when the plan is paid for or has ended. Missing from older API
+   * answers: see getFreePlan.
+   */
+  freePlan?: { tier?: string | null; until?: string | null } | null;
   trialStartedBy?: string | null;
   billingProfile?: OrganizationBillingProfile | null;
   storeAccess?: OrganizationStoreAccess;

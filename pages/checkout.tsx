@@ -47,6 +47,7 @@ import {
   getPaymentState,
   getPlanByTier,
   humanizeBillingMessage,
+  getFreePlan,
   isAdminGrantedPlan,
   isSubscriptionCanceledWithAccess,
   PaidPlanTier,
@@ -580,7 +581,7 @@ export default function CheckoutPage() {
   const blockedNote = isGranted
     ? grantBlockedMessage ||
       `Your plan is free from Whatching until ${formatDate(
-        activeOrganization?.complimentaryPlan?.until ||
+        getFreePlan(activeOrganization)?.until ||
           activeOrganization?.subscriptionCurrentPeriodEnd
       )}. Contact us to change it.`
     : canceledWithAccess

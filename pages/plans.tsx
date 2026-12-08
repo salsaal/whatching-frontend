@@ -17,6 +17,7 @@ import {
   buildPlanAction,
   formatDate,
   formatPaise,
+  getFreePlan,
   getPlanByTier,
   PLAN_SHARED_FEATURES
 } from "@/lib/billing";
@@ -250,7 +251,7 @@ export default function PlansPage() {
               label:
                 "Free until " +
                 formatDate(
-                  organization?.complimentaryPlan?.until ||
+                  getFreePlan(organization)?.until ||
                     organization?.subscriptionCurrentPeriodEnd
                 )
             }

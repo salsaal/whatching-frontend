@@ -411,28 +411,73 @@ export const getPaymentState = (
   return "grace";
 };
 
-// A plan the Whatching team granted by hand: active, a real tier, and no
-// Razorpay subscription behind it (a trial is "trialing", so never matches).
-// A workspace linked to Shopify has no Razorpay subscription either, so
-// there it needs the grant itself: while complimentaryPlan.until is ahead,
-// the grant wins over any Shopify wording (nothing is billed).
+// Shopify pays for the plan itself (not just the Store add-on): a plan
+// subscription that's on, paused for payment, or cancelled but still paid.
+// Shopify billing also leaves an active plan with no Razorpay subscription,
+// which the backend's free-plan rule can read as free.
+const shopifyPaysForPlan = (organization: Organization, now: number) => {
+  const billing = organization.shopifyBilling;
+  if (organization.billingProvider !== "shopify" || !billing) return false;
+  if (billing.product === "store_addon") return false;
+  const status = String(billing.status || "").toUpperCase();
+  if (status === "ACTIVE" || status === "FROZEN") return true;
+  return status === "CANCELLED" && isFutureDate(billing.currentPeriodEnd, now);
+};
+
+export type FreePlan = { tier: string; until: string | null };
+
+/**
+ * A plan the Whatching team gave for free, or null. The backend's freePlan
+ * decides (the billing emails' rule, so older grants with no
+ * complimentaryPlan record count too); older API answers without it fall
+ * back to complimentaryPlan. Never while Razorpay or Shopify bills the plan,
+ * or while a plan the owner chose is waiting to take over.
+ */
+export const getFreePlan = (
+  organization: Organization | null | undefined,
+  now = Date.now()
+): FreePlan | null => {
+  if (
+    !organization ||
+    organization.subscriptionStatus !== "active" ||
+    (organization.planTier || "none") === "none" ||
+    organization.razorpaySubscriptionId ||
+    getPendingReplacement(organization, now)
+  ) {
+    return null;
+  }
+  const grant = organization.complimentaryPlan;
+  const grantRunning = isFutureDate(grant?.until, now);
+  if (shopifyPaysForPlan(organization, now) && !grantRunning) return null;
+
+  if (organization.freePlan !== undefined) {
+    const free = organization.freePlan;
+    if (!free || (free.until && !isFutureDate(free.until, now))) return null;
+    return {
+      tier: free.tier || organization.planTier,
+      until:
+        free.until ||
+        (grantRunning ? grant?.until : null) ||
+        organization.subscriptionCurrentPeriodEnd ||
+        null
+    };
+  }
+
+  // Older API answers: a linked workspace needs the grant record itself.
+  if (organization.billingProvider === "shopify" && !grantRunning) return null;
+  return {
+    tier: (grantRunning && grant?.tier) || organization.planTier,
+    until:
+      (grantRunning ? grant?.until : null) ||
+      organization.subscriptionCurrentPeriodEnd ||
+      null
+  };
+};
+
 export const isAdminGrantedPlan = (
   organization: Organization | null | undefined,
   now = Date.now()
-) => {
-  if (
-    organization?.subscriptionStatus !== "active" ||
-    (organization?.planTier || "none") === "none" ||
-    organization?.razorpaySubscriptionId ||
-    getPendingReplacement(organization, now)
-  ) {
-    return false;
-  }
-  if (organization.billingProvider === "shopify") {
-    return isFutureDate(organization.complimentaryPlan?.until, now);
-  }
-  return true;
-};
+) => Boolean(getFreePlan(organization, now));
 
 const subscriptionStatusLabels: Record<string, string> = {
   active: "Active",
@@ -541,26 +586,31 @@ export const getComplimentaryNotice = (
   organization: Organization | null | undefined,
   now = Date.now()
 ): ComplimentaryNotice => {
-  const until = organization?.complimentaryPlan?.until;
-  if (!until) return null;
-  const untilTime = new Date(until).getTime();
-  if (!Number.isFinite(untilTime)) return null;
-
-  if (
-    isAdminGrantedPlan(organization, now) &&
-    untilTime > now &&
-    untilTime - now <= COMPLIMENTARY_ENDING_SOON_MS
-  ) {
-    return {
-      kind: "ending",
-      planName:
-        getPlanByTier(
-          organization?.complimentaryPlan?.tier || organization?.planTier
-        )?.name || "paid",
-      until
-    };
+  const free = getFreePlan(organization, now);
+  if (free?.until) {
+    const untilTime = new Date(free.until).getTime();
+    if (
+      Number.isFinite(untilTime) &&
+      untilTime > now &&
+      untilTime - now <= COMPLIMENTARY_ENDING_SOON_MS
+    ) {
+      return {
+        kind: "ending",
+        planName: getPlanByTier(free.tier)?.name || "paid",
+        until: free.until
+      };
+    }
+    return null;
   }
-  if ((organization?.planTier || "none") === "none" && untilTime <= now) {
+
+  // Ended: only a grant with a record says so once the plan is gone.
+  const grantUntil = organization?.complimentaryPlan?.until;
+  const grantTime = grantUntil ? new Date(grantUntil).getTime() : NaN;
+  if (
+    (organization?.planTier || "none") === "none" &&
+    Number.isFinite(grantTime) &&
+    grantTime <= now
+  ) {
     return { kind: "ended" };
   }
   return null;
