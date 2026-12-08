@@ -39,8 +39,8 @@ import { formatLanguage } from "@/lib/displayFormat";
 import { type BadgeTone, badgeToneClass } from "@/lib/statusPresentation";
 import { storeErrorMessage } from "@/lib/store";
 import {
-  ORDER_MESSAGE_WHEN,
-  STORE_PAGE_MESSAGE_TITLES,
+  orderMessageWhen,
+  storePageFixedTitle,
   storePreviewValues,
   storeTemplatePill
 } from "@/lib/storePage";
@@ -178,7 +178,7 @@ function ReadyMadeBody({
                   </span>
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="font-medium">
-                      {STORE_PAGE_MESSAGE_TITLES[result.kind]}
+                      {storePageFixedTitle(result.kind, connection.platform)}
                     </p>
                     <p className="mt-0.5 text-muted-foreground">
                       {outcomeText(result)}
@@ -241,7 +241,10 @@ function ReadyMadeBody({
             const checked = selected.includes(template.kind);
             const state = STATE_BADGE[states[template.kind]];
             const Icon = storeMessageIcon(template.kind);
-            const title = STORE_PAGE_MESSAGE_TITLES[template.kind];
+            const title = storePageFixedTitle(
+              template.kind,
+              connection.platform
+            );
             const buttons: TemplateButton[] = template.buttons.map((text) => ({
               type: "QUICK_REPLY",
               text
@@ -272,7 +275,7 @@ function ReadyMadeBody({
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{title}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {ORDER_MESSAGE_WHEN[template.kind]}
+                      {orderMessageWhen(template.kind, connection.platform)}
                     </span>
                   </span>
                   <span

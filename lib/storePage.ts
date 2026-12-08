@@ -1,5 +1,5 @@
-// Pure helpers for the tabbed Store page (WooCommerce) and the places the
-// Store shows up in other tabs. Wording follows the backend's
+// Pure helpers for the tabbed Store page (WooCommerce or Shopify) and the
+// places the Store shows up in other tabs. Wording follows the backend's
 // docs/STORE_REDESIGN_FRONTEND_SPEC.md. The screens inside Shopify admin
 // don't use these.
 
@@ -9,6 +9,7 @@ import type {
   StoreCustomStatusRule,
   StoreFixedMessageKind,
   StoreOrdersShow,
+  StorePlatform,
   StoreSummary,
   StoreTemplateChoice,
   StoreTemplateVariable
@@ -59,6 +60,12 @@ export const STORE_ORDERS_EMPTY: Record<StoreOrdersShow, string> = {
   cod_waiting: "No cash-on-delivery orders are waiting for an answer."
 };
 
+// ---- The store's platform -------------------------------------------------
+
+/** "Shopify" or "WooCommerce", after the store's address. */
+export const storePlatformLabel = (platform?: StorePlatform) =>
+  platform === "shopify" ? "Shopify" : "WooCommerce";
+
 // ---- Message names and when each is sent ----------------------------------
 
 /** Names on the Store page (the Templates tab uses the backend's). */
@@ -70,16 +77,30 @@ export const STORE_PAGE_MESSAGE_TITLES: Record<StoreFixedMessageKind, string> =
     order_cancelled: "Order cancelled"
   };
 
+// Shopify has no order statuses to pick: fulfilling the order sends it.
+// Same words as the Whatching app inside Shopify (lib/store.ts).
+const SHOPIFY_SHIPPED_TITLE = "Order shipped";
+
+/** A fixed message's name on the Store page, for the store's platform. */
+export const storePageFixedTitle = (
+  kind: StoreFixedMessageKind,
+  platform?: StorePlatform
+) =>
+  platform === "shopify" && kind === "order_shipped"
+    ? SHOPIFY_SHIPPED_TITLE
+    : STORE_PAGE_MESSAGE_TITLES[kind];
+
 export const customRuleLabel = (rule: StoreCustomStatusRule) =>
   rule.statusLabel || humanizeStatus(rule.status);
 
 /** A message's name on the Store page, including extra status messages. */
 export const storePageMessageTitle = (
   kind: string,
-  customRules: StoreCustomStatusRule[] = []
+  customRules: StoreCustomStatusRule[] = [],
+  platform?: StorePlatform
 ) => {
   if (kind in STORE_PAGE_MESSAGE_TITLES) {
-    return STORE_PAGE_MESSAGE_TITLES[kind as StoreFixedMessageKind];
+    return storePageFixedTitle(kind as StoreFixedMessageKind, platform);
   }
   if (kind.startsWith("status_")) {
     const slug = kind.slice("status_".length);
@@ -92,8 +113,12 @@ export const storePageMessageTitle = (
 /** The Overview's line for when a message is sent. */
 export const overviewWhen = (
   kind: StoreFixedMessageKind,
-  shippedLabel: string
+  shippedLabel: string,
+  platform?: StorePlatform
 ) => {
+  if (platform === "shopify" && kind === "order_shipped") {
+    return "When you mark the order fulfilled in Shopify";
+  }
   switch (kind) {
     case "order_confirmed":
       return "When a paid order is placed";
@@ -115,6 +140,15 @@ export const ORDER_MESSAGE_WHEN: Record<StoreFixedMessageKind, string> = {
   order_cancelled: "Sent when the order is cancelled in your store."
 };
 
+/** ORDER_MESSAGE_WHEN for the store's platform. */
+export const orderMessageWhen = (
+  kind: StoreFixedMessageKind,
+  platform?: StorePlatform
+) =>
+  platform === "shopify" && kind === "order_shipped"
+    ? "Sent when you mark the order fulfilled in Shopify."
+    : ORDER_MESSAGE_WHEN[kind];
+
 export interface JourneyRow {
   key: string;
   title: string;
@@ -133,8 +167,8 @@ export const storeJourney = (
   );
   const fixed = STORE_MESSAGE_KINDS.map((kind) => ({
     key: kind,
-    title: STORE_PAGE_MESSAGE_TITLES[kind],
-    when: overviewWhen(kind, shippedLabel),
+    title: storePageFixedTitle(kind, connection.platform),
+    when: overviewWhen(kind, shippedLabel, connection.platform),
     on: messages[kind]?.enabled !== false
   }));
   const extra = (connection.settings?.customStatusRules || []).map((rule) => ({
@@ -291,7 +325,14 @@ export interface SummaryTile {
 
 export const storeSummaryTiles = (
   summary: StoreSummary,
-  { pluginLinked }: { pluginLinked: boolean }
+  {
+    pluginLinked,
+    showCarts = true
+  }: {
+    pluginLinked: boolean;
+    /** Cart reminders exist for this platform (WooCommerce, not Shopify). */
+    showCarts?: boolean;
+  }
 ): SummaryTile[] => {
   const { cod, carts, notSent } = summary;
   const codLine = [
@@ -303,7 +344,7 @@ export const storeSummaryTiles = (
     .join(" · ");
   const recovered = carts.recoveredTotals[0];
   const notSentCount = notSent.orders + notSent.cartReminders;
-  return [
+  const tiles: SummaryTile[] = [
     {
       id: "orders",
       label: "Orders messaged",
@@ -340,6 +381,7 @@ export const storeSummaryTiles = (
             : { view: "carts" }
     }
   ];
+  return showCarts ? tiles : tiles.filter((tile) => tile.id !== "carts");
 };
 
 /** "Recovered this month: 3 carts · ₹897.00". */

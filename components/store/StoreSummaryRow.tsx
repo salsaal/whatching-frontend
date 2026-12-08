@@ -40,29 +40,47 @@ const ICONS: Record<SummaryTile["id"], LucideIcon> = {
 
 // 1px gaps over a border-coloured background draw the dividers in any
 // layout (as on Overview): two columns on a phone, four on a wide screen.
-const GRID = "grid grid-cols-2 gap-px border-t bg-border lg:grid-cols-4";
+const GRID = "grid grid-cols-2 gap-px border-t bg-border";
+// Three numbers without cart reminders (Shopify): the last one spans the
+// row on a phone, so no empty cell shows.
+const gridColumns = (count: number) =>
+  count === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4";
+const TILE_SPAN = "col-span-2 lg:col-span-1";
 
 /**
- * This month's four numbers, as a strip at the bottom of the store card.
+ * This month's numbers (four, or three without cart reminders), as a strip
+ * at the bottom of the store card.
  * A skeleton while they load; nothing if they can't be loaded, so the page
  * still works.
  */
 export function StoreSummaryRow({
   connectionId,
   pluginLinked,
+  showCarts = true,
   onOpenActivity
 }: {
   connectionId: string;
   pluginLinked: boolean;
+  /** Cart reminders exist for this platform (WooCommerce, not Shopify). */
+  showCarts?: boolean;
   onOpenActivity: (view: Partial<StoreView>) => void;
 }) {
   const { data, isLoading, isError } = useStoreSummary(connectionId);
   if (isError) return null;
   if (isLoading || !data) {
     return (
-      <div className={GRID} aria-hidden="true">
-        {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className="space-y-2 bg-white p-4 sm:p-5">
+      <div
+        className={cn(GRID, gridColumns(showCarts ? 4 : 3))}
+        aria-hidden="true"
+      >
+        {Array.from({ length: showCarts ? 4 : 3 }, (_, index) => (
+          <div
+            key={index}
+            className={cn(
+              "space-y-2 bg-white p-4 sm:p-5",
+              !showCarts && index === 2 && TILE_SPAN
+            )}
+          >
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-7 w-20" />
             <Skeleton className="h-3 w-24" />
@@ -71,10 +89,15 @@ export function StoreSummaryRow({
       </div>
     );
   }
-  const tiles = storeSummaryTiles(data.data, { pluginLinked });
+  const tiles = storeSummaryTiles(data.data, { pluginLinked, showCarts });
+  const odd = tiles.length % 2 === 1;
   return (
-    <div className={GRID} aria-label="This month">
-      {tiles.map((tile) => {
+    <div
+      className={cn(GRID, gridColumns(tiles.length))}
+      aria-label="This month"
+    >
+      {tiles.map((tile, index) => {
+        const span = odd && index === tiles.length - 1 && TILE_SPAN;
         const problem = tile.id === "notSent" && Boolean(tile.opens);
         const Icon =
           tile.id === "notSent" && !problem ? CheckCircle2 : ICONS[tile.id];
@@ -115,7 +138,10 @@ export function StoreSummaryRow({
           <button
             key={tile.id}
             type="button"
-            className="min-w-0 cursor-pointer bg-white p-4 text-left transition hover:bg-slate-50 sm:p-5"
+            className={cn(
+              "min-w-0 cursor-pointer bg-white p-4 text-left transition hover:bg-slate-50 sm:p-5",
+              span
+            )}
             onClick={() =>
               onOpenActivity({
                 tab: "activity",
@@ -127,7 +153,10 @@ export function StoreSummaryRow({
             {content}
           </button>
         ) : (
-          <div key={tile.id} className="min-w-0 bg-white p-4 sm:p-5">
+          <div
+            key={tile.id}
+            className={cn("min-w-0 bg-white p-4 sm:p-5", span)}
+          >
             {content}
           </div>
         );

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ExternalLink,
   Loader2,
   MoreHorizontal,
   RefreshCw,
@@ -62,14 +63,25 @@ import {
 } from "@/lib/store";
 import {
   shopifyCancelledByUnlinkText,
+  shopifyManageUrl,
   shopifyUnlinkWarning
 } from "@/lib/shopifyBilling";
 import { hasStorePlugin, isCartReminderTemplate } from "@/lib/storeCarts";
-import { STORE_TABS, type StoreTab } from "@/lib/storePage";
+import { STORE_TABS, type StoreTab, storePlatformLabel } from "@/lib/storePage";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type EndAction = "disconnect" | "reconnect";
+
+// Disconnecting only ends the link: the app stays in Shopify admin.
+const SHOPIFY_REMOVE_HELP =
+  "The Whatching app stays in your Shopify admin. To remove it, in Shopify go to Settings › Apps and uninstall Whatching.";
+
+/** The Whatching app in this store's Shopify admin. */
+const shopifyAppUrl = (connection: StoreConnection) =>
+  shopifyManageUrl({
+    shopifyBilling: { shopDomain: displayStoreUrl(connection.storeUrl) }
+  });
 
 /** Disconnect, or Reconnect (disconnect, then the connect screen). */
 function EndConnectionDialog({
@@ -106,9 +118,12 @@ function EndConnectionDialog({
           duration: shopifyCancelled ? 20_000 : undefined
         });
       } else {
-        const description = response.data.hadAccessKey
-          ? "To fully remove Whatching’s access, open WordPress → WooCommerce → Settings → Advanced → REST API, find the Whatching entry, and click Revoke."
-          : shopifyCancelled;
+        const description =
+          connection.platform === "shopify"
+            ? [shopifyCancelled, SHOPIFY_REMOVE_HELP].filter(Boolean).join(" ")
+            : response.data.hadAccessKey
+              ? "To fully remove Whatching’s access, open WordPress → WooCommerce → Settings → Advanced → REST API, find the Whatching entry, and click Revoke."
+              : shopifyCancelled;
         toast.success("Your store is disconnected.", {
           description: description || undefined,
           duration: description ? 20_000 : undefined
@@ -176,7 +191,12 @@ function EndConnectionDialog({
 const TAB_TRIGGER =
   "h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-1 py-3 text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-none";
 
-/** A connected (or connecting) WooCommerce store: card, summary and tabs. */
+/**
+ * A connected (or connecting) WooCommerce or Shopify store: card, summary
+ * and tabs. Shopify has no order statuses to pick, no extra status
+ * messages and no cart reminders; it reconnects from the Whatching app
+ * inside Shopify admin.
+ */
 export function ConnectedStore({
   data,
   enabledForPlan
@@ -210,10 +230,11 @@ export function ConnectedStore({
   );
   const templatesLoaded = Boolean(templatesData);
 
+  const isShopify = connection.platform === "shopify";
   const statusesQuery = useQuery({
     queryKey: ["store-statuses", connection.id],
     queryFn: () => getStoreStatuses(connection.id),
-    enabled: connection.status !== "connecting",
+    enabled: connection.status !== "connecting" && !isShopify,
     staleTime: 5 * 60_000,
     retry: 1
   });
@@ -324,7 +345,7 @@ export function ConnectedStore({
                 >
                   {displayStoreUrl(connection.storeUrl)}
                 </a>
-                {" · WooCommerce"}
+                {` · ${storePlatformLabel(connection.platform)}`}
                 {checked && ` · checked ${checked}`}
               </p>
             </div>
@@ -359,9 +380,14 @@ export function ConnectedStore({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => setEndAction("reconnect")}>
-                    Reconnect
-                  </DropdownMenuItem>
+                  {/* A Shopify store reconnects from inside Shopify. */}
+                  {!isShopify && (
+                    <DropdownMenuItem
+                      onSelect={() => setEndAction("reconnect")}
+                    >
+                      Reconnect
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     className="text-destructive focus:text-destructive"
                     onSelect={() => setEndAction("disconnect")}
@@ -388,15 +414,27 @@ export function ConnectedStore({
               {connection.attention?.message ||
                 "Whatching can't reach your store right now."}
             </p>
-            {canManage && (
-              <Button
-                variant="outline"
-                className="shrink-0 bg-white"
-                onClick={() => setEndAction("reconnect")}
-              >
-                Reconnect
-              </Button>
-            )}
+            {canManage &&
+              (isShopify ? (
+                <Button asChild variant="outline" className="shrink-0 bg-white">
+                  <a
+                    href={shopifyAppUrl(connection)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Shopify
+                    <ExternalLink className="size-4" />
+                  </a>
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="shrink-0 bg-white"
+                  onClick={() => setEndAction("reconnect")}
+                >
+                  Reconnect
+                </Button>
+              ))}
           </div>
         )}
 
@@ -410,6 +448,7 @@ export function ConnectedStore({
         <StoreSummaryRow
           connectionId={connection.id}
           pluginLinked={connection.plugin?.connected === true}
+          showCarts={!isShopify}
           onOpenActivity={setView}
         />
       </section>

@@ -21,8 +21,11 @@ export default function StorePage() {
                 WhatsApp for your online store
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                Order updates, cash-on-delivery checks and cart reminders for
-                your online store.
+                {/* Cart reminders are WooCommerce only (the plugin). */}
+                {screen === "connected" &&
+                data.connection?.platform === "shopify"
+                  ? "Order updates and cash-on-delivery checks for your Shopify store."
+                  : "Order updates, cash-on-delivery checks and cart reminders for your online store."}
               </p>
             </section>
             {screen !== "plan" && <StoreFreeAccessLine />}

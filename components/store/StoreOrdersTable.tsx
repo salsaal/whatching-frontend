@@ -7,7 +7,8 @@ import type {
   StoreCustomStatusRule,
   StoreOrder,
   StoreOrderStatus,
-  StoreOrdersShow
+  StoreOrdersShow,
+  StorePlatform
 } from "@/client-api/types/stores.type";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
@@ -71,10 +72,12 @@ export const toneTextClass: Partial<Record<BadgeTone, string>> = {
 
 function OrderMessages({
   order,
-  customRules
+  customRules,
+  platform
 }: {
   order: StoreOrder;
   customRules: StoreCustomStatusRule[];
+  platform?: StorePlatform;
 }) {
   if (!order.messages.length) {
     return <span className="text-muted-foreground">-</span>;
@@ -86,7 +89,9 @@ function OrderMessages({
         const note = message.reason || message.error;
         return (
           <li key={`${message.kind}-${index}`} className="text-sm">
-            <span>{storePageMessageTitle(message.kind, customRules)}</span>
+            <span>
+              {storePageMessageTitle(message.kind, customRules, platform)}
+            </span>
             {" · "}
             <span className={cn("font-medium", toneTextClass[status.tone])}>
               {status.label}
@@ -113,11 +118,14 @@ export function StoreOrdersTable({
   show = "all",
   customRules = [],
   statuses = [],
+  platform,
   live = true
 }: {
   connectionId: string;
   show?: StoreOrdersShow;
   customRules?: StoreCustomStatusRule[];
+  /** Shopify names "Order shipped" for fulfilled orders. */
+  platform?: StorePlatform;
   statuses?: StoreOrderStatus[];
   /** Ask again every minute (not for a disconnected store's history). */
   live?: boolean;
@@ -226,7 +234,11 @@ export function StoreOrdersTable({
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <OrderMessages order={order} customRules={customRules} />
+                    <OrderMessages
+                      order={order}
+                      customRules={customRules}
+                      platform={platform}
+                    />
                   </td>
                 </tr>
               );

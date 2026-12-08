@@ -59,8 +59,9 @@ function SenderDialog({
         <DialogHeader>
           <DialogTitle>Choose the WhatsApp number to send from</DialogTitle>
           <DialogDescription>
-            Order messages and cart reminders go out from this number, using its
-            templates.
+            {connection.platform === "shopify"
+              ? "Order messages go out from this number, using its templates."
+              : "Order messages and cart reminders go out from this number, using its templates."}
           </DialogDescription>
         </DialogHeader>
         <Select
@@ -288,9 +289,9 @@ export function StoreOverviewTab({
         </section>
         <p className="flex gap-2 px-1 text-xs leading-relaxed text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" />
-          WhatsApp (Meta) charges for each order message and cart reminder
-          delivered, and bills you directly. Whatching doesn&apos;t add a
-          charge.
+          {connection.platform !== "shopify"
+            ? "WhatsApp (Meta) charges for each order message and cart reminder delivered, and bills you directly. Whatching doesn't add a charge."
+            : "WhatsApp (Meta) charges for each order message delivered, and bills you directly. Whatching doesn't add a charge."}
         </p>
       </aside>
 

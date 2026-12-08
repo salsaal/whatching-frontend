@@ -25,7 +25,7 @@ export function StoreActivityTab({
   statuses: StoreOrderStatus[];
   view: StoreView;
   onChange: (next: Partial<StoreView>) => void;
-  /** WooCommerce stores with the cart plugin field. */
+  /** WooCommerce stores with the cart plugin field; never Shopify. */
   showCarts: boolean;
 }) {
   const summary = useStoreSummary(connection.id).data?.data;
@@ -125,6 +125,7 @@ export function StoreActivityTab({
           show={view.show}
           customRules={connection.settings?.customStatusRules || []}
           statuses={statuses}
+          platform={connection.platform}
         />
       )}
     </div>

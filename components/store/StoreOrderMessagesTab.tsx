@@ -36,10 +36,10 @@ import {
   unavailableCustomStatuses
 } from "@/lib/store";
 import {
-  ORDER_MESSAGE_WHEN,
-  STORE_PAGE_MESSAGE_TITLES,
   customRuleLabel,
+  orderMessageWhen,
   paymentMethodLabel,
+  storePageFixedTitle,
   storePreviewValues,
   storeTemplatePill
 } from "@/lib/storePage";
@@ -207,7 +207,7 @@ function FixedMessageCard({
   const setting = connection.settings?.messages?.[kind] || {};
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const title = STORE_PAGE_MESSAGE_TITLES[kind];
+  const title = storePageFixedTitle(kind, connection.platform);
 
   const run = async (
     payload: Parameters<typeof save>[0],
@@ -225,7 +225,7 @@ function FixedMessageCard({
       id={`store-template-${kind}`}
       icon={storeMessageIcon(kind)}
       title={title}
-      when={ORDER_MESSAGE_WHEN[kind]}
+      when={orderMessageWhen(kind, connection.platform)}
       enabled={setting.enabled !== false}
       switchLabel={`Send “${title}”`}
       onToggle={(checked) =>
@@ -461,6 +461,11 @@ function CodCard({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isEditingMethods, setIsEditingMethods] = useState(false);
+  // Same words as the Whatching app inside Shopify (StoreCodSection).
+  const isShopify = connection.platform === "shopify";
+  const autoCancelLabel = isShopify
+    ? "Cancel the order in Shopify when the customer taps Cancel"
+    : "Cancel the order when the customer taps Cancel";
   const autoCancel = connection.settings?.cod?.autoCancel === true;
   const methods = connection.settings?.cod?.paymentMethods?.length
     ? connection.settings.cod.paymentMethods
@@ -490,64 +495,71 @@ function CodCard({
       </div>
       <div className="mt-3 flex items-start justify-between gap-4">
         <div className="min-w-0 text-sm">
-          <p className="font-medium">
-            Cancel the order when the customer taps Cancel
-          </p>
+          <p className="font-medium">{autoCancelLabel}</p>
           <p className="mt-1 text-muted-foreground">
-            Off: we tag the customer &ldquo;COD cancel requested&rdquo; and add
-            a note to the order. You decide. Completed orders are never
-            cancelled.
+            {isShopify
+              ? "Only orders that haven't been fulfilled are cancelled. Stock is put back. A cancelled order can't be restored."
+              : "Off: we tag the customer “COD cancel requested” and add a note to the order. You decide. Completed orders are never cancelled."}
           </p>
         </div>
         <Switch
           checked={autoCancel}
           disabled={!canManage || isSaving}
-          aria-label="Cancel the order when the customer taps Cancel"
+          aria-label={autoCancelLabel}
           onCheckedChange={(checked) => run({ cod: { autoCancel: checked } })}
         />
       </div>
 
-      <div className="mt-4 border-t pt-3 text-sm">
-        <p className="text-muted-foreground">
-          Cash-on-delivery payment methods:{" "}
-          <span className="font-medium text-foreground">
-            {methods.map(paymentMethodLabel).join(", ")}
-          </span>
-          {canManage && (
-            <>
-              {" · "}
-              <button
-                type="button"
-                className="cursor-pointer font-medium text-primary hover:underline"
-                aria-expanded={isEditingMethods}
-                onClick={() => setIsEditingMethods((value) => !value)}
-              >
-                {isEditingMethods ? "Done" : "Change"}
-              </button>
-            </>
-          )}
+      {/* Shopify recognises its own cash on delivery: no payment methods. */}
+      {isShopify ? (
+        <p className="mt-4 border-t pt-3 text-sm text-muted-foreground">
+          Answers are tagged on the order in Shopify as &ldquo;COD
+          Confirmed&rdquo;, &ldquo;COD Cancel Requested&rdquo;, &ldquo;COD
+          Cancelled&rdquo; or &ldquo;COD No Reply&rdquo;.
         </p>
-        {(hasCodes || isEditingMethods) && (
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            The code shown in WooCommerce › Settings › Payments
+      ) : (
+        <div className="mt-4 border-t pt-3 text-sm">
+          <p className="text-muted-foreground">
+            Cash-on-delivery payment methods:{" "}
+            <span className="font-medium text-foreground">
+              {methods.map(paymentMethodLabel).join(", ")}
+            </span>
+            {canManage && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  className="cursor-pointer font-medium text-primary hover:underline"
+                  aria-expanded={isEditingMethods}
+                  onClick={() => setIsEditingMethods((value) => !value)}
+                >
+                  {isEditingMethods ? "Done" : "Change"}
+                </button>
+              </>
+            )}
           </p>
-        )}
-        {isEditingMethods && (
-          <div className="mt-1">
-            <p className="text-xs text-muted-foreground">
-              Orders paid with these get the cash-on-delivery check instead of
-              &ldquo;Order confirmed&rdquo;.
+          {(hasCodes || isEditingMethods) && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              The code shown in WooCommerce › Settings › Payments
             </p>
-            <StoreCodPaymentMethods
-              methods={methods}
-              canManage={canManage}
-              isSaving={isSaving}
-              onSave={(paymentMethods) => run({ cod: { paymentMethods } })}
-              onError={setError}
-            />
-          </div>
-        )}
-      </div>
+          )}
+          {isEditingMethods && (
+            <div className="mt-1">
+              <p className="text-xs text-muted-foreground">
+                Orders paid with these get the cash-on-delivery check instead of
+                &ldquo;Order confirmed&rdquo;.
+              </p>
+              <StoreCodPaymentMethods
+                methods={methods}
+                canManage={canManage}
+                isSaving={isSaving}
+                onSave={(paymentMethods) => run({ cod: { paymentMethods } })}
+                onError={setError}
+              />
+            </div>
+          )}
+        </div>
+      )}
       <p className="mt-3 text-xs text-muted-foreground">
         Customers get tags you can use in broadcasts: &ldquo;Store
         customer&rdquo;, plus &ldquo;COD confirmed&rdquo;, &ldquo;COD cancel
@@ -589,6 +601,9 @@ export function StoreOrderMessagesTab({
   onOpenTemplates: () => void;
 }) {
   const previewContext = { storeName: connection.storeName, currency };
+  // Shopify has no order statuses: fulfilling the order sends "Order
+  // shipped", and there are no extra status messages.
+  const hasOrderStatuses = connection.platform !== "shopify";
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -617,7 +632,7 @@ export function StoreOrderMessagesTab({
           canManage={canManage}
           previewContext={previewContext}
           statusPicker={
-            kind === "order_shipped" ? (
+            kind === "order_shipped" && hasOrderStatuses ? (
               <div className="max-w-xs">
                 <ShippedStatusPicker
                   connection={connection}
@@ -631,21 +646,25 @@ export function StoreOrderMessagesTab({
         />
       ))}
 
-      <ExtraStatusCards
-        connection={connection}
-        variables={templateVariables.custom_status}
-        templates={templates}
-        templatesLoaded={templatesLoaded}
-        canManage={canManage}
-        previewContext={previewContext}
-      />
+      {hasOrderStatuses && (
+        <>
+          <ExtraStatusCards
+            connection={connection}
+            variables={templateVariables.custom_status}
+            templates={templates}
+            templatesLoaded={templatesLoaded}
+            canManage={canManage}
+            previewContext={previewContext}
+          />
 
-      <AddStatusCard
-        connection={connection}
-        statuses={statuses}
-        statusesError={statusesError}
-        canManage={canManage}
-      />
+          <AddStatusCard
+            connection={connection}
+            statuses={statuses}
+            statusesError={statusesError}
+            canManage={canManage}
+          />
+        </>
+      )}
 
       <CodCard connection={connection} canManage={canManage} />
     </div>

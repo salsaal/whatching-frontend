@@ -8,6 +8,7 @@ import {
   waitFor
 } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -864,6 +865,103 @@ describe("Store screens", () => {
     expect(
       await screen.findByRole("button", { name: "Keep it after the trial" })
     ).toBeTruthy();
+  });
+});
+
+describe("a connected Shopify store", () => {
+  const shopify = (
+    status: StoreConnection["status"] = "connected",
+    extra: Partial<StoreConnection> = {}
+  ) => {
+    const base = connection(status);
+    return {
+      ...base,
+      platform: "shopify" as const,
+      storeUrl: "https://whatching-demo.myshopify.com",
+      storeName: "Whatching Demo",
+      settings: { ...base.settings, customStatusRules: [] },
+      ...extra
+    };
+  };
+
+  it("says Shopify, with no cart reminders and Shopify's message names", async () => {
+    renderStore(shopify());
+    expect(
+      screen.getByText(/whatching-demo\.myshopify\.com/).parentElement
+        ?.textContent
+    ).toMatch(/· Shopify/);
+    expect(await screen.findByText("Orders messaged")).toBeTruthy();
+    expect(screen.queryByText("Carts recovered")).toBe(null);
+    expect(screen.queryByRole("tab", { name: "Cart reminders" })).toBe(null);
+    expect(screen.getByText("Order shipped")).toBeTruthy();
+    expect(
+      screen.getByText("When you mark the order fulfilled in Shopify")
+    ).toBeTruthy();
+    expect(screen.queryByText(/WooCommerce|plugin|cart reminder/i)).toBe(null);
+    // Shopify has no order statuses to read.
+    expect(getStoreStatuses).not.toHaveBeenCalled();
+  });
+
+  it("has no status choices in Order messages, and Shopify's cash-on-delivery words", async () => {
+    renderStore(shopify());
+    openTab("Order messages");
+    expect(
+      await screen.findByText(
+        "Sent when you mark the order fulfilled in Shopify."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText("Send when an order is marked")).toBe(null);
+    expect(screen.queryByText("Message for other order statuses")).toBe(null);
+    expect(
+      screen.getByRole("switch", {
+        name: "Cancel the order in Shopify when the customer taps Cancel"
+      })
+    ).toBeTruthy();
+    expect(screen.queryByText(/payment methods/)).toBe(null);
+    expect(screen.getByText(/tagged on the order in Shopify/)).toBeTruthy();
+    expect(screen.queryByText(/WooCommerce|Completed/)).toBe(null);
+  });
+
+  it("reconnects from inside Shopify, not from here", async () => {
+    renderStore(
+      shopify("needs_attention", {
+        attention: {
+          reason: "reconnect_in_shopify",
+          message:
+            "Whatching needs you to open the Whatching app in your Shopify admin once to reconnect your store."
+        }
+      })
+    );
+    expect(
+      screen.getByRole("link", { name: /Open in Shopify/ }).getAttribute("href")
+    ).toMatch(/^https:\/\/admin\.shopify\.com/);
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBe(null);
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "More store options" }),
+      { key: "Enter" }
+    );
+    await screen.findByRole("menuitem", { name: "Disconnect store" });
+    expect(screen.queryByRole("menuitem", { name: "Reconnect" })).toBe(null);
+  });
+
+  it("says the app stays in Shopify after disconnecting", async () => {
+    const stores = await import("@/client-api/functions/stores");
+    vi.mocked(stores.disconnectStore).mockResolvedValue({
+      status: "success",
+      data: { webhooksRemoved: true, hadAccessKey: false }
+    } as never);
+    const success = vi.spyOn(toast, "success");
+    renderStore(shopify());
+    await chooseFromMenu("Disconnect store");
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith("Your store is disconnected.", {
+        description:
+          "The Whatching app stays in your Shopify admin. To remove it, in Shopify go to Settings › Apps and uninstall Whatching.",
+        duration: 20_000
+      })
+    );
+    success.mockRestore();
   });
 });
 
