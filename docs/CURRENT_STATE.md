@@ -15,7 +15,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 - **DM editor:** Story mention and Answer to a comment message starts.
 - **Inbox:** "About their comment" on comment-reply messages.
 - **Profile and Posts** are no longer tabs. The connection card and the picker cover them, and old links still open the right tab.
-- **Open chat** opens the contact's chats once backend 647f616 sends `person.subscriberId`; until then, and for items without it, it searches by username.
+- **Open chat** opens the contact's chats (`person.subscriberId`, backend 647f616; pushed as f648889); items without it search by username.
 
 ## 2026-12-08 — Instagram: app-only fixes from the review
 
