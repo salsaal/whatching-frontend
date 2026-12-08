@@ -212,8 +212,18 @@ Redesigned 7 Dec 2026 with backend 97508d5. "Meta Ads" in the sidebar, the page 
 
 ## Instagram Connection
 
-- `/instagram` handles Instagram professional account status, Instagram Login connection, sync, disconnect, media sync, the Flows list and editor, and comment automation.
-- Uses `NEXT_PUBLIC_INSTAGRAM_APP_ID`.
+- `/instagram` has the tabs Profile, Settings, Flows, Comment Automation and Posts. Every tab can be linked to with `?tab=`.
+- Connecting: "Connect Instagram" opens Instagram Login with `NEXT_PUBLIC_INSTAGRAM_APP_ID` and three permissions (basic, manage messages, manage comments). `instagram_business_content_publish` was dropped on 8 Dec because nothing publishes.
+- The account the person signs in with is the one connected; there is no account choice.
+- Messages are plain, from `lib/instagram.ts`:
+  - Sign-in cancelled, expired or unavailable.
+  - Connect errors show the server's sentence only for 404/409 (already plain); anything else gets a plain fallback, never Meta's text.
+  - Connect warnings are matched by `code`.
+  - Refresh profile says it didn't work when the server returns `profileSyncError`, even though the answer is 200.
+- Settings: the switch is "DM automation". It stops DM flows, AI replies and spam protection; comment replies keep their own on/off per rule (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…".
+- Posts: plain types (Photo, Reel, Video, Carousel). Reels and videos show their thumbnail picture (`InstagramMediaThumb`). Counts are formatted, search waits for typing to stop, and the list only loads on the Posts tab. "Get latest posts" brings in the newest posts.
+- On a phone the header keeps the title, badge and icon buttons, and the tabs wrap.
+- Inbox: an Instagram chat past 24 hours says "Instagram only lets you reply within 24 hours of their last message."
 - Reviewer/product wording should keep Instagram Login separate from WhatsApp Embedded Signup.
 
 ## Instagram Message Flows
@@ -232,14 +242,11 @@ Preview is intentionally not shown for control blocks such as the follower check
 
 ## Instagram Comment Automation
 
-- Comment automation records are backend `comment-rules`.
-- The UI labels them as comment automation for users.
-- The main Instagram Comment Automation tab is temporarily disabled in the frontend and shows a "Coming soon" tooltip.
-- The underlying modal/forms still align with backend rule fields and bound public/private reply textareas to keep long content scrollable.
-- Automations support enabled/disabled states, archive/delete flow, keyword chips, public replies, private replies, all-media or specific-media scope, and Instagram media selection when the tab is re-enabled.
-- Specific-media scope stores selected Instagram media IDs.
-- Backend worker normalizes media IDs and supports comment webhook matching.
-- Paginated Instagram flows, media, and comment rules deduplicate IDs across pages.
+- Comment automations are the backend's `comment-rules`: name, all posts or chosen posts, keywords (any/all), a public reply and/or a DM, and a cooldown in seconds. Each card has its own on/off; only that card's switch waits while it saves.
+- Saving needs a name and at least one reply. A reply that is switched on needs its text, so an empty reply is never sent (`commentRuleProblem`).
+- Choosing posts: the picker has its own search and "Get latest posts", apart from the Posts tab's filters. Chosen posts show their caption (from the rule's `media` or the picker), never an id. "Done" also works with nothing chosen.
+- "Delete" removes a rule from the list (the backend archives it).
+- Still to come with the backend spec (8 Dec review): which rule wins when two match, an overlap warning, a guided form, and counts and activity.
 
 ## Store (WooCommerce order messages)
 

@@ -2,7 +2,6 @@
 
 import {
   Check,
-  CheckCircle2,
   ExternalLink,
   ImageIcon,
   Instagram,
@@ -21,7 +20,6 @@ import {
   useQuery,
   useQueryClient
 } from "@tanstack/react-query";
-import { AxiosError } from "axios";
 import { useRouter } from "next/router";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { toast } from "sonner";
@@ -34,7 +32,6 @@ import {
   enableInstagramCommentRule,
   getInstagramCanvases,
   getInstagramCommentRules,
-  getInstagramFlows,
   getInstagramMedia,
   disconnectInstagram,
   getInstagramStatus,
@@ -43,15 +40,13 @@ import {
   updateInstagramCommentRule
 } from "@/client-api/functions/instagram";
 import {
-  ConnectInstagramLoginPayload,
   InstagramCommentRule,
   InstagramCommentRulePayload,
-  InstagramFlow,
-  InstagramLoginAccount,
   InstagramMedia,
   InstagramStatusResponse
 } from "@/client-api/types/instagram.type";
 import { InstagramFlowsList } from "@/components/instagram/InstagramFlowsList";
+import { InstagramMediaThumb } from "@/components/instagram/InstagramMediaThumb";
 import { InstagramSettingsTab } from "@/components/instagram/InstagramSettingsTab";
 import {
   AlertDialog,
@@ -92,20 +87,32 @@ import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { PermissionGate } from "@/components/common/NoAccess";
 import { describeCommentRule, repliesToEveryComment } from "@/lib/commentRules";
-import { formatWhen } from "@/lib/displayFormat";
+import { formatCount, formatWhen } from "@/lib/displayFormat";
+import {
+  commentRuleProblem,
+  connectErrorText,
+  connectWarningText,
+  DISCONNECT_TEXT,
+  LOGIN_EXPIRED_TEXT,
+  LOGIN_UNAVAILABLE_TEXT,
+  loginErrorText,
+  MEDIA_NOT_ELIGIBLE_TEXT,
+  mediaShortLabel,
+  mediaTypeLabel,
+  PROFILE_REFRESH_FAILED_TEXT
+} from "@/lib/instagram";
 import { MobileMenuButton } from "@/layouts/AppMenuContext";
 
-type PageTab = "profile" | "settings" | "canvas" | "rules" | "media" | "setup";
-// Tabs that can be linked to with ?tab= (setup is an internal-only view).
+// Every tab can be linked to with ?tab=.
 const URL_TABS = ["profile", "settings", "canvas", "rules", "media"] as const;
+type PageTab = (typeof URL_TABS)[number];
 
 const INSTAGRAM_LOGIN_STATE_KEY = "whatching_instagram_login_state";
 const INSTAGRAM_LOGIN_REDIRECT_KEY = "whatching_instagram_login_redirect_uri";
 const instagramLoginScopes = [
   "instagram_business_basic",
   "instagram_business_manage_messages",
-  "instagram_business_manage_comments",
-  "instagram_business_content_publish"
+  "instagram_business_manage_comments"
 ];
 
 const getInstagramRedirectUri = () =>
@@ -134,18 +141,13 @@ const getInstagramLoginUrl = (redirectUri: string, state: string) => {
 const formatDate = (date?: string | null) =>
   date ? formatWhen(date) : "Never";
 
-const getErrorMessage = (error: unknown, fallback = "Something went wrong") => {
-  const axiosError = error as {
-    response?: { data?: { message?: string; error?: string } };
-    message?: string;
-  };
-  return (
-    axiosError.response?.data?.message ||
-    axiosError.response?.data?.error ||
-    axiosError.message ||
-    fallback
-  );
-};
+// The server's own sentence, never "Network Error" or a status code.
+const getErrorMessage = (
+  error: unknown,
+  fallback = "That didn't work. Please try again."
+) =>
+  (error as { response?: { data?: { message?: string } } }).response?.data
+    ?.message || fallback;
 
 const emptyRule: InstagramCommentRulePayload = {
   name: "",
@@ -161,28 +163,12 @@ const emptyRule: InstagramCommentRulePayload = {
   mediaIds: []
 };
 
-const flowStartLabels: Partial<Record<InstagramFlow["triggerType"], string>> = {
-  first_dm: "Welcome message",
-  keyword: "Keyword",
-  story_reply: "Story reply",
-  comment_private_reply_opened: "Comment reply",
-  manual_start: "Started by another block"
-};
-
-const flowStatusLabels: Record<InstagramFlow["status"], string> = {
-  draft: "Draft",
-  published: "Published",
-  archived: "Archived"
-};
-
-const INSTAGRAM_FLOWS_PAGE_SIZE = 12;
 const INSTAGRAM_MEDIA_PAGE_SIZE = 36;
 const INSTAGRAM_RULES_PAGE_SIZE = 30;
 
 export function InstagramPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const flowsLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const mediaLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const rulesLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const ruleMediaLoadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -195,23 +181,38 @@ export function InstagramPage() {
     "tab",
     parseAsStringLiteral(URL_TABS).withDefault("profile")
   );
-  const [internalTab, setInternalTab] = useState<PageTab | null>(null);
-  const activeTab: PageTab = internalTab || urlTab;
+  const activeTab: PageTab = urlTab;
   const setActiveTab = useCallback(
-    (tab: PageTab) => {
-      if (tab === "setup") {
-        setInternalTab(tab);
-        return;
-      }
-      setInternalTab(null);
-      void setUrlTab(tab);
-    },
+    (tab: PageTab) => void setUrlTab(tab),
     [setUrlTab]
   );
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [isDisconnectOpen, setIsDisconnectOpen] = useState(false);
+  // Searches go out a moment after typing stops.
+  const [mediaSearchInput, setMediaSearchInput] = useState("");
   const [mediaSearch, setMediaSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setMediaSearch(mediaSearchInput.trim()),
+      300
+    );
+    return () => clearTimeout(timer);
+  }, [mediaSearchInput]);
   const [mediaTypeFilter, setMediaTypeFilter] = useState("all");
+  // The post picker has its own search, apart from the Posts tab's.
+  const [pickerSearchInput, setPickerSearchInput] = useState("");
+  const [pickerSearch, setPickerSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setPickerSearch(pickerSearchInput.trim()),
+      300
+    );
+    return () => clearTimeout(timer);
+  }, [pickerSearchInput]);
+  // Posts seen so far, so a chosen post shows its caption, not its id.
+  const [knownMedia, setKnownMedia] = useState<Record<string, InstagramMedia>>(
+    {}
+  );
   const [ruleDraft, setRuleDraft] =
     useState<InstagramCommentRulePayload>(emptyRule);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
@@ -221,14 +222,7 @@ export function InstagramPage() {
   const [ruleToArchive, setRuleToArchive] =
     useState<InstagramCommentRule | null>(null);
   const [pendingRuleMediaIds, setPendingRuleMediaIds] = useState<string[]>([]);
-  const [loginSelection, setLoginSelection] = useState<{
-    code: string;
-    redirectUri: string;
-    accounts: InstagramLoginAccount[];
-  } | null>(null);
-  const [selectedLoginAccount, setSelectedLoginAccount] = useState("");
   const handledLoginCodeRef = useRef("");
-  const pendingLoginRef = useRef<ConnectInstagramLoginPayload | null>(null);
 
   const { data: statusData, isLoading: isStatusLoading } = useQuery({
     queryKey: ["instagram-status", activeOrgId],
@@ -248,27 +242,6 @@ export function InstagramPage() {
     () => canvasesData?.data.canvases || [],
     [canvasesData?.data.canvases]
   );
-  const {
-    data: flowsData,
-    isFetchingNextPage: isFetchingMoreFlows,
-    hasNextPage: hasMoreFlows,
-    fetchNextPage: fetchMoreFlows
-  } = useInfiniteQuery({
-    queryKey: ["instagram-flows", activeOrgId],
-    queryFn: ({ pageParam }) =>
-      getInstagramFlows({
-        page: pageParam,
-        limit: INSTAGRAM_FLOWS_PAGE_SIZE
-      }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) => {
-      const pagination = lastPage.data.pagination;
-      return pagination.page < pagination.pages
-        ? pagination.page + 1
-        : undefined;
-    },
-    enabled: Boolean(activeOrgId && isReady)
-  });
   const {
     data: mediaData,
     isLoading: isMediaLoading,
@@ -291,7 +264,30 @@ export function InstagramPage() {
         ? pagination.page + 1
         : undefined;
     },
-    enabled: Boolean(activeOrgId && isReady)
+    enabled: Boolean(activeOrgId && isReady && activeTab === "media")
+  });
+  const {
+    data: pickerData,
+    isLoading: isPickerLoading,
+    isFetchingNextPage: isFetchingMorePicker,
+    hasNextPage: hasMorePicker,
+    fetchNextPage: fetchMorePicker
+  } = useInfiniteQuery({
+    queryKey: ["instagram-media", activeOrgId, "picker", pickerSearch],
+    queryFn: ({ pageParam }) =>
+      getInstagramMedia({
+        page: pageParam,
+        limit: INSTAGRAM_MEDIA_PAGE_SIZE,
+        search: pickerSearch
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => {
+      const pagination = lastPage.data.pagination;
+      return pagination.page < pagination.pages
+        ? pagination.page + 1
+        : undefined;
+    },
+    enabled: Boolean(activeOrgId && isReady && isRuleMediaPickerOpen)
   });
   const {
     data: rulesData,
@@ -330,13 +326,13 @@ export function InstagramPage() {
       .forEach((item) => uniqueMedia.set(item._id, item));
     return Array.from(uniqueMedia.values());
   }, [mediaData?.pages]);
-  const flows = useMemo(() => {
-    const uniqueFlows = new Map<string, InstagramFlow>();
-    flowsData?.pages
-      .flatMap((page) => page.data.flows || [])
-      .forEach((flow) => uniqueFlows.set(flow._id, flow));
-    return Array.from(uniqueFlows.values());
-  }, [flowsData?.pages]);
+  const pickerMedia = useMemo(() => {
+    const uniqueMedia = new Map<string, InstagramMedia>();
+    pickerData?.pages
+      .flatMap((page) => page.data.media || [])
+      .forEach((item) => uniqueMedia.set(item._id, item));
+    return Array.from(uniqueMedia.values());
+  }, [pickerData?.pages]);
   useEffect(() => {
     const sentinel = rulesLoadMoreRef.current;
     if (!sentinel || !hasMoreRules || activeTab !== "rules") return;
@@ -355,12 +351,7 @@ export function InstagramPage() {
   }, [activeTab, fetchMoreRules, hasMoreRules, isFetchingMoreRules]);
 
   useEffect(() => {
-    const sentinel =
-      activeTab === "media"
-        ? mediaLoadMoreRef.current
-        : isRuleMediaPickerOpen
-          ? ruleMediaLoadMoreRef.current
-          : null;
+    const sentinel = activeTab === "media" ? mediaLoadMoreRef.current : null;
     if (!sentinel || !hasMoreMedia) return;
 
     const observer = new IntersectionObserver(
@@ -374,22 +365,18 @@ export function InstagramPage() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [
-    activeTab,
-    fetchMoreMedia,
-    hasMoreMedia,
-    isFetchingMoreMedia,
-    isRuleMediaPickerOpen
-  ]);
+  }, [activeTab, fetchMoreMedia, hasMoreMedia, isFetchingMoreMedia]);
 
   useEffect(() => {
-    const sentinel = flowsLoadMoreRef.current;
-    if (!sentinel || !hasMoreFlows || activeTab !== "setup") return;
+    const sentinel = isRuleMediaPickerOpen
+      ? ruleMediaLoadMoreRef.current
+      : null;
+    if (!sentinel || !hasMorePicker) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && !isFetchingMoreFlows) {
-          fetchMoreFlows();
+        if (entry.isIntersecting && !isFetchingMorePicker) {
+          fetchMorePicker();
         }
       },
       { rootMargin: "200px 0px" }
@@ -397,7 +384,12 @@ export function InstagramPage() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [activeTab, fetchMoreFlows, hasMoreFlows, isFetchingMoreFlows]);
+  }, [
+    fetchMorePicker,
+    hasMorePicker,
+    isFetchingMorePicker,
+    isRuleMediaPickerOpen
+  ]);
 
   // Wait for the status before bouncing, or a refresh on ?tab=settings
   // would always land on Profile.
@@ -410,9 +402,6 @@ export function InstagramPage() {
   useEffect(() => {
     if (!isReady) return;
     setIsConnectOpen(false);
-    setLoginSelection(null);
-    setSelectedLoginAccount("");
-    pendingLoginRef.current = null;
     sessionStorage.removeItem(INSTAGRAM_LOGIN_STATE_KEY);
     sessionStorage.removeItem(INSTAGRAM_LOGIN_REDIRECT_KEY);
   }, [isReady]);
@@ -424,45 +413,17 @@ export function InstagramPage() {
     // duplicate (pages/_app.tsx).
     meta: { showToast: false },
     onSuccess: (response) => {
-      toast.success("Instagram connected");
+      toast.success("Instagram connected.");
       setIsConnectOpen(false);
-      setLoginSelection(null);
-      setSelectedLoginAccount("");
-      pendingLoginRef.current = null;
       sessionStorage.removeItem(INSTAGRAM_LOGIN_STATE_KEY);
       sessionStorage.removeItem(INSTAGRAM_LOGIN_REDIRECT_KEY);
+      // The server's warnings carry Meta's own words; say them plainly.
       response.data.warnings?.forEach((warning) =>
-        toast.warning(warning.message)
+        toast.warning(connectWarningText(warning.code))
       );
       queryClient.invalidateQueries({ queryKey: ["instagram-status"] });
     },
-    onError: (error) => {
-      const axiosError = error as AxiosError<{
-        message?: string;
-        data?: {
-          requiresSelection?: boolean;
-          accounts?: InstagramLoginAccount[];
-        };
-      }>;
-      const selection = axiosError.response?.data?.data;
-      if (axiosError.response?.status === 409 && selection?.requiresSelection) {
-        setLoginSelection((current) => ({
-          code: current?.code || pendingLoginRef.current?.code || "",
-          redirectUri:
-            current?.redirectUri ||
-            pendingLoginRef.current?.redirectUri ||
-            getInstagramRedirectUri(),
-          accounts: selection.accounts || []
-        }));
-        setSelectedLoginAccount(
-          selection.accounts?.[0]?.igBusinessAccountId || ""
-        );
-        setIsConnectOpen(true);
-        toast.error("Select the Instagram account to connect.");
-        return;
-      }
-      toast.error(getErrorMessage(error));
-    }
+    onError: (error) => toast.error(connectErrorText(error))
   });
 
   const startInstagramLogin = () => {
@@ -471,37 +432,13 @@ export function InstagramPage() {
     const loginUrl = getInstagramLoginUrl(redirectUri, state);
 
     if (!loginUrl) {
-      toast.error(
-        "Add NEXT_PUBLIC_INSTAGRAM_APP_ID to enable Instagram login."
-      );
+      toast.error(LOGIN_UNAVAILABLE_TEXT);
       return;
     }
 
     sessionStorage.setItem(INSTAGRAM_LOGIN_STATE_KEY, state);
     sessionStorage.setItem(INSTAGRAM_LOGIN_REDIRECT_KEY, redirectUri);
     window.location.assign(loginUrl);
-  };
-
-  const connectSelectedLoginAccount = () => {
-    if (!loginSelection || !selectedLoginAccount) {
-      toast.error("Select an Instagram account first.");
-      return;
-    }
-    const account = loginSelection.accounts.find(
-      (item) => item.igBusinessAccountId === selectedLoginAccount
-    );
-    if (!account) {
-      toast.error("Selected Instagram account was not found.");
-      return;
-    }
-    const payload = {
-      code: loginSelection.code,
-      redirectUri: loginSelection.redirectUri,
-      pageId: account.pageId,
-      igBusinessAccountId: account.igBusinessAccountId
-    };
-    pendingLoginRef.current = payload;
-    connectMutation.mutate(payload);
   };
 
   useEffect(() => {
@@ -513,11 +450,7 @@ export function InstagramPage() {
       typeof router.query.error === "string" ? router.query.error : "";
 
     if (error) {
-      toast.error(
-        typeof router.query.error_description === "string"
-          ? router.query.error_description.replaceAll("+", " ")
-          : "Instagram login was cancelled."
-      );
+      toast.error(loginErrorText(error));
       router.replace("/instagram", undefined, { shallow: true });
       return;
     }
@@ -530,24 +463,25 @@ export function InstagramPage() {
       getInstagramRedirectUri();
 
     if (expectedState && state && expectedState !== state) {
-      toast.error("Instagram login state did not match. Please try again.");
+      toast.error(LOGIN_EXPIRED_TEXT);
       router.replace("/instagram", undefined, { shallow: true });
       return;
     }
 
     handledLoginCodeRef.current = code;
-    const payload = { code, redirectUri };
-    pendingLoginRef.current = payload;
-    setLoginSelection({ ...payload, accounts: [] });
-    connectMutation.mutate(payload);
+    connectMutation.mutate({ code, redirectUri });
     router.replace("/instagram", undefined, { shallow: true });
   }, [activeOrgId, connectMutation, router]);
 
   const syncStatusMutation = useMutation({
     mutationFn: syncInstagramStatus,
     meta: { showToast: false },
-    onSuccess: () => {
-      toast.success("Instagram status refreshed");
+    onSuccess: (response) => {
+      if (response.data.profileSyncError) {
+        toast.error(PROFILE_REFRESH_FAILED_TEXT);
+      } else {
+        toast.success("Profile refreshed.");
+      }
       queryClient.invalidateQueries({ queryKey: ["instagram-status"] });
     },
     onError: (error) => toast.error(getErrorMessage(error))
@@ -583,7 +517,12 @@ export function InstagramPage() {
     mutationFn: () => syncInstagramMedia({ limit: 50 }),
     meta: { showToast: false },
     onSuccess: (data) => {
-      toast.success(`Synced ${data.data.synced} Instagram media item(s)`);
+      const count = data.data.synced || 0;
+      toast.success(
+        count
+          ? `Got ${formatCount(count)} post${count === 1 ? "" : "s"} from Instagram.`
+          : "Your posts are up to date."
+      );
       queryClient.invalidateQueries({ queryKey: ["instagram-media"] });
     },
     onError: (error) => toast.error(getErrorMessage(error))
@@ -629,14 +568,21 @@ export function InstagramPage() {
     onSuccess: (_response, variables) => {
       if (variables.action === "delete") {
         setRuleToArchive(null);
-        toast.success("Comment automation archived");
+        toast.success("Comment automation deleted.");
       }
       queryClient.invalidateQueries({ queryKey: ["instagram-comment-rules"] });
     },
     onError: (error) => toast.error(getErrorMessage(error))
   });
 
+  const rememberMedia = (items: InstagramMedia[] = []) =>
+    setKnownMedia((current) => ({
+      ...current,
+      ...Object.fromEntries(items.map((item) => [item.mediaId, item]))
+    }));
+
   const editRule = (rule: InstagramCommentRule) => {
+    rememberMedia(rule.media);
     setEditingRuleId(rule._id);
     setRuleDraft({
       name: rule.name,
@@ -689,10 +635,14 @@ export function InstagramPage() {
 
   const openRuleMediaPicker = () => {
     setPendingRuleMediaIds([...(ruleDraft.mediaIds || [])]);
+    setPickerSearchInput("");
     setIsRuleMediaPickerOpen(true);
   };
 
   const confirmRuleMediaSelection = () => {
+    rememberMedia(
+      pickerMedia.filter((item) => pendingRuleMediaIds.includes(item.mediaId))
+    );
     setRuleDraft((draft) => ({
       ...draft,
       mediaIds: pendingRuleMediaIds
@@ -700,19 +650,8 @@ export function InstagramPage() {
     setIsRuleMediaPickerOpen(false);
   };
 
-  const validateRuleDraft = () => {
-    if (!ruleDraft.name.trim()) return "Automation name is required";
-    if (!ruleDraft.sendPublicReply && !ruleDraft.sendPrivateReply) {
-      return "Turn on at least one reply action";
-    }
-    if (ruleDraft.scope === "specific_media" && !ruleDraft.mediaIds?.length) {
-      return "Select at least one Instagram media item";
-    }
-    return "";
-  };
-
   const submitRule = () => {
-    const error = validateRuleDraft();
+    const error = commentRuleProblem(ruleDraft);
     if (error) {
       toast.error(error);
       return;
@@ -724,10 +663,10 @@ export function InstagramPage() {
     <div className="min-h-0 flex-1 overflow-y-auto p-5">
       <div className="mx-auto max-w-6xl space-y-5">
         {!isReady ? (
-          <section className="rounded-xl border border-pink-100 bg-white p-6 shadow-xs">
+          <section className="rounded-xl bg-white p-6 shadow-xs">
             <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
               <div className="flex items-start gap-4">
-                <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-pink-50 text-pink-600">
+                <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-pink-500 to-orange-400 text-white">
                   <Instagram className="size-7" />
                 </div>
                 <div>
@@ -735,15 +674,14 @@ export function InstagramPage() {
                     Connect Instagram first
                   </h2>
                   <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                    Connect an Instagram professional account before using
-                    message flows, comment automation, media sync, and
-                    automations. You&apos;ll sign in with Instagram, and we
-                    never see your password.
+                    Connect an Instagram professional account to answer DMs and
+                    reply to comments automatically. You&apos;ll sign in with
+                    Instagram, and we never see your password.
                   </p>
                 </div>
               </div>
               <Button
-                className="cursor-pointer bg-pink-600 hover:bg-pink-700"
+                className="cursor-pointer"
                 onClick={() => setIsConnectOpen(true)}
               >
                 <Instagram className="mr-2 size-4" />
@@ -771,17 +709,13 @@ export function InstagramPage() {
                         instagram?.username ||
                         "Instagram profile"}
                     </h2>
-                    <p className="text-sm text-muted-foreground">
-                      @{instagram?.username || "not_connected"}
-                    </p>
+                    {instagram?.username && (
+                      <p className="text-sm text-muted-foreground">
+                        @{instagram.username}
+                      </p>
+                    )}
                   </div>
                 </div>
-                <Badge
-                  variant={isReady ? "default" : "outline"}
-                  className={cn(isReady && "bg-emerald-600")}
-                >
-                  {isReady ? "Ready" : "Not connected"}
-                </Badge>
               </div>
             </section>
 
@@ -798,8 +732,8 @@ export function InstagramPage() {
                   <p className="text-sm text-muted-foreground">
                     {String(label)}
                   </p>
-                  <p className="mt-2 font-heading text-3xl font-semibold">
-                    {String(value)}
+                  <p className="mt-2 font-heading text-3xl font-semibold tabular-nums">
+                    {formatCount(Number(value))}
                   </p>
                 </div>
               ))}
@@ -826,7 +760,7 @@ export function InstagramPage() {
                         href={instagram.website}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-1 inline-flex items-center gap-1 text-pink-600"
+                        className="mt-1 inline-flex items-center gap-1 break-all text-primary hover:underline"
                       >
                         {instagram.website}
                         <ExternalLink className="size-3.5" />
@@ -878,20 +812,22 @@ export function InstagramPage() {
   return (
     <AppLayout hideHeader fullBleed>
       <div className="relative flex h-[calc(100vh-1px)] min-h-0 flex-col overflow-hidden bg-slate-50">
-        <div className="flex shrink-0 items-center justify-between border-b bg-white px-5 py-3">
-          <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-white px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
             <MobileMenuButton className="-ml-2" />
-            <div className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-orange-400 text-white">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-orange-400 text-white">
               <Instagram className="size-5" />
             </div>
-            <div>
-              <h1 className="text-lg font-semibold">Instagram Automation</h1>
-              <p className="text-xs text-muted-foreground">
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-semibold">
+                Instagram Automation
+              </h1>
+              <p className="hidden text-xs text-muted-foreground sm:block">
                 Message flows, media and comment automations.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Badge
               variant={isReady ? "default" : "outline"}
               className={cn(isReady && "bg-emerald-600")}
@@ -907,28 +843,30 @@ export function InstagramPage() {
                 variant="outline"
                 onClick={() => setIsConnectOpen(true)}
                 tooltip="Connect or reconnect an Instagram professional account"
+                aria-label="Connect"
               >
-                <Settings2 className="mr-2 size-4" />
-                Connect
+                <Settings2 className="size-4 sm:mr-2" />
+                <span className="hidden sm:inline">Connect</span>
               </Button>
             )}
             <Button
               variant="outline"
               onClick={() => syncStatusMutation.mutate()}
               disabled={!isReady || syncStatusMutation.isPending}
-              tooltip="Refresh the connected Instagram account status"
+              tooltip="Get the latest profile details from Instagram"
+              aria-label="Refresh profile"
             >
               {syncStatusMutation.isPending ? (
-                <Loader2 className="mr-2 size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin sm:mr-2" />
               ) : (
-                <RefreshCcw className="mr-2 size-4" />
+                <RefreshCcw className="size-4 sm:mr-2" />
               )}
-              Refresh profile
+              <span className="hidden sm:inline">Refresh profile</span>
             </Button>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-between border-b bg-white px-5 py-2">
+        <div className="shrink-0 border-b bg-white px-4 py-2 sm:px-5">
           <Tabs
             value={activeTab}
             onValueChange={(value) => {
@@ -940,7 +878,7 @@ export function InstagramPage() {
               setActiveTab(value as PageTab);
             }}
           >
-            <TabsList>
+            <TabsList className="h-auto flex-wrap justify-start">
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="settings" disabled={!isReady}>
                 Settings
@@ -956,9 +894,6 @@ export function InstagramPage() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <div className="text-xs text-muted-foreground">
-            Last checked: {formatDate(instagram?.lastHealthCheckAt)}
-          </div>
         </div>
 
         {(activeTab === "canvas" || activeTab === "rules") &&
@@ -994,9 +929,6 @@ export function InstagramPage() {
             <div className="mx-auto max-w-7xl space-y-5">
               <div className="flex flex-col gap-4 rounded-xl bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-sm font-medium text-pink-600">
-                    Instagram engagement
-                  </p>
                   <h2 className="font-heading text-2xl font-semibold">
                     Comment automations
                   </h2>
@@ -1006,7 +938,6 @@ export function InstagramPage() {
                   </p>
                 </div>
                 <Button
-                  className="bg-pink-600 hover:bg-pink-700"
                   onClick={openNewRule}
                   title="Create a new Instagram comment automation"
                 >
@@ -1027,11 +958,11 @@ export function InstagramPage() {
                   rules.map((rule) => (
                     <div
                       key={rule._id}
-                      className="group flex min-h-72 flex-col rounded-xl border bg-white p-5 shadow-xs transition hover:border-pink-200 hover:shadow-md"
+                      className="group flex flex-col rounded-xl border bg-white p-5 shadow-xs transition hover:border-primary/40 hover:shadow-md"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-pink-50 text-pink-600">
+                          <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                             <MessageCircle className="size-5" />
                           </div>
                           <h3 className="truncate font-heading text-lg font-semibold">
@@ -1044,7 +975,10 @@ export function InstagramPage() {
                         <div className="flex flex-col items-end gap-1">
                           <Switch
                             checked={rule.status === "enabled"}
-                            disabled={ruleStatusMutation.isPending}
+                            disabled={
+                              ruleStatusMutation.isPending &&
+                              ruleStatusMutation.variables?.ruleId === rule._id
+                            }
                             onCheckedChange={(checked) =>
                               ruleStatusMutation.mutate({
                                 ruleId: rule._id,
@@ -1061,11 +995,7 @@ export function InstagramPage() {
                       </div>
                       <div className="mt-5 flex min-h-7 flex-wrap gap-1.5">
                         {(rule.keywords || []).map((keyword) => (
-                          <Badge
-                            key={keyword}
-                            variant="secondary"
-                            className="bg-pink-50 text-pink-700"
-                          >
+                          <Badge key={keyword} variant="secondary">
                             {keyword}
                           </Badge>
                         ))}
@@ -1113,26 +1043,23 @@ export function InstagramPage() {
                           variant="ghost"
                           className="text-destructive"
                           onClick={() => setRuleToArchive(rule)}
-                          title="Archive this comment automation"
+                          title="Delete this comment automation"
                         >
-                          Archive
+                          Delete
                         </Button>
                       </div>
                     </div>
                   ))
                 ) : (
                   <div className="rounded-xl border border-dashed bg-white p-12 text-center lg:col-span-2 xl:col-span-3">
-                    <MessageCircle className="mx-auto size-9 text-pink-500" />
+                    <MessageCircle className="mx-auto size-9 text-primary" />
                     <p className="mt-3 font-medium">
                       No comment automations yet
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
                       Create one to automatically respond to matching comments.
                     </p>
-                    <Button
-                      className="mt-4 bg-pink-600 hover:bg-pink-700"
-                      onClick={openNewRule}
-                    >
+                    <Button className="mt-4" onClick={openNewRule}>
                       <Plus className="size-4" />
                       Add comment automation
                     </Button>
@@ -1159,33 +1086,33 @@ export function InstagramPage() {
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold">Instagram media</h2>
+                <h2 className="text-base font-semibold">Your posts</h2>
                 <p className="text-sm text-muted-foreground">
-                  Synced posts and reels available for comment automation.
+                  Posts and reels you can use in comment automations.
                 </p>
               </div>
               <Button
-                className="bg-pink-600 hover:bg-pink-700"
                 onClick={() => syncMediaMutation.mutate()}
                 disabled={syncMediaMutation.isPending}
-                tooltip="Sync the latest posts and reels from Instagram"
+                tooltip="Get your latest posts and reels from Instagram"
               >
                 {syncMediaMutation.isPending ? (
                   <Loader2 className="mr-2 size-4 animate-spin" />
                 ) : (
                   <RefreshCcw className="mr-2 size-4" />
                 )}
-                Sync media
+                Get latest posts
               </Button>
             </div>
             <div className="mb-4 flex flex-wrap gap-3">
-              <div className="relative min-w-72">
+              <div className="relative w-full sm:w-72">
                 <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   className="pl-9"
-                  value={mediaSearch}
-                  onChange={(event) => setMediaSearch(event.target.value)}
+                  value={mediaSearchInput}
+                  onChange={(event) => setMediaSearchInput(event.target.value)}
                   placeholder="Search captions"
+                  aria-label="Search your posts"
                 />
               </div>
               <Select
@@ -1197,8 +1124,8 @@ export function InstagramPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All types</SelectItem>
-                  <SelectItem value="IMAGE">Images</SelectItem>
-                  <SelectItem value="VIDEO">Videos</SelectItem>
+                  <SelectItem value="IMAGE">Photos</SelectItem>
+                  <SelectItem value="VIDEO">Videos and reels</SelectItem>
                   <SelectItem value="CAROUSEL_ALBUM">Carousels</SelectItem>
                 </SelectContent>
               </Select>
@@ -1231,73 +1158,6 @@ export function InstagramPage() {
             )}
           </div>
         )}
-
-        {activeTab === "setup" && isReady && (
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <div className="grid gap-4 lg:grid-cols-3">
-              <div className="rounded-xl border bg-white p-5 lg:col-span-3">
-                <h2 className="text-base font-semibold">
-                  What you can do here
-                </h2>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    "Connect your Instagram professional account",
-                    "Bring in and search your Instagram posts",
-                    "Build message flows, save drafts and publish",
-                    "Send text, images, videos and quick replies",
-                    "Send buttons and swipeable cards",
-                    "Tag people, hand chats to your team, pause or end a flow",
-                    "Keep several named flows",
-                    "Reply to comments automatically"
-                  ].map((item) => (
-                    <div key={item} className="flex items-center gap-2 text-sm">
-                      <CheckCircle2 className="size-4 text-emerald-600" />
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-xl border bg-white p-5 lg:col-span-3">
-                <h2 className="text-base font-semibold">
-                  Current message flows
-                </h2>
-                <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                  {flows.map((flow) => (
-                    <div key={flow._id} className="rounded-lg border p-3">
-                      <p className="truncate text-sm font-semibold">
-                        {flow.name}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {flowStartLabels[flow.triggerType] ||
-                          "Started by another block"}
-                      </p>
-                      <Badge variant="outline" className="mt-3">
-                        Version {flow.version} · {flowStatusLabels[flow.status]}
-                      </Badge>
-                    </div>
-                  ))}
-                  {!flows.length && (
-                    <p className="text-sm text-muted-foreground">
-                      No separate named Instagram flows have been created.
-                    </p>
-                  )}
-                </div>
-                <div ref={flowsLoadMoreRef} className="h-px" />
-                {isFetchingMoreFlows && (
-                  <CardGridLoadingSkeleton
-                    count={4}
-                    className="mt-3 md:grid-cols-2 xl:grid-cols-4"
-                  />
-                )}
-                {!hasMoreFlows && flows.length > 0 && (
-                  <p className="mt-3 text-center text-xs text-muted-foreground">
-                    That&apos;s all your Instagram flows.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       <AlertDialog
@@ -1308,16 +1168,15 @@ export function InstagramPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Archive comment automation?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this comment automation?</AlertDialogTitle>
             <AlertDialogDescription>
               {ruleToArchive ? `“${ruleToArchive.name}”` : "This automation"}{" "}
-              will stop responding to Instagram comments and will be removed
-              from the active automation list.
+              stops replying to comments and is removed from this list.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={ruleStatusMutation.isPending}>
-              Keep automation
+              Cancel
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
@@ -1334,7 +1193,7 @@ export function InstagramPage() {
               {ruleStatusMutation.isPending && (
                 <Loader2 className="size-4 animate-spin" />
               )}
-              Archive automation
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1352,10 +1211,7 @@ export function InstagramPage() {
             <AlertDialogTitle>
               Disconnect @{instagram?.username || "this account"}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Automations, comment rules and the message flow stop replying
-              until you reconnect. Your conversations and contacts are kept.
-            </AlertDialogDescription>
+            <AlertDialogDescription>{DISCONNECT_TEXT}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={disconnectMutation.isPending}>
@@ -1482,9 +1338,7 @@ export function InstagramPage() {
                 {!!ruleDraft.mediaIds?.length && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {ruleDraft.mediaIds.map((mediaId) => {
-                      const selectedMedia = media.find(
-                        (item) => item.mediaId === mediaId
-                      );
+                      const selectedMedia = knownMedia[mediaId];
                       return (
                         <Badge
                           key={mediaId}
@@ -1492,7 +1346,7 @@ export function InstagramPage() {
                           className="max-w-56 gap-1.5"
                         >
                           <span className="truncate">
-                            {selectedMedia?.caption || mediaId}
+                            {mediaShortLabel(selectedMedia)}
                           </span>
                           <button
                             type="button"
@@ -1520,12 +1374,9 @@ export function InstagramPage() {
             <div className="space-y-2">
               <Label>Keywords</Label>
               {!!ruleDraft.keywords?.length && (
-                <div className="flex flex-wrap gap-2 rounded-xl border bg-pink-50/40 p-3">
+                <div className="flex flex-wrap gap-2 rounded-xl border bg-muted/30 p-3">
                   {ruleDraft.keywords.map((keyword) => (
-                    <Badge
-                      key={keyword}
-                      className="gap-1.5 bg-pink-600 text-white hover:bg-pink-600"
-                    >
+                    <Badge key={keyword} className="gap-1.5">
                       {keyword}
                       <button
                         type="button"
@@ -1668,11 +1519,7 @@ export function InstagramPage() {
             <Button variant="outline" onClick={closeRuleDialog}>
               Cancel
             </Button>
-            <Button
-              className="bg-pink-600 hover:bg-pink-700"
-              onClick={submitRule}
-              disabled={saveRuleMutation.isPending}
-            >
+            <Button onClick={submitRule} disabled={saveRuleMutation.isPending}>
               {saveRuleMutation.isPending && (
                 <Loader2 className="size-4 animate-spin" />
               )}
@@ -1690,26 +1537,50 @@ export function InstagramPage() {
           <DialogHeader>
             <DialogTitle>Choose Instagram posts</DialogTitle>
             <DialogDescription>
-              Select one or more posts, then proceed to attach them to this
-              comment automation.
+              Pick the posts this automation watches.
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-[62vh] overflow-y-auto pr-1">
-            {isMediaLoading ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                value={pickerSearchInput}
+                onChange={(event) => setPickerSearchInput(event.target.value)}
+                placeholder="Search captions"
+                aria-label="Search posts to choose"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => syncMediaMutation.mutate()}
+              disabled={syncMediaMutation.isPending}
+            >
+              {syncMediaMutation.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RefreshCcw className="size-4" />
+              )}
+              Get latest posts
+            </Button>
+          </div>
+          <div className="max-h-[56vh] overflow-y-auto pr-1">
+            {isPickerLoading ? (
               <CardGridLoadingSkeleton
                 count={8}
                 className="md:grid-cols-3 lg:grid-cols-4"
               />
-            ) : media.length ? (
-              <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {media.map((item) => {
+            ) : pickerMedia.length ? (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+                {pickerMedia.map((item) => {
                   const selected = pendingRuleMediaIds.includes(item.mediaId);
-                  const imageUrl = item.thumbnailUrl || item.mediaUrl;
+                  const eligible = item.isCommentAutomationEligible !== false;
                   return (
                     <button
                       key={item.mediaId}
                       type="button"
-                      disabled={!item.isCommentAutomationEligible}
+                      disabled={!eligible}
                       onClick={() =>
                         setPendingRuleMediaIds((current) =>
                           selected
@@ -1722,52 +1593,34 @@ export function InstagramPage() {
                       className={cn(
                         "relative overflow-hidden rounded-xl border-2 bg-white text-left transition",
                         selected
-                          ? "border-pink-500 ring-2 ring-pink-100"
-                          : "border-transparent hover:border-pink-200",
-                        !item.isCommentAutomationEligible &&
-                          "cursor-not-allowed opacity-50"
+                          ? "border-primary ring-2 ring-primary/20"
+                          : "border-transparent hover:border-primary/40",
+                        !eligible && "cursor-not-allowed opacity-50"
                       )}
+                      aria-pressed={selected}
                       title={
-                        item.isCommentAutomationEligible
+                        eligible
                           ? selected
                             ? "Remove this post from the selection"
-                            : "Select this post"
-                          : "This post is not eligible for comment automation"
+                            : "Choose this post"
+                          : MEDIA_NOT_ELIGIBLE_TEXT
                       }
                     >
                       <div className="aspect-square bg-muted">
-                        {imageUrl ? (
-                          item.mediaType === "VIDEO" ? (
-                            <video
-                              src={imageUrl}
-                              className="h-full w-full object-cover"
-                              muted
-                            />
-                          ) : (
-                            <ImageWithFallback
-                              src={imageUrl}
-                              alt={item.caption || "Instagram post"}
-                              className="h-full w-full object-cover"
-                              fallback={
-                                <div className="flex h-full items-center justify-center">
-                                  <ImageIcon className="size-8 text-muted-foreground" />
-                                </div>
-                              }
-                            />
-                          )
-                        ) : (
-                          <div className="flex h-full items-center justify-center">
-                            <ImageIcon className="size-8 text-muted-foreground" />
-                          </div>
-                        )}
+                        <InstagramMediaThumb item={item} />
                       </div>
                       <div className="p-3">
                         <p className="line-clamp-2 text-sm">
                           {item.caption || "No caption"}
                         </p>
+                        {!eligible && (
+                          <p className="mt-1 text-xs text-amber-800">
+                            {MEDIA_NOT_ELIGIBLE_TEXT}
+                          </p>
+                        )}
                       </div>
                       {selected && (
-                        <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-pink-600 text-white shadow-md">
+                        <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md">
                           <Check className="size-4" />
                         </span>
                       )}
@@ -1777,17 +1630,19 @@ export function InstagramPage() {
               </div>
             ) : (
               <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-                Sync Instagram media before selecting posts.
+                {pickerSearch
+                  ? `No post matches “${pickerSearch}”.`
+                  : "No posts yet. Use Get latest posts to bring them in from Instagram."}
               </div>
             )}
             <div ref={ruleMediaLoadMoreRef} className="h-px" />
-            {isFetchingMoreMedia && (
+            {isFetchingMorePicker && (
               <CardGridLoadingSkeleton
                 count={4}
                 className="md:grid-cols-3 lg:grid-cols-4"
               />
             )}
-            {!hasMoreMedia && media.length > 0 && (
+            {!hasMorePicker && pickerMedia.length > 0 && (
               <p className="py-3 text-center text-xs text-muted-foreground">
                 That&apos;s all your Instagram posts.
               </p>
@@ -1804,97 +1659,46 @@ export function InstagramPage() {
               >
                 Cancel
               </Button>
-              <Button
-                className="bg-pink-600 hover:bg-pink-700"
-                onClick={confirmRuleMediaSelection}
-                disabled={!pendingRuleMediaIds.length}
-              >
-                Proceed
-              </Button>
+              <Button onClick={confirmRuleMediaSelection}>Done</Button>
             </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={isConnectOpen} onOpenChange={setIsConnectOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Connect Instagram Business</DialogTitle>
+            <DialogTitle>Connect Instagram</DialogTitle>
             <DialogDescription>
-              Sign in with your Instagram professional account to connect it. We
-              never see your password.
+              Sign in with your Instagram professional account. We never see
+              your password.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="rounded-xl border bg-pink-50/50 p-4">
+            <div className="rounded-xl border bg-muted/30 p-4">
               <div className="flex items-start gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-pink-600">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-orange-400 text-white">
                   <Instagram className="size-5" />
                 </div>
                 <div>
-                  <p className="font-medium">Permissions requested</p>
+                  <p className="font-medium">What Whatching can use</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Basic profile, messages, comments, and content access for
-                    the Instagram professional account selected by the business.
+                    Your profile, your DMs and the comments on your posts, so it
+                    can answer for you.
                   </p>
                 </div>
               </div>
             </div>
-
-            {loginSelection?.accounts.length ? (
-              <div className="space-y-3">
-                <div className="space-y-2">
-                  <Label>Choose Instagram account</Label>
-                  <Select
-                    value={selectedLoginAccount}
-                    onValueChange={setSelectedLoginAccount}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select account" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {loginSelection.accounts.map((account) => (
-                        <SelectItem
-                          key={account.igBusinessAccountId}
-                          value={account.igBusinessAccountId}
-                        >
-                          @{account.username || account.igBusinessAccountId}
-                          {account.pageName ? ` · ${account.pageName}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Button
-                  className="w-full cursor-pointer bg-pink-600 hover:bg-pink-700"
-                  onClick={connectSelectedLoginAccount}
-                  disabled={connectMutation.isPending}
-                >
-                  {connectMutation.isPending && (
-                    <Loader2 className="mr-2 size-4 animate-spin" />
-                  )}
-                  Connect selected account
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full cursor-pointer"
-                  onClick={startInstagramLogin}
-                >
-                  Restart Instagram login
-                </Button>
-              </div>
-            ) : (
-              <Button
-                className="w-full cursor-pointer bg-pink-600 hover:bg-pink-700"
-                onClick={startInstagramLogin}
-                disabled={connectMutation.isPending}
-              >
-                {connectMutation.isPending && (
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                )}
-                Continue with Instagram
-              </Button>
-            )}
+            <Button
+              className="w-full cursor-pointer"
+              onClick={startInstagramLogin}
+              disabled={connectMutation.isPending}
+            >
+              {connectMutation.isPending && (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              )}
+              Continue with Instagram
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -1903,44 +1707,23 @@ export function InstagramPage() {
 }
 
 function InstagramMediaCard({ item }: { item: InstagramMedia }) {
-  const imageUrl = item.thumbnailUrl || item.mediaUrl;
+  const comments = item.commentsCount || 0;
   return (
     <div className="overflow-hidden rounded-xl border bg-white shadow-xs">
       <div className="aspect-square bg-muted">
-        {imageUrl ? (
-          item.mediaType === "VIDEO" ? (
-            <video
-              src={imageUrl}
-              className="h-full w-full object-cover"
-              muted
-            />
-          ) : (
-            <ImageWithFallback
-              src={imageUrl}
-              alt={item.caption || "Instagram post"}
-              className="h-full w-full object-cover"
-              fallback={
-                <div className="flex h-full items-center justify-center">
-                  <ImageIcon className="size-10 text-muted-foreground" />
-                </div>
-              }
-            />
-          )
-        ) : (
-          <div className="flex h-full items-center justify-center">
-            <ImageIcon className="size-10 text-muted-foreground" />
-          </div>
-        )}
+        <InstagramMediaThumb item={item} iconClassName="size-10" />
       </div>
       <div className="p-3">
         <div className="flex items-center justify-between gap-2">
-          <Badge variant="secondary">{item.mediaType || "MEDIA"}</Badge>
+          <Badge variant="secondary">{mediaTypeLabel(item)}</Badge>
           {item.permalink && (
             <a
               href={item.permalink}
               target="_blank"
               rel="noreferrer"
-              className="cursor-pointer text-muted-foreground hover:text-pink-600"
+              aria-label="Open on Instagram"
+              title="Open on Instagram"
+              className="cursor-pointer text-muted-foreground hover:text-primary"
             >
               <ExternalLink className="size-4" />
             </a>
@@ -1950,13 +1733,14 @@ function InstagramMediaCard({ item }: { item: InstagramMedia }) {
           {item.caption || "No caption"}
         </p>
         <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-          <span>{item.commentsCount || 0} comments</span>
+          <span>
+            {formatCount(comments)} comment{comments === 1 ? "" : "s"}
+          </span>
           <span>{formatDate(item.timestamp)}</span>
         </div>
-        {!item.isCommentAutomationEligible && (
+        {item.isCommentAutomationEligible === false && (
           <div className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
-            {(item.eligibilityIssues || []).join(", ") ||
-              "Not eligible for comment automation"}
+            {MEDIA_NOT_ELIGIBLE_TEXT}
           </div>
         )}
       </div>

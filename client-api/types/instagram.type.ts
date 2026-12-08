@@ -1,5 +1,13 @@
 export type InstagramStatus = "pending" | "ready" | "disconnected" | string;
 
+export interface InstagramAlert {
+  code: string;
+  severity?: string;
+  message?: string;
+  createdAt?: string;
+  lastTriggeredAt?: string;
+}
+
 export interface InstagramConfig {
   pageId: string | null;
   igBusinessAccountId: string | null;
@@ -17,7 +25,8 @@ export interface InstagramConfig {
   lastProfileSyncAt?: string | null;
   tokenExpiresAt: string | null;
   lastHealthCheckAt: string | null;
-  activeAlerts: string[];
+  /** Problems Instagram reported, e.g. a token that needs reconnecting. */
+  activeAlerts?: InstagramAlert[];
 }
 
 export interface InstagramStatusResponse {
@@ -28,13 +37,6 @@ export interface InstagramStatusResponse {
   };
 }
 
-export interface ConnectInstagramManualPayload {
-  pageId: string;
-  igBusinessAccountId: string;
-  accessToken: string;
-  username?: string;
-}
-
 export interface ConnectInstagramLoginPayload {
   code: string;
   redirectUri: string;
@@ -42,15 +44,14 @@ export interface ConnectInstagramLoginPayload {
   igBusinessAccountId?: string;
 }
 
-export interface InstagramLoginAccount {
-  pageId: string;
-  pageName?: string;
-  igBusinessAccountId: string;
-  username?: string;
-  name?: string;
-  profilePictureUrl?: string;
-  followersCount?: number;
-  mediaCount?: number;
+/** Refresh profile: always 200; profileSyncError says it didn't work. */
+export interface InstagramSyncResponse {
+  status: string;
+  data: {
+    instagram: InstagramConfig;
+    profileSynced?: boolean;
+    profileSyncError?: string | null;
+  };
 }
 
 export interface InstagramConnectResponse {
@@ -315,16 +316,6 @@ export interface InstagramCanvasDetailResponse {
   };
 }
 
-export interface InstagramCanvasResponse {
-  status: string;
-  data: {
-    canvasId: string;
-    draftState?: InstagramCanvasState;
-    publishedState?: InstagramCanvasState | null;
-    updatedAt: string;
-  };
-}
-
 /** A draft save, discard or restore. */
 export interface InstagramCanvasDraftSaveResponse {
   status: string;
@@ -419,31 +410,6 @@ export interface InstagramCanvasVersionSummary {
 export interface InstagramCanvasVersionsResponse {
   status: string;
   data: { versions: InstagramCanvasVersionSummary[] };
-}
-
-export type InstagramFlowStatus = "draft" | "published" | "archived";
-
-export interface InstagramFlow {
-  _id: string;
-  name: string;
-  triggerType: Exclude<InstagramTriggerType, "default">;
-  triggerKey?: string;
-  status: InstagramFlowStatus;
-  blocks: Record<string, unknown>[];
-  actions: Record<string, unknown>[];
-  version: number;
-  publishedAt?: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface InstagramFlowsResponse {
-  status: string;
-  results: number;
-  data: {
-    flows: InstagramFlow[];
-    pagination: InstagramPagination;
-  };
 }
 
 export interface InstagramCommentRule {

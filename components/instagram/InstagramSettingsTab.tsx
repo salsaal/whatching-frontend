@@ -28,13 +28,15 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@/components/ui/tooltip";
+import { AUTOMATION_SWITCH_TEXT, DISCONNECT_TEXT } from "@/lib/instagram";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const PAUSED_LABEL = "Paused while automation is off";
 
-// Instagram's counterpart of Bot → Settings: the automation master switch,
-// AI replies, spam protection, keywords, and the disconnect danger zone.
+// Instagram's counterpart of Bot → Settings: the DM automation switch, AI
+// replies, spam protection, keywords, and the disconnect danger zone. The
+// switch covers DMs only; comment replies have their own on/off (8 Dec).
 export function InstagramSettingsTab({
   canvases,
   onOpenMessageFlow,
@@ -86,19 +88,19 @@ export function InstagramSettingsTab({
   return (
     <div className="space-y-4">
       <MasterSwitchCard
-        title="Active automation"
+        title="DM automation"
         isOn={isOn}
-        onText="Instagram automation is replying to new DMs."
-        offText="Automation is off. Every DM goes to your team's inbox."
-        note="Turning this off also pauses AI replies and spam protection. Opt-out keywords keep working."
-        confirmTitle="Turn off Instagram automation?"
-        confirmDescription="Flows, AI replies and spam protection stop until you turn it back on."
+        onText={AUTOMATION_SWITCH_TEXT.on}
+        offText={AUTOMATION_SWITCH_TEXT.off}
+        note={AUTOMATION_SWITCH_TEXT.note}
+        confirmTitle={AUTOMATION_SWITCH_TEXT.confirmTitle}
+        confirmDescription={AUTOMATION_SWITCH_TEXT.confirmDescription}
         disabled={isUpdating}
         onChange={(next) => updateSettings({ isAutomationEnabled: next })}
       />
 
       <div className="flex flex-wrap gap-2">
-        <StatusPill label="Automation" state={isOn ? "on" : "off"} />
+        <StatusPill label="DM automation" state={isOn ? "on" : "off"} />
         <StatusPill
           label="AI replies"
           state={dependentPillState(isOn, Boolean(settings.isAiEnabled))}
@@ -165,7 +167,7 @@ export function InstagramSettingsTab({
                 className="cursor-pointer font-medium underline"
                 onClick={onOpenMessageFlow}
               >
-                Go to Message Flow
+                Go to Flows
               </button>
             </p>
           )}
@@ -233,7 +235,7 @@ export function InstagramSettingsTab({
 
       <SettingRow
         title="Connection"
-        description="Automations, comment rules and AI replies stop until you reconnect. Conversations and contacts are kept."
+        description={DISCONNECT_TEXT}
         className="border border-destructive/20"
       >
         <Button

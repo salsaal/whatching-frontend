@@ -164,6 +164,7 @@ import { ContactAvatar } from "@/components/inbox/ContactAvatar";
 import { ContactDrips } from "@/components/drips/ContactDrips";
 import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
 import { isStopPromotionsLabel } from "@/lib/drips";
+import { INSTAGRAM_WINDOW_CLOSED_TEXT } from "@/lib/instagram";
 import { useWorkspacePaused } from "@/lib/workspacePause";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -3879,7 +3880,7 @@ function ConversationsPageContent() {
                   {isReplyWindowClosed && (
                     <div className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
                       {isInstagramConversation
-                        ? "The 24-hour customer service window is closed for this Instagram conversation."
+                        ? INSTAGRAM_WINDOW_CLOSED_TEXT
                         : "The 24-hour customer service window is closed. Send an approved template to re-open chat."}
                     </div>
                   )}

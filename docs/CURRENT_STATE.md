@@ -2,6 +2,31 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Instagram: app-only fixes from the review
+
+- From the Instagram UX review (`instagram-review.md`, shared with the backend session) and the owner's 8 Dec decisions. Not pushed when written.
+- Fixed:
+  - Reel tiles showed blank (thumbnail picture inside a `<video>`).
+  - A reply switched on with no text could be saved.
+  - The post picker used the Posts tab's hidden filters and showed raw ids.
+  - Refresh profile said "refreshed" when it failed.
+  - Developer and Meta texts showed in toasts.
+  - Raw post types.
+  - A hidden view's `/flows` request ran on every visit.
+  - The phone header ran off the screen.
+  - Search sent a request on every keystroke.
+  - One saving switch disabled every rule's switch.
+- Owner decisions built: the Settings switch is for DMs only and says so (comment replies have their own switches), the plain inbox 24-hour note, and `instagram_business_content_publish` dropped from the login permissions.
+- Also: the app's green instead of pink buttons; formatted counts; "Delete" instead of "Archive"; one "Ready" and one "Last checked".
+- Removed dead code:
+  - the unused account-choice step (the backend never asks)
+  - the old single-canvas and `/flows` client functions and endpoints
+  - `CANVASES_DEACTIVATE`, which had no backend route
+- Waiting for the backend spec:
+  - Home and Activity, counts, and a health state (`activeAlerts` is now typed as the objects the server sends, but isn't shown yet)
+  - the guided comment form and comment → flow
+  - story mentions
+
 ## 2026-12-08 — Drip campaigns rebuilt
 
 - From the combined drips spec (the UX review plus the owner's four decisions), for backend 56770f4. Pushed as b0581e2 + 8769e41 on 8 Dec after the backend deployed.

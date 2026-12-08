@@ -294,18 +294,12 @@ const INSTAGRAM_BASE = `${ORGANIZATIONS_BASE}/instagram`;
 export const INSTAGRAM_ENDPOINTS = {
   STATUS: `${INSTAGRAM_BASE}/status`,
   SETTINGS: `${INSTAGRAM_BASE}/settings`,
-  CONNECT_MANUAL: `${INSTAGRAM_BASE}/connect-manual`,
   CONNECT_LOGIN: `${INSTAGRAM_BASE}/connect-login`,
   SYNC: `${INSTAGRAM_BASE}/sync`,
   DISCONNECT: `${INSTAGRAM_BASE}/disconnect`,
   MEDIA: `${INSTAGRAM_BASE}/media`,
   MEDIA_SYNC: `${INSTAGRAM_BASE}/media/sync`,
-  CANVAS_DRAFT: `${INSTAGRAM_BASE}/canvas/draft`,
-  CANVAS_VALIDATE: `${INSTAGRAM_BASE}/canvas/validate`,
-  CANVAS_PUBLISH: `${INSTAGRAM_BASE}/canvas/publish`,
-  CANVAS_PUBLISHED: `${INSTAGRAM_BASE}/canvas/published`,
   CANVASES: `${INSTAGRAM_BASE}/canvases`,
-  CANVASES_DEACTIVATE: `${INSTAGRAM_BASE}/canvases/deactivate`,
   CANVAS_BY_ID: (canvasId: string) => `${INSTAGRAM_BASE}/canvases/${canvasId}`,
   CANVAS_DRAFT_BY_ID: (canvasId: string) =>
     `${INSTAGRAM_BASE}/canvases/${canvasId}/draft`,
@@ -321,10 +315,6 @@ export const INSTAGRAM_ENDPOINTS = {
     `${INSTAGRAM_BASE}/canvases/${canvasId}/versions`,
   CANVAS_VERSION_RESTORE_BY_ID: (canvasId: string, versionId: string) =>
     `${INSTAGRAM_BASE}/canvases/${canvasId}/versions/${versionId}/restore`,
-  FLOWS: `${INSTAGRAM_BASE}/flows`,
-  FLOW_BY_ID: (flowId: string) => `${INSTAGRAM_BASE}/flows/${flowId}`,
-  FLOW_PUBLISH: (flowId: string) => `${INSTAGRAM_BASE}/flows/${flowId}/publish`,
-  FLOW_ARCHIVE: (flowId: string) => `${INSTAGRAM_BASE}/flows/${flowId}/archive`,
   COMMENT_RULES: `${INSTAGRAM_BASE}/comment-rules`,
   COMMENT_RULE_BY_ID: (ruleId: string) =>
     `${INSTAGRAM_BASE}/comment-rules/${ruleId}`,
