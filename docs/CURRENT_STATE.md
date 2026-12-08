@@ -4,7 +4,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 
 ## 2026-12-08 — Safe sending, step 1: template health
 
-- For backend 658d4b0 (committed, not deployed when written). From `docs/SAFE_SENDING_PLAN.md` on backend main. Not pushed when written; it waits for the backend deploy and the owner's yes.
+- For backend 658d4b0 (live 8 Dec ~17:14 UTC). From `docs/SAFE_SENDING_PLAN.md` on backend main. Pushed as 1e105de on 8 Dec.
 - What's shown:
   - Templates list: a dot from `health.state` and the plain line under the name.
   - Broadcast Review & send: the line above Send, without blocking.
