@@ -2,9 +2,13 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Tag note the AI reads
+
+- Owner's fix after 97b7300 went live, for backend bb8b4e8 (only AI tags need a note). When "The AI decides from the chat" is picked, the note sits in the AI box as "What this tag means", required, with the reason; otherwise it stays the optional team note. 280-character cap with a counter, an emptied note now clears on edit, and the dialog no longer runs off the side on phones. Not pushed when written.
+
 ## 2026-12-08 — Contacts rebuilt; Whatching tags; WhatsApp Business app
 
-- Owner-approved combined spec, for backend a0760df + 43e7479 (local when written; the backend deploys first). Not pushed when written.
+- Owner-approved combined spec, for backend a0760df + 43e7479 (local when written; the backend deploys first). Pushed as 97b7300 on 8 Dec after the backend deployed.
 - Contacts: all 13 bugs from the review fixed (server search, hidden-selection deletes, the broadcasts switch, import names/reset/batches, +91 on every number, stale counts, workspace flash, hover-only tag buttons, the old import box). New header, phone cards, contact panel with Open chat, bulk bar with "all matching", Broadcasts column, server tag filter with counts, sort, three-step import, server export, plain tag dialog. No new limit bar (paused by the owner).
 - Whatching's own tags are labelled and can't be edited or deleted here.
 - WhatsApp Business app: a chooser before Meta's window, the number card's badge / Unlinked / import line / Try now / 14-day tip, the Contacts import box replaced by a quiet line, and in the inbox "From your phone", the bot-pause line, "Earlier messages stay in the WhatsApp Business app", and edited/deleted messages.

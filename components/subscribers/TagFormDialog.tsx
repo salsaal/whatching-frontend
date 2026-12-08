@@ -74,6 +74,13 @@ type AiLevel = (typeof AI_LEVELS)[number]["value"];
 const levelFor = (threshold: number): AiLevel =>
   threshold >= 0.85 ? "high" : threshold >= 0.6 ? "medium" : "low";
 
+// The API's limit for a tag's note.
+const NOTE_MAX = 280;
+// The counter shows once the note gets close to the limit.
+const NOTE_COUNTER_FROM = 240;
+const AI_NOTE_HELP =
+  "The AI reads this to decide who gets the tag. Say who should have it.";
+
 const TRIGGERS: Array<{ value: TagAutomationTrigger; label: string }> = [
   { value: "keyword", label: "A message contains certain words" },
   { value: "ai", label: "The AI decides from the chat" },
@@ -82,7 +89,9 @@ const TRIGGERS: Array<{ value: TagAutomationTrigger; label: string }> = [
 
 /**
  * Add or change a tag. Just a name to start; a note, which channel and
- * adding it automatically are under "Advanced", in plain words.
+ * adding it automatically are under "Advanced", in plain words. When the
+ * AI decides who gets the tag, the note is what it reads, so it moves into
+ * the AI box and is required; otherwise only the team sees it.
  */
 export default function TagFormDialog({
   open,
@@ -137,8 +146,46 @@ export default function TagFormDialog({
     );
   }, [tag, open]);
 
+  const isAiTag = mode === "bot_decides" && trigger === "ai";
+  const isNoteMissing = isAiTag && !description.trim();
+
+  // One note field, shown in one place at a time: in the AI box when the
+  // AI decides, else under Advanced. Switching keeps what was typed.
+  const noteField = (
+    <div>
+      <Label htmlFor="tag-note">
+        {isAiTag ? "What this tag means" : "Note (only your team sees it)"}
+      </Label>
+      <Textarea
+        id="tag-note"
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+        maxLength={NOTE_MAX}
+        required={isAiTag}
+        aria-describedby={isAiTag ? "tag-note-help" : undefined}
+        placeholder={
+          isAiTag
+            ? "Asked about the price or delivery of the Linen Shirt"
+            : "Customers who bought the Linen Shirt"
+        }
+        className={cn("mt-2 max-h-32", isAiTag && "bg-white")}
+      />
+      {(isAiTag || description.length >= NOTE_COUNTER_FROM) && (
+        <div className="mt-1 flex items-start justify-between gap-3 text-xs text-muted-foreground">
+          {isAiTag && <p id="tag-note-help">{AI_NOTE_HELP}</p>}
+          {description.length >= NOTE_COUNTER_FROM && (
+            <span className="ml-auto shrink-0 tabular-nums">
+              {description.length}/{NOTE_MAX}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isNoteMissing) return;
     const waitSeconds = waitToSeconds(waitValue, waitUnit);
     // Only for automatic tags, and only when changed, so editing a note
     // never rewrites a saved wait.
@@ -152,7 +199,8 @@ export default function TagFormDialog({
 
     onSave({
       ...(tag ? {} : { name: name.trim() }),
-      description: description.trim() || undefined,
+      // On edit an empty note is sent as "" so clearing it clears it.
+      description: tag ? description.trim() : description.trim() || undefined,
       mode,
       channelScope,
       ...(sendWait ? { cooldownSeconds: waitSeconds } : {}),
@@ -185,7 +233,7 @@ export default function TagFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
           {!tag && (
             <div>
               <Label htmlFor="tag-name">Name</Label>
@@ -219,18 +267,7 @@ export default function TagFormDialog({
 
             {isAdvancedOpen && (
               <div className="space-y-4 border-t p-3">
-                <div>
-                  <Label htmlFor="tag-note">
-                    Note (only your team sees it)
-                  </Label>
-                  <Textarea
-                    id="tag-note"
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                    placeholder="Customers who bought the Linen Shirt"
-                    className="mt-2 max-h-32"
-                  />
-                </div>
+                {!isAiTag && noteField}
 
                 <div>
                   <Label>For</Label>
@@ -280,7 +317,7 @@ export default function TagFormDialog({
                         }
                       >
                         <SelectTrigger
-                          className="mt-2 w-full bg-white"
+                          className="mt-2 w-full bg-white *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate"
                           aria-label="When"
                         >
                           <SelectValue />
@@ -294,6 +331,8 @@ export default function TagFormDialog({
                         </SelectContent>
                       </Select>
                     </div>
+
+                    {isAiTag && noteField}
 
                     {trigger === "keyword" && (
                       <div className="grid gap-4 sm:grid-cols-2">
@@ -446,6 +485,13 @@ export default function TagFormDialog({
             )}
           </div>
 
+          {isNoteMissing && !isAdvancedOpen && (
+            <p className="text-xs text-muted-foreground">
+              Open Advanced and write what this tag means. The AI reads it to
+              decide who gets the tag.
+            </p>
+          )}
+
           <DialogFooter>
             <Button
               type="button"
@@ -454,7 +500,7 @@ export default function TagFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" isLoading={isSaving}>
+            <Button type="submit" isLoading={isSaving} disabled={isNoteMissing}>
               {tag ? "Save" : "Add tag"}
             </Button>
           </DialogFooter>
