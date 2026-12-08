@@ -1642,3 +1642,56 @@ describe("drip people: reached the goal apart from stopped early", () => {
     ).toBeTruthy();
   });
 });
+
+describe("template health on drip messages (safe sending 1)", () => {
+  const LOW = "Some people are blocking or reporting this. Meta may pause it.";
+  const PAUSED =
+    "Paused by Meta because many people blocked or reported it. It comes back on its own.";
+  const saved = (templateId: string, step: number) => ({
+    step,
+    templateId,
+    templateName: templateId,
+    templateLanguage: "en_US",
+    templateCategory: "UTILITY" as const,
+    hasStopButton: false,
+    components: [],
+    delayMinutes: step === 1 ? 0 : 1440
+  });
+
+  it("says when people block a message's template, and when it's paused", async () => {
+    TEMPLATES[1].health = {
+      state: "low",
+      score: "YELLOW",
+      text: LOW,
+      pausedUntil: null
+    };
+    TEMPLATES.push(
+      template({
+        templateId: "meta-9",
+        name: "paused_tips",
+        category: "UTILITY",
+        status: "PAUSED",
+        health: {
+          state: "paused",
+          score: "RED",
+          text: PAUSED,
+          pausedUntil: null
+        }
+      })
+    );
+    try {
+      wrap(
+        <DripBuilder
+          drip={savedDrip({ steps: [saved("meta-2", 1), saved("meta-9", 2)] })}
+          onSaved={vi.fn()}
+        />
+      );
+      expect(await screen.findByText(LOW)).toBeTruthy();
+      expect(screen.getByText(PAUSED)).toBeTruthy();
+      expect(screen.queryByText(/can't be used any more/)).toBeNull();
+    } finally {
+      TEMPLATES.pop();
+      delete TEMPLATES[1].health;
+    }
+  });
+});

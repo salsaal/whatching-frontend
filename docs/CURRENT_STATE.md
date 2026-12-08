@@ -2,6 +2,15 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Safe sending, step 1: template health
+
+- For backend 658d4b0 (committed, not deployed when written). From `docs/SAFE_SENDING_PLAN.md` on backend main. Not pushed when written; it waits for the backend deploy and the owner's yes.
+- What's shown:
+  - Templates list: a dot from `health.state` and the plain line under the name.
+  - Broadcast Review & send: the line above Send, without blocking.
+  - Drips: the line on a low or very low message, and the pause line instead of "can't be used any more" for a paused template.
+- `lib/templateHealth.ts` has the helpers.
+
 ## 2026-12-08 — Instagram Home, comment replies and new flow starts
 
 - For backend d9af40f + bd9fbb7 + 6cad4af (live 8 Dec ~14:22 UTC). Built to the review's structure: Home · Comments · DMs · Settings. Pushed as eddbcef on 8 Dec.

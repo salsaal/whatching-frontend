@@ -111,6 +111,11 @@ import {
   VariableMapping
 } from "@/lib/templateVariables";
 import { timezoneOptions } from "@/lib/timezones";
+import {
+  isTemplateHealthWarning,
+  templateHealthLine,
+  templateHealthTone
+} from "@/lib/templateHealth";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -309,6 +314,18 @@ export function DripBuilder({
   const templateById = useMemo(
     () => new Map(templates.map((template) => [template.templateId, template])),
     [templates]
+  );
+  // Every template, approved or not: a paused one says it's paused rather
+  // than "can't be used any more" (safe sending 1).
+  const anyTemplateById = useMemo(
+    () =>
+      new Map(
+        (templatesData?.data.templates || []).map((template) => [
+          template.templateId,
+          template
+        ])
+      ),
+    [templatesData?.data.templates]
   );
   const templatesReady = Boolean(templatesData) || !can("templates:view");
 
@@ -841,6 +858,8 @@ export function DripBuilder({
             </li>
             {steps.map((step, index) => {
               const template = templateById.get(step.templateId);
+              const health = (template || anyTemplateById.get(step.templateId))
+                ?.health;
               const issue = stepIssues[index];
               const slots = template
                 ? getTemplateVariableSlots(template.components)
@@ -946,9 +965,9 @@ export function DripBuilder({
                           <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center">
                             <AlertTriangle className="size-4 shrink-0" />
                             <p className="flex-1">
-                              This template can&apos;t be used any more. It may
-                              no longer be approved by WhatsApp. Choose another
-                              one.
+                              {health?.state === "paused"
+                                ? templateHealthLine(health)
+                                : "This template can't be used any more. It may no longer be approved by WhatsApp. Choose another one."}
                             </p>
                             {!isEnded && (
                               <Button
@@ -991,6 +1010,18 @@ export function DripBuilder({
                               }
                             />
                           </div>
+                        )}
+
+                        {template && isTemplateHealthWarning(health) && (
+                          <p
+                            className={cn(
+                              "flex gap-2 rounded-lg border p-3 text-sm",
+                              templateHealthTone(health)
+                            )}
+                          >
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                            {templateHealthLine(health)}
+                          </p>
                         )}
 
                         {offerWithoutStop && (

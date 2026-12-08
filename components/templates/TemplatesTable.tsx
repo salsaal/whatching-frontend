@@ -42,6 +42,7 @@ import { StoreUseBadge } from "@/components/templates/StoreUseBadge";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { formatLanguage, formatRelative } from "@/lib/displayFormat";
 import { templateStatusHint } from "@/lib/statusPresentation";
+import { templateHealthDot, templateHealthLine } from "@/lib/templateHealth";
 import { templateRejection } from "@/lib/templateRejection";
 import { cn } from "@/lib/utils";
 import { templateNeedsMedia } from "./templateUtils";
@@ -64,39 +65,39 @@ interface TemplatesTableProps extends TemplateRowActions {
   storeUsesFor?: (template: MessageTemplate) => string[];
 }
 
-const qualityTone = (value: MessageTemplate["qualityScore"]) => {
-  const raw =
-    typeof value === "string"
-      ? value
-      : value && typeof value === "object"
-        ? value.score || ""
-        : "";
-  const score = raw.toUpperCase();
-  if (score.includes("GREEN") || score === "HIGH")
-    return { dot: "bg-emerald-500", label: "High" };
-  if (score.includes("YELLOW") || score === "MEDIUM")
-    return { dot: "bg-amber-500", label: "Medium" };
-  if (score.includes("RED") || score === "LOW")
-    return { dot: "bg-red-500", label: "Low" };
-  return null;
-};
-
 const isDraft = (template: MessageTemplate) =>
   template.source === "draft" || template.status.toUpperCase() === "DRAFT";
 
+/** Green, amber or red: how Meta sees this template (safe sending 1). */
 function QualityDot({ template }: { template: MessageTemplate }) {
-  const tone = qualityTone(template.qualityScore);
+  const tone = templateHealthDot(template);
   if (!tone) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           className={cn("inline-block size-2 shrink-0 rounded-full", tone.dot)}
-          aria-label={`Meta's quality rating: ${tone.label}`}
+          aria-label={`Meta's rating: ${tone.label}`}
         />
       </TooltipTrigger>
-      <TooltipContent>Meta&apos;s quality rating: {tone.label}</TooltipContent>
+      <TooltipContent>Meta&apos;s rating: {tone.label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** The plain line under the name when people block or report it. */
+function HealthLine({ template }: { template: MessageTemplate }) {
+  const line = templateHealthLine(template.health);
+  if (!line) return null;
+  return (
+    <p
+      className={cn(
+        "mt-0.5 text-xs leading-4",
+        template.health?.state === "low" ? "text-amber-800" : "text-red-800"
+      )}
+    >
+      {line}
+    </p>
   );
 }
 
@@ -107,7 +108,9 @@ function StatusCell({ template }: { template: MessageTemplate }) {
   const rejectionLine = rejection?.reason || rejection?.recommendation;
   const hint = needsMedia
     ? "Link a media file before sending"
-    : templateStatusHint(template.status);
+    : template.health?.text
+      ? ""
+      : templateStatusHint(template.status);
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-1.5">
@@ -292,6 +295,7 @@ export default function TemplatesTable({
                     <p className="truncate text-xs text-muted-foreground">
                       {templateBodyText(template)}
                     </p>
+                    <HealthLine template={template} />
                   </td>
                   <td className="px-4 py-3">
                     <TemplateCategoryBadge category={template.category} />
@@ -343,6 +347,7 @@ export default function TemplatesTable({
                   <p className="line-clamp-2 text-xs text-muted-foreground">
                     {templateBodyText(template)}
                   </p>
+                  <HealthLine template={template} />
                 </div>
                 <RowMenu
                   template={template}

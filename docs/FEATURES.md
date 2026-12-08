@@ -276,6 +276,13 @@ Preview is intentionally not shown for control blocks such as the follower check
 - Saving needs a name, at least one reply, text in every reply that's on, words when "Comments with these words" is picked, and a post when "Only the posts I choose" is picked.
 - **The post picker** (`InstagramPostPicker`): its own search, the post type (Photo, Reel, Video, Carousel), "Get latest posts", and "Get older posts" when the sync says `hasMore` (it passes Meta's `after` cursor). "Done" also works with nothing chosen.
 
+## Template health (safe sending, step 1)
+
+- Each template from the API carries `health` (backend 658d4b0): `state` good / low / very_low / paused / disabled / unknown, Meta's `score`, a plain `text` and `pausedUntil`. Helpers are in `lib/templateHealth.ts`. This step only shows health; sending doesn't change.
+- Templates list: the dot beside the status is green (good), amber (low) or red (very low, paused, off), with "Meta's rating: …" on hover. It falls back to the older `qualityScore`. The `text` shows under the name, with "Paused until about 6:40 pm" (or "tomorrow, …") when Meta should lift a pause. When it does, the older status hint isn't repeated.
+- Broadcast wizard: on Review & send, a low, very low or paused template's line shows above Send. It doesn't block.
+- Drips: a message whose template is low or very low shows the line under it. A paused template says it's paused, with the time, instead of "can't be used any more".
+
 ## Store (WooCommerce order messages)
 
 - `/store` and `/store/woocommerce/return`, backed by `/organizations/stores` (`client-api/functions/stores.ts`). Spec: the backend's `docs/STORE_FRONTEND_SPEC.md`.

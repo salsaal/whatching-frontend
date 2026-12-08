@@ -97,6 +97,8 @@ export interface MessageTemplate {
   quickReplyRoutes?: TemplateQuickReplyRoute[];
   /** Meta's quality rating: "GREEN" / "YELLOW" / "RED", or { score }. */
   qualityScore?: string | { score?: string } | null;
+  /** How Meta sees it, in plain words (backend 658d4b0, safe sending 1). */
+  health?: TemplateHealth;
   /**
    * Meta's code, e.g. "INVALID_FORMAT". On a draft, it can be the sentence
    * from a submit that failed.
@@ -104,6 +106,23 @@ export interface MessageTemplate {
   rejectionReason?: string | null;
   /** Meta's own words on why it rejected the template, and what to change. */
   rejectionInfo?: { reason?: string; recommendation?: string } | null;
+}
+
+export type TemplateHealthState =
+  | "good"
+  | "low"
+  | "very_low"
+  | "paused"
+  | "disabled"
+  | "unknown";
+
+export interface TemplateHealth {
+  state: TemplateHealthState;
+  score: "GREEN" | "YELLOW" | "RED" | "UNKNOWN" | null;
+  /** A plain line to show as is; null when good or unknown. */
+  text: string | null;
+  /** When Meta should lift a pause (3 or 6 hours); null otherwise. */
+  pausedUntil: string | null;
 }
 
 export interface TemplatesResponse {

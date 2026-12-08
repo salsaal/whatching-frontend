@@ -89,6 +89,11 @@ import {
   VariableMapping
 } from "@/lib/templateVariables";
 import { whatsappContactName } from "@/lib/inbox";
+import {
+  isTemplateHealthWarning,
+  templateHealthLine,
+  templateHealthTone
+} from "@/lib/templateHealth";
 import { isTemplateForAccount } from "@/lib/templateNumbers";
 import { cn } from "@/lib/utils";
 import { useWorkspacePaused } from "@/lib/workspacePause";
@@ -831,6 +836,20 @@ export function CreateBroadcastWizard({
                     timezone={timezone}
                   />
                 </section>
+
+                {/* Safe sending 1: say so, don't block. */}
+                {isTemplateHealthWarning(template.health) && (
+                  <p
+                    role="status"
+                    className={cn(
+                      "flex gap-2 rounded-md border p-3 text-sm",
+                      templateHealthTone(template.health)
+                    )}
+                  >
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>{templateHealthLine(template.health)}</span>
+                  </p>
+                )}
 
                 {submitError && (
                   <p
