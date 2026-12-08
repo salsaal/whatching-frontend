@@ -582,7 +582,12 @@ export interface InstagramActivityItem {
   text: string;
   /** What they commented. */
   comment: string | null;
-  person: { username?: string | null; name?: string | null } | null;
+  person: {
+    username?: string | null;
+    name?: string | null;
+    /** The contact, so "Open chat" opens their chat (backend 647f616). */
+    subscriberId?: string | null;
+  } | null;
   post: {
     mediaId: string;
     caption: string | null;

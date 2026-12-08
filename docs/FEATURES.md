@@ -220,7 +220,7 @@ Redesigned 7 Dec 2026 with backend 97508d5. "Meta Ads" in the sidebar, the page 
   - "Last activity …" comes from `lastEventAt`.
   - Reconnect needed: "Reconnect Instagram" (the same sign-in) and "Check again" (`/sync`, which also re-subscribes and clears alerts).
   - Three cards with this week's numbers: Comment replies, DM assistant and AI replies.
-  - Recent activity: the server's sentence, what they commented, when, the rule, and Didn't go out / Skipped / Sending. Filters are All, Comments and DMs. "Open chat" goes to `/conversations?search=<username>`. "Show more" passes `before=nextBefore`.
+  - Recent activity: the server's sentence, what they commented, when, the rule, and Didn't go out / Skipped / Sending. Filters are All, Comments and DMs. "Open chat" goes to the contact's chats (`/conversations?contact=<person.subscriberId>`, backend 647f616), or to `/conversations?search=<username>` when an item has no contact id. "Show more" passes `before=nextBefore`.
 - **Header:** the health badge on every tab but Home, "Check connection", and Connect/Reconnect when needed.
 - **Connecting:** Instagram Login with `NEXT_PUBLIC_INSTAGRAM_APP_ID` and three permissions (basic, manage messages, manage comments). `instagram_business_content_publish` was dropped on 8 Dec. The account the person signs in with is the one connected.
 - **Plain messages** (`lib/instagram.ts`):

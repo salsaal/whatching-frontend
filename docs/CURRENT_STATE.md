@@ -4,7 +4,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 
 ## 2026-12-08 — Instagram Home, comment replies and new flow starts
 
-- For backend d9af40f + bd9fbb7 + 6cad4af (live 8 Dec ~14:22 UTC). Built to the review's structure: Home · Comments · DMs · Settings. Not pushed when written.
+- For backend d9af40f + bd9fbb7 + 6cad4af (live 8 Dec ~14:22 UTC). Built to the review's structure: Home · Comments · DMs · Settings. Pushed as eddbcef on 8 Dec.
 - **Home:**
   - health, with Reconnect / Check again
   - last activity
@@ -15,7 +15,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 - **DM editor:** Story mention and Answer to a comment message starts.
 - **Inbox:** "About their comment" on comment-reply messages.
 - **Profile and Posts** are no longer tabs. The connection card and the picker cover them, and old links still open the right tab.
-- **Open chat** goes to the inbox search by username, because activity items have no contact id (asked for).
+- **Open chat** opens the contact's chats once backend 647f616 sends `person.subscriberId`; until then, and for items without it, it searches by username.
 
 ## 2026-12-08 — Instagram: app-only fixes from the review
 

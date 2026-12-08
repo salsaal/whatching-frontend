@@ -161,7 +161,7 @@ const activity: InstagramActivityItem[] = [
     status: "done",
     text: "Sent @emma.brown a private message about their comment on “Linen Shirt”.",
     comment: "price?",
-    person: { username: "emma.brown" },
+    person: { username: "emma.brown", subscriberId: "sub-emma" },
     post: null,
     rule: { id: "r1", name: "Linen Shirt price" },
     conversationId: "c1"
@@ -258,9 +258,12 @@ describe("Instagram Home", () => {
     ).toBeTruthy();
     expect(screen.getByText("“price?”")).toBeTruthy();
     expect(screen.getByText("Didn't go out")).toBeTruthy();
-    expect(
-      screen.getAllByRole("link", { name: "Open chat" })[0].getAttribute("href")
-    ).toBe("/conversations?search=emma.brown");
+    // Their chats when the server names the contact; else a search.
+    const chats = screen.getAllByRole("link", { name: "Open chat" });
+    expect(chats[0].getAttribute("href")).toBe(
+      "/conversations?contact=sub-emma"
+    );
+    expect(chats[1].getAttribute("href")).toBe("/conversations?search=arjun");
     fireEvent.click(screen.getByRole("button", { name: "Comments" }));
     await waitFor(() =>
       expect(api.getInstagramActivity).toHaveBeenLastCalledWith(

@@ -100,7 +100,12 @@ function HomeCard({
 
 function ActivityRow({ item }: { item: InstagramActivityItem }) {
   const status = ACTIVITY_STATUS_LABELS[item.status];
-  const chatSearch = item.person?.username || "";
+  // The contact's chats when the server names them; else search by username.
+  const chatHref = item.person?.subscriberId
+    ? `/conversations?contact=${encodeURIComponent(item.person.subscriberId)}`
+    : item.person?.username
+      ? `/conversations?search=${encodeURIComponent(item.person.username)}`
+      : "";
   return (
     <li className="flex gap-3 px-4 py-3">
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -130,9 +135,9 @@ function ActivityRow({ item }: { item: InstagramActivityItem }) {
               {status.label}
             </span>
           )}
-          {chatSearch && (
+          {chatHref && (
             <Link
-              href={`/conversations?search=${encodeURIComponent(chatSearch)}`}
+              href={chatHref}
               className="font-medium text-primary hover:underline"
             >
               Open chat
