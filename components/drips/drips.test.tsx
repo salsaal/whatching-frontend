@@ -504,7 +504,7 @@ describe("DripResults", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Replied on WhatsApp/ })
     );
-    expect(onShowPeople).toHaveBeenCalledWith("stopped", "replied");
+    expect(onShowPeople).toHaveBeenCalledWith("stopped_early", "replied");
   });
 });
 
@@ -1144,7 +1144,7 @@ describe("more ways to start (phase 2)", () => {
     expect(screen.queryByText("2 by ordering")).toBeNull();
     expect(screen.getByText("No orders yet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Reached the goal/ }));
-    expect(onShowPeople).toHaveBeenCalledWith("stopped", "ordered");
+    expect(onShowPeople).toHaveBeenCalledWith("goal");
   });
 
   it("leaves Store sales out without a store", () => {
@@ -1506,6 +1506,139 @@ describe("drip people search and the contact panel's zone", () => {
     wrap(<ContactDrips subscriberId="sub-1" />);
     expect(
       await screen.findByText(/message 2 of 3, Thu 10 Dec, 10 am/)
+    ).toBeTruthy();
+  });
+});
+
+describe("drip people: reached the goal apart from stopped early", () => {
+  const stopped = (overrides: Record<string, unknown> = {}) => ({
+    id: "row-1",
+    contact: { id: "c1", name: "Emma Brown", phone: null },
+    status: "stopped",
+    round: 1,
+    nextStep: null,
+    nextRunAt: null,
+    waitingReason: null,
+    stepsSent: 1,
+    stopReason: "replied",
+    stopReasonText: "Replied on WhatsApp.",
+    enrolledAt: "2026-12-08T10:00:00.000Z",
+    lastSentAt: null,
+    completedAt: null,
+    stoppedAt: "2026-12-08T12:00:00.000Z",
+    ...overrides
+  });
+  const reasons = [
+    {
+      reason: "goal_reached",
+      text: "Reached the goal (got a goal tag).",
+      isGoal: true,
+      count: 4
+    },
+    { reason: "replied", text: "Replied on WhatsApp.", count: 3 },
+    { reason: "opted_out", text: "Turned off offers.", count: 1 }
+  ];
+  const page = (contacts: unknown[]) => ({
+    contacts,
+    pagination: { page: 1, limit: 50, total: contacts.length, pages: 1 },
+    counts: { active: 12, completed: 5, goal: 4, stoppedEarly: 4 }
+  });
+
+  it("gives the goal its own tab, with people per tab", async () => {
+    listDripContacts.mockResolvedValue(page([]));
+    const onFilterChange = vi.fn();
+    wrap(
+      <DripPeople
+        drip={savedDrip({ status: "active", stopTags: ["Customer"] })}
+        status="active"
+        stopReason=""
+        stopReasons={reasons}
+        onFilterChange={onFilterChange}
+      />
+    );
+    expect(
+      await screen.findByRole("button", { name: /^In progress\s*12$/ })
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Finished\s*5$/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^Stopped early\s*4$/ })
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Reached the goal\s*4$/ })
+    );
+    expect(onFilterChange).toHaveBeenCalledWith("goal", "");
+  });
+
+  it("asks the server for one half of stopped, with a reason from that half", async () => {
+    listDripContacts.mockResolvedValue(page([stopped()]));
+    wrap(
+      <DripPeople
+        drip={savedDrip({ status: "active", stopTags: ["Customer"] })}
+        status="stopped_early"
+        stopReason="replied"
+        stopReasons={reasons}
+        onFilterChange={vi.fn()}
+      />
+    );
+    await waitFor(() =>
+      expect(listDripContacts).toHaveBeenLastCalledWith(
+        "drip-1",
+        expect.objectContaining({
+          status: "stopped_early",
+          stopReason: "replied"
+        })
+      )
+    );
+    expect(await screen.findByText("Replied on WhatsApp. (3)")).toBeTruthy();
+    // The goal's reason never shows under Stopped early.
+    expect(
+      screen.queryByText(/Reached the goal \(got a goal tag\)\. \(4\)/)
+    ).toBeNull();
+  });
+
+  it("has no goal tab or reason choice when there's nothing to choose", async () => {
+    listDripContacts.mockResolvedValue({
+      contacts: [],
+      pagination: { page: 1, limit: 50, total: 0, pages: 0 }
+    });
+    wrap(
+      <DripPeople
+        drip={savedDrip({ status: "active" })}
+        status="stopped_early"
+        stopReason=""
+        stopReasons={[
+          { reason: "replied", text: "Replied on WhatsApp.", count: 2 }
+        ]}
+        onFilterChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByText("Nobody has stopped early.")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /Reached the goal/ })
+    ).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(listDripContacts.mock.calls[0][1]).toEqual(
+      expect.objectContaining({ status: "stopped_early" })
+    );
+    expect(listDripContacts.mock.calls[0][1].stopReason).toBeUndefined();
+  });
+
+  it("says when nobody has reached the goal yet", async () => {
+    listDripContacts.mockResolvedValue({
+      contacts: [],
+      pagination: { page: 1, limit: 50, total: 0, pages: 0 }
+    });
+    wrap(
+      <DripPeople
+        drip={savedDrip({ status: "active", stopOnOrder: true })}
+        status="goal"
+        stopReason=""
+        stopReasons={[]}
+        onFilterChange={vi.fn()}
+      />
+    );
+    expect(
+      await screen.findByText("Nobody has reached the goal yet.")
     ).toBeTruthy();
   });
 });

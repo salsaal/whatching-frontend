@@ -229,6 +229,9 @@ export interface DripReport {
 
 export type DripContactStatus = "active" | "completed" | "stopped";
 
+/** The People tabs: "stopped" splits into reached the goal and stopped early. */
+export type DripPeopleTab = "active" | "completed" | "goal" | "stopped_early";
+
 export interface DripContactRow {
   id: string;
   contact: { id: string; name: string | null; phone: string | null } | null;
@@ -257,7 +260,7 @@ export interface DripContactRow {
 export interface DripContactsParams {
   /** Name or number, like the inbox search. */
   q?: string;
-  status?: DripContactStatus;
+  status?: DripContactStatus | DripPeopleTab;
   stopReason?: string;
   page?: number;
   limit?: number;
@@ -266,6 +269,13 @@ export interface DripContactsParams {
 export interface DripContactsPage {
   contacts: DripContactRow[];
   pagination: { page: number; limit: number; total: number; pages: number };
+  /** People per tab in the whole drip, whatever the search or reason. */
+  counts?: {
+    active: number;
+    completed: number;
+    goal: number;
+    stoppedEarly: number;
+  };
 }
 
 /** A drip one contact is in, or was recently (the inbox contact panel). */

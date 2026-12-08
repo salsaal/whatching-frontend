@@ -31,7 +31,7 @@ import {
   pauseDrip,
   resumeDrip
 } from "@/client-api/functions/drips";
-import { Drip, DripContactStatus } from "@/client-api/types/drips.type";
+import { Drip, DripPeopleTab } from "@/client-api/types/drips.type";
 import { PlansLink } from "@/components/billing/PlansLink";
 import { PermissionGate } from "@/components/common/NoAccess";
 import { ConfirmDialog } from "@/components/drips/ConfirmDialog";
@@ -95,6 +95,7 @@ const fixLink = (drip: Drip) => {
     case "plan_does_not_include_drips":
       return { href: "plans", label: "Choose a plan" };
     case "whatsapp_not_connected":
+    case "whatsapp_disconnected":
       return { href: "/overview", label: "Check the number" };
     default:
       return null;
@@ -110,7 +111,7 @@ function DripDetailContent() {
 
   const [tab, setTab] = useState<Tab>("results");
   const [focusStep, setFocusStep] = useState<number | null>(null);
-  const [peopleStatus, setPeopleStatus] = useState<DripContactStatus>("active");
+  const [peopleStatus, setPeopleStatus] = useState<DripPeopleTab>("active");
   const [peopleReason, setPeopleReason] = useState("");
   const [audienceMode, setAudienceMode] = useState<"start" | "add" | null>(
     null
@@ -195,7 +196,7 @@ function DripDetailContent() {
   });
   const busy = (kind: Action) => action.isPending && action.variables === kind;
 
-  const showPeople = (status: DripContactStatus, reason = "") => {
+  const showPeople = (status: DripPeopleTab, reason = "") => {
     setPeopleStatus(status);
     setPeopleReason(reason);
     setTab("people");

@@ -23,7 +23,8 @@ import {
 import {
   Drip,
   DripContactRow,
-  DripContactStatus,
+  DripContactsPage,
+  DripPeopleTab,
   DripStopReasonCount
 } from "@/client-api/types/drips.type";
 import { ConfirmDialog } from "@/components/drips/ConfirmDialog";
@@ -47,8 +48,10 @@ import { formatCount, formatWhen } from "@/lib/displayFormat";
 import {
   DRIP_WAITING_TEXT,
   dripErrorMessage,
+  dripHasGoal,
   formatDripTime,
   isAutomaticDrip,
+  isGoalReason,
   JOINED_BY_LABEL,
   rejoinText,
   roundLabel,
@@ -59,10 +62,38 @@ import { cn } from "@/lib/utils";
 const PAGE_SIZE = 50;
 const ALL_REASONS = "__all__";
 
-const STATUS_TABS: Array<{ value: DripContactStatus; label: string }> = [
-  { value: "active", label: "In progress" },
-  { value: "completed", label: "Finished" },
-  { value: "stopped", label: "Stopped early" }
+type TabCounts = NonNullable<DripContactsPage["counts"]>;
+
+const PEOPLE_TABS: Array<{
+  value: DripPeopleTab;
+  label: string;
+  count: keyof TabCounts;
+  empty: string;
+}> = [
+  {
+    value: "active",
+    label: "In progress",
+    count: "active",
+    empty: "Nobody is in progress right now."
+  },
+  {
+    value: "completed",
+    label: "Finished",
+    count: "completed",
+    empty: "Nobody has finished yet."
+  },
+  {
+    value: "goal",
+    label: "Reached the goal",
+    count: "goal",
+    empty: "Nobody has reached the goal yet."
+  },
+  {
+    value: "stopped_early",
+    label: "Stopped early",
+    count: "stoppedEarly",
+    empty: "Nobody has stopped early."
+  }
 ];
 
 /** The same words here and in the inbox contact panel. */
@@ -72,7 +103,7 @@ export const REMOVE_FROM_DRIP_TEXT =
 const contactLabel = (row: DripContactRow) =>
   row.contact?.name || row.contact?.phone || "Deleted contact";
 
-/** The people in a drip: who's in progress, finished or left early. */
+/** The people in a drip: in progress, finished, reached the goal or left early. */
 export function DripPeople({
   drip,
   status,
@@ -81,10 +112,10 @@ export function DripPeople({
   onFilterChange
 }: {
   drip: Drip;
-  status: DripContactStatus;
+  status: DripPeopleTab;
   stopReason: string;
   stopReasons: DripStopReasonCount[];
-  onFilterChange: (status: DripContactStatus, stopReason: string) => void;
+  onFilterChange: (status: DripPeopleTab, stopReason: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
@@ -104,6 +135,7 @@ export function DripPeople({
   // How each person joined only matters when they can join on their own.
   const isAutomatic = isAutomaticDrip(drip);
   const canRemove = drip.status !== "archived";
+  const byReason = status === "goal" || status === "stopped_early";
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["drip-contacts", drip.id, status, stopReason, q, page],
@@ -111,7 +143,7 @@ export function DripPeople({
       listDripContacts(drip.id, {
         ...(q ? { q } : {}),
         status,
-        ...(status === "stopped" && stopReason ? { stopReason } : {}),
+        ...(byReason && stopReason ? { stopReason } : {}),
         page,
         limit: PAGE_SIZE
       }),
@@ -120,6 +152,25 @@ export function DripPeople({
   });
   const rows = data?.contacts || [];
   const pagination = data?.pagination;
+  const counts = data?.counts;
+  // The goal tab, once the drip has a goal or someone has reached one.
+  const showGoalTab =
+    status === "goal" ||
+    dripHasGoal(drip) ||
+    (counts?.goal ?? 0) > 0 ||
+    stopReasons.some((reason) => reason.count > 0 && isGoalReason(reason));
+  const tabs = PEOPLE_TABS.filter((tab) => tab.value !== "goal" || showGoalTab);
+  const emptyText =
+    PEOPLE_TABS.find((tab) => tab.value === status)?.empty ?? "Nobody here.";
+  // This tab's reasons; a choice only once there are two, or one is picked.
+  const tabReasons = !byReason
+    ? []
+    : stopReasons.filter(
+        (reason) =>
+          reason.count > 0 && isGoalReason(reason) === (status === "goal")
+      );
+  const showReasons =
+    byReason && (tabReasons.length > 1 || Boolean(stopReason));
 
   const { mutate: remove, isPending: isRemoving } = useMutation({
     mutationFn: removeDripContact,
@@ -136,7 +187,7 @@ export function DripPeople({
       )
   });
 
-  const changeFilter = (nextStatus: DripContactStatus, nextReason = "") => {
+  const changeFilter = (nextStatus: DripPeopleTab, nextReason = "") => {
     setPage(1);
     onFilterChange(nextStatus, nextReason);
   };
@@ -188,11 +239,12 @@ export function DripPeople({
   return (
     <section className="rounded-lg bg-white shadow-xs">
       <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex gap-1 overflow-x-auto">
-          {STATUS_TABS.map((tab) => (
+        <div className="flex flex-wrap gap-1">
+          {tabs.map((tab) => (
             <button
               key={tab.value}
               type="button"
+              aria-pressed={status === tab.value}
               onClick={() => changeFilter(tab.value)}
               className={cn(
                 "shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-sm font-medium transition",
@@ -202,6 +254,11 @@ export function DripPeople({
               )}
             >
               {tab.label}
+              {counts && (
+                <span className="ml-1.5 tabular-nums opacity-70">
+                  {formatCount(counts[tab.count])}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -217,11 +274,11 @@ export function DripPeople({
               className="h-9 bg-white pl-9"
             />
           </div>
-          {status === "stopped" && stopReasons.length > 0 && (
+          {showReasons && (
             <Select
               value={stopReason || ALL_REASONS}
               onValueChange={(value) =>
-                changeFilter("stopped", value === ALL_REASONS ? "" : value)
+                changeFilter(status, value === ALL_REASONS ? "" : value)
               }
             >
               <SelectTrigger className="h-9 w-full bg-white sm:w-72">
@@ -229,7 +286,7 @@ export function DripPeople({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL_REASONS}>Every reason</SelectItem>
-                {stopReasons.map((reason) => (
+                {tabReasons.map((reason) => (
                   <SelectItem key={reason.reason} value={reason.reason}>
                     {reason.text || "Other reason"} ({formatCount(reason.count)}
                     )
@@ -263,13 +320,7 @@ export function DripPeople({
             <Users className="size-6" />
           </span>
           <p className="text-sm text-muted-foreground">
-            {q
-              ? `Nobody here matches “${q}”.`
-              : status === "active"
-                ? "Nobody is in progress right now."
-                : status === "completed"
-                  ? "Nobody has finished yet."
-                  : "Nobody has stopped early."}
+            {q ? `Nobody here matches “${q}”.` : emptyText}
           </p>
         </div>
       ) : (

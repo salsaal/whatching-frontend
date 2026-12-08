@@ -4,7 +4,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 
 ## 2026-12-08 — Drip campaigns rebuilt
 
-- From the combined drips spec (the UX review plus the owner's four decisions), for backend 56770f4 (local when written; the backend deploys first). Not pushed when written.
+- From the combined drips spec (the UX review plus the owner's four decisions), for backend 56770f4. Pushed as b0581e2 + 8769e41 on 8 Dec after the backend deployed.
 - What changed:
   - Header and chips from `drip.state`, with one banner per state: scheduled with Cancel start, waiting for people, done, paused with one Resume, needs a fix with "Fix message N", ended.
   - The builder in three parts plus More options, with a "What happens" timeline.
@@ -13,6 +13,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
   - People rows with next times in the drip's zone.
   - Plain labels.
 - People search (`q`) and the drip time zone in the contact panel came with backend 742265e; the backend also fixed the `whatsapp_not_connected` and delete-draft texts.
+- People tabs for backend ecc33e7 (local when written; the backend deploys first, because an older server ignores the new statuses and would list everyone): In progress · Finished · Reached the goal (once the drip has a goal or someone reached one) · Stopped early, each with its count from `counts`. Reached the goal asks for `status=goal`, Stopped early for `status=stopped_early`; the reason choice lists only that tab's reasons and shows once there are two, or when one is picked. The Results "Reached the goal" tile opens the goal tab (with both goals it used to open everyone who stopped), and each "Stopped early" reason opens Stopped early with that reason. Tabs wrap on a phone so the chosen one stays in view. The new `whatsapp_disconnected` pause gets "Check the number" → /overview, like `whatsapp_not_connected`.
 
 ## 2026-12-08 — Plan & billing and the Store page rebuilt
 
@@ -150,7 +151,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 ## 2026-11-25 — Drips phase 2: ads, first messages, store orders
 
 - Built from section (k) of the backend's `docs/DRIP_FRONTEND_SPEC.md` (backend main 94bd3a4), as small as the spec asks: three more "Starts when" choices with an ads picker, the order goal, the consent-only start dialog, the report's automatic joins, "by ordering" and Store sales, and People labels (see `docs/FEATURES.md`).
-- Choices: the quiet-chat line under "When they reply" shows only with Pause (see `docs/DECISIONS.md`); with both goals, Goal reached opens everyone who left early, otherwise the one goal reason; the "how they joined" label on People shows only for automatic drips.
+- Choices: the quiet-chat line under "When they reply" shows only with Pause (see `docs/DECISIONS.md`); with both goals, Goal reached opens everyone who left early, otherwise the one goal reason (replaced 8 Dec: the goal has its own People tab); the "how they joined" label on People shows only for automatic drips.
 
 ## 2026-11-24 — Automatic drips (start from a tag)
 

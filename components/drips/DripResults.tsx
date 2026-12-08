@@ -9,10 +9,9 @@ import {
 import { Fragment, useState } from "react";
 
 import {
-  DripContactStatus,
+  DripPeopleTab,
   DripReport,
   DripStepReport,
-  DripStopReasonCount,
   DripWaitingReason
 } from "@/client-api/types/drips.type";
 import {
@@ -24,16 +23,11 @@ import {
   DRIP_WAITING_TEXT,
   didNotArrive,
   formatDripTime,
+  isGoalReason,
   joinedBreakdown
 } from "@/lib/drips";
 import { formatOrderTotal } from "@/lib/store";
 import { cn } from "@/lib/utils";
-
-// Reaching the goal is a success, never "stopped early" (older servers
-// don't mark it, so the two goal reasons are known here too).
-const GOAL_REASONS = new Set(["goal_reached", "ordered"]);
-const isGoal = (reason: DripStopReasonCount) =>
-  reason.isGoal ?? GOAL_REASONS.has(reason.reason);
 
 function Tile({
   label,
@@ -107,7 +101,7 @@ export function DripResults({
   onShowPeople
 }: {
   report: DripReport;
-  onShowPeople: (status: DripContactStatus, stopReason?: string) => void;
+  onShowPeople: (tab: DripPeopleTab, stopReason?: string) => void;
 }) {
   const [openStep, setOpenStep] = useState<number | null>(null);
   const totals = report.drip.contacts;
@@ -119,9 +113,6 @@ export function DripResults({
   const hasTagGoal = (report.drip.stopTags?.length || 0) > 0;
   const hasOrderGoal = Boolean(report.drip.stopOnOrder);
   const goal = (hasTagGoal || hasOrderGoal) && report.goal ? report.goal : null;
-  // Opens the people who reached the goal: one reason, or all who stopped.
-  const goalReason =
-    hasTagGoal && hasOrderGoal ? "" : hasOrderGoal ? "ordered" : "goal_reached";
   const revenue = report.revenue ?? null;
   const revenueValue = !revenue
     ? ""
@@ -139,7 +130,7 @@ export function DripResults({
   ).filter(([reason, count]) => count > 0 && DRIP_WAITING_TEXT[reason]);
   const where = (report.waitingByStep || []).filter((row) => row.count > 0);
   const stoppedEarly = report.stopReasons
-    .filter((reason) => reason.count > 0 && !isGoal(reason))
+    .filter((reason) => reason.count > 0 && !isGoalReason(reason))
     .sort((a, b) => b.count - a.count);
 
   return (
@@ -185,7 +176,7 @@ export function DripResults({
                 : undefined
             }
             icon={Target}
-            onClick={() => onShowPeople("stopped", goalReason)}
+            onClick={() => onShowPeople("goal")}
           />
         )}
         {revenue && (
@@ -429,7 +420,7 @@ export function DripResults({
               <li key={reason.reason}>
                 <button
                   type="button"
-                  onClick={() => onShowPeople("stopped", reason.reason)}
+                  onClick={() => onShowPeople("stopped_early", reason.reason)}
                   className="flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left text-sm hover:bg-muted/40"
                 >
                   <span>{reason.text || "Other reason"}</span>

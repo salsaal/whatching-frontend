@@ -9,6 +9,7 @@ import type {
   DripState,
   DripStatus,
   DripStepReport,
+  DripStopReasonCount,
   DripTrigger,
   DripTriggerType,
   DripWaitingReason
@@ -372,6 +373,17 @@ export const dripStatusPresentation = (
 };
 
 // The server's waitingReasonText, for answers that only send the reason.
+// Reaching the goal is a success, never "stopped early" (older servers
+// don't mark it, so the two goal reasons are known here too).
+const GOAL_REASONS = new Set(["goal_reached", "ordered"]);
+export const isGoalReason = (
+  reason: Pick<DripStopReasonCount, "reason" | "isGoal">
+) => reason.isGoal ?? GOAL_REASONS.has(reason.reason);
+
+/** The drip has a goal: a tag or an order ends it early, as a success. */
+export const dripHasGoal = (drip: Pick<Drip, "stopTags" | "stopOnOrder">) =>
+  (drip.stopTags?.length || 0) > 0 || Boolean(drip.stopOnOrder);
+
 export const DRIP_WAITING_TEXT: Record<DripWaitingReason, string> = {
   sending_hours: "Waiting for your sending hours.",
   once_a_day: "Waiting a day after their last offer (one offer a day).",

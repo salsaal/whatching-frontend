@@ -262,3 +262,26 @@ describe("the drip page header", () => {
     expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull();
   });
 });
+
+describe("a number whose WhatsApp connection ended", () => {
+  it("points to the Overview page to reconnect it", async () => {
+    show(
+      drip({
+        status: "paused",
+        state: "needs_fix",
+        pausedBy: "system",
+        pausedReason: "whatsapp_disconnected",
+        pausedReasonText:
+          "WhatsApp stopped accepting messages from this number because its connection to Whatching ended. Reconnect it on the Overview page, then resume."
+      })
+    );
+    expect(
+      await screen.findByText(/its connection to Whatching ended/)
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Check the number" })
+        .getAttribute("href")
+    ).toBe("/overview");
+  });
+});
