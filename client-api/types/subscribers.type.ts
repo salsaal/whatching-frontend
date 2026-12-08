@@ -109,6 +109,11 @@ export interface ImportSubscribersPayload {
   subscribers: SubscriberPayload[];
   /** The country for numbers written without a country code. */
   countryIso?: string;
+  /**
+   * "These contacts agreed to get WhatsApp messages from you". False: new
+   * contacts come in as not agreed (they can chat, but get no broadcasts).
+   */
+  consentConfirmed?: boolean;
 }
 
 /** Why the import left a row out. */

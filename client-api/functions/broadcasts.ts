@@ -45,7 +45,10 @@ export const createBroadcast = async (
 
 export const previewBroadcastAudienceCount = async (
   audience: BroadcastAudience,
-  phoneNumberId?: string
+  phoneNumberId?: string,
+  /** With it, offers leave out people who turned offers off, and the safe
+   * sending lines come back (TEMPLATE_HEALTH, SENT_IN_WAVES…). */
+  templateId?: string
 ): Promise<
   ApiResponse<{
     count: number;
@@ -60,7 +63,8 @@ export const previewBroadcastAudienceCount = async (
     }>
   >(BROADCAST_ENDPOINTS.AUDIENCE_COUNT, {
     audience,
-    ...(phoneNumberId ? { phoneNumberId } : {})
+    ...(phoneNumberId ? { phoneNumberId } : {}),
+    ...(templateId ? { templateId } : {})
   });
   return res.data;
 };

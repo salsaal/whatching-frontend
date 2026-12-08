@@ -295,6 +295,14 @@ Preview is intentionally not shown for control blocks such as the follower check
 - **Analytics, Needs attention:** `TEMPLATE_PAUSED_BY_META` and `TEMPLATE_QUALITY_LOW` link to Templates, and a template-paused broadcast gets its own line with "Open broadcast". Overview doesn't load the workspace's Meta alerts.
 - **Drips:** `template_low_quality` pauses name the message, and "Fix message N" opens it, like the other template reasons.
 
+## Safe sending, steps 3–4
+
+- Backend 61e6b81 + 131ac8e.
+- **Cold waves:** when `safety.waves.since` is set (more than 300 people who never messaged), the broadcast page says "Sending in waves to protect your number · 32 of 320 new contacts sent · next wave at 3:55 pm". The time is dropped once `nextWaveAt` clears. A yellow template's `safety.slow` takes over, with its reason. Held people are "Waiting for the next wave".
+- **Wizard:** the audience count sends `templateId` once a template is chosen. Offers leave out people who turned offers off; every count leaves out numbers not on WhatsApp, and the line under the count says so. The server's `warnings[]` (`TEMPLATE_HEALTH`, `NO_STOP_BUTTON`, `SENT_IN_WAVES`, `PHONE_APP_RISK`, and the messaging limit) show in amber on Audience. On Review & send they show above Send, without `TEMPLATE_HEALTH`, which the health line already says.
+- **Template builder:** a new English MARKETING template (not carousel or limited-time offer) already starts with a removable "Stop promotions" quick reply (`suitsStopPromotionsButton`).
+- **CSV import:** the check step has the tick "These contacts agreed to get WhatsApp messages from you", unticked at first, with "Without this, new contacts won't get broadcasts." The import sends `consentConfirmed`. The broadcast-list note shows only when ticked.
+
 ## Store (WooCommerce order messages)
 
 - `/store` and `/store/woocommerce/return`, backed by `/organizations/stores` (`client-api/functions/stores.ts`). Spec: the backend's `docs/STORE_FRONTEND_SPEC.md`.

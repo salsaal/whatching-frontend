@@ -101,7 +101,8 @@ import {
   isTemplatePaused,
   waitingLabel,
   waitingSub,
-  wavesLine
+  wavesLine,
+  wavesReason
 } from "@/lib/broadcastSafety";
 import { cn } from "@/lib/utils";
 
@@ -589,8 +590,13 @@ function BroadcastDetailsPageContent() {
                   <Waves className="mt-0.5 size-4 shrink-0" />
                   <div className="space-y-1">
                     <p className="font-medium">{wavesLine(broadcast)}</p>
-                    {broadcast.safety?.slow?.reason && (
-                      <p>{broadcast.safety.slow.reason}</p>
+                    {wavesReason(broadcast) ? (
+                      <p>{wavesReason(broadcast)}</p>
+                    ) : (
+                      <p>
+                        People who never messaged you go out in smaller waves,
+                        so WhatsApp sees fewer new chats at once.
+                      </p>
                     )}
                   </div>
                 </div>

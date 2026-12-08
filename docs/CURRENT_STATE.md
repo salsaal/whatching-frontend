@@ -2,9 +2,19 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Safe sending, steps 3–4
+
+- For backend 61e6b81 + 131ac8e (live 8 Dec ~18:07 UTC). Not pushed when written.
+- What changed:
+  - Cold waves line.
+  - The wizard sends `templateId` with the count and shows the safety lines on Audience and above Send.
+  - The CSV import consent tick.
+  - The builder's Stop promotions pre-fill was already there (English marketing only).
+- No "without getting banned" wording was found in the app.
+
 ## 2026-12-08 — Safe sending, step 2: the brake
 
-- For backend 81b1193 (live 8 Dec ~17:54 UTC). Not pushed when written.
+- For backend 81b1193 (live 8 Dec ~17:54 UTC). Pushed as e30947b on 8 Dec.
 - What it shows:
   - Template-paused broadcasts: chip, reason, Resume, Send with another template, Cancel.
   - Wave sending: the line and reason, plus "Waiting for the next wave".

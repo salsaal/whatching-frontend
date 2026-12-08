@@ -18,6 +18,7 @@ import {
   SubscriberPayload
 } from "@/client-api/types/subscribers.type";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CountryCodeSelect } from "@/components/ui/country-code-select";
 import {
   Dialog,
@@ -60,13 +61,19 @@ const runBatches = async (
   rows: SubscriberPayload[],
   countryIso: string,
   dryRun: boolean,
-  onProgress?: (done: number) => void
+  onProgress?: (done: number) => void,
+  consentConfirmed?: boolean
 ) => {
   const replies: ImportSubscribersResponse[] = [];
   let done = 0;
   for (const batch of importBatches(rows)) {
     replies.push(
-      await importSubscribers({ dryRun, subscribers: batch, countryIso })
+      await importSubscribers({
+        dryRun,
+        subscribers: batch,
+        countryIso,
+        ...(consentConfirmed === undefined ? {} : { consentConfirmed })
+      })
     );
     done += batch.length;
     onProgress?.(done);
@@ -134,6 +141,8 @@ export default function ImportSubscribersModal({
   const [result, setResult] = useState<ImportTotals | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [progress, setProgress] = useState(0);
+  // Safe sending: unticked, new contacts can chat but get no broadcasts.
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const reset = () => {
@@ -148,6 +157,7 @@ export default function ImportSubscribersModal({
     setResult(null);
     setIsImporting(false);
     setProgress(0);
+    setConsentConfirmed(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -205,7 +215,13 @@ export default function ImportSubscribersModal({
     setIsImporting(true);
     setProgress(0);
     try {
-      const sent = await runBatches(rows, countryIso, false, setProgress);
+      const sent = await runBatches(
+        rows,
+        countryIso,
+        false,
+        setProgress,
+        consentConfirmed
+      );
       // Rows without a number never went to the server; count them too.
       const totals = { ...sent, skipped: sent.skipped + withoutNumber };
       setResult(totals);
@@ -359,7 +375,28 @@ export default function ImportSubscribersModal({
               </ul>
             )}
 
-            {listNote && (
+            <div className="space-y-1.5">
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-4 text-sm">
+                <Checkbox
+                  checked={consentConfirmed}
+                  onCheckedChange={(value) =>
+                    setConsentConfirmed(value === true)
+                  }
+                  className="mt-0.5"
+                />
+                <span>
+                  These contacts agreed to get WhatsApp messages from you
+                </span>
+              </label>
+              {!consentConfirmed && (
+                <p className="text-xs text-muted-foreground">
+                  Without this, new contacts won&apos;t get broadcasts.
+                </p>
+              )}
+            </div>
+
+            {/* Only contacts who agreed join the broadcast list. */}
+            {listNote && consentConfirmed && (
               <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
                 <Info className="mt-0.5 size-4 shrink-0 text-amber-600" />
                 {listNote}

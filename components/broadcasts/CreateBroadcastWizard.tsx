@@ -270,10 +270,20 @@ export function CreateBroadcastWizard({
   }, [audience]);
   const isAudienceReady = hasAudienceSelection(audience);
   const { data: countData, isFetching: isCounting } = useQuery({
-    // With the sender, the backend also returns its messaging-limit warning.
-    queryKey: ["broadcast-audience-count", debouncedAudience, senderId],
+    // With the sender, the backend also returns its messaging-limit warning;
+    // with the template, the safe sending lines and an offer-aware count.
+    queryKey: [
+      "broadcast-audience-count",
+      debouncedAudience,
+      senderId,
+      templateId
+    ],
     queryFn: () =>
-      previewBroadcastAudienceCount(debouncedAudience, senderId || undefined),
+      previewBroadcastAudienceCount(
+        debouncedAudience,
+        senderId || undefined,
+        templateId || undefined
+      ),
     enabled: open && hasAudienceSelection(debouncedAudience),
     placeholderData: (previous) => previous
   });
@@ -367,6 +377,18 @@ export function CreateBroadcastWizard({
   );
   const audienceWarnings = isAudienceReady
     ? (countData?.data?.warnings || []).map(warningText).filter(Boolean)
+    : [];
+  // Above Send: the same lines, less the template's health (said there).
+  const reviewWarnings = isAudienceReady
+    ? (countData?.data?.warnings || [])
+        .filter(
+          (warning) =>
+            !(
+              typeof warning === "object" && warning?.code === "TEMPLATE_HEALTH"
+            )
+        )
+        .map(warningText)
+        .filter(Boolean)
     : [];
 
   // ---------- step validity ----------
@@ -682,9 +704,11 @@ export function CreateBroadcastWizard({
                       )}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Only opted-in contacts are included.
+                      Only contacts who agreed to get messages are counted,
+                      without numbers that aren&apos;t on WhatsApp
                       {isMarketing &&
-                        " Contacts who turned off your marketing in WhatsApp are skipped automatically."}
+                        " or people who turned off your offers. Contacts who turned off your marketing in WhatsApp are skipped too"}
+                      .
                     </p>
                   </div>
                 </div>
@@ -861,6 +885,16 @@ export function CreateBroadcastWizard({
                     timezone={timezone}
                   />
                 </section>
+
+                {reviewWarnings.map((warning) => (
+                  <p
+                    key={warning}
+                    className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                  >
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>{warning}</span>
+                  </p>
+                ))}
 
                 {/* Safe sending 1: say so, don't block. */}
                 {isTemplateHealthWarning(template.health) && (

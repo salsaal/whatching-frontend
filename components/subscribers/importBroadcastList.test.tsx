@@ -89,7 +89,18 @@ describe("importing contacts", () => {
     renderDialog();
     chooseFile();
 
+    // The list note matters only for contacts who agreed: tick first.
+    await screen.findByText("Without this, new contacts won't get broadcasts.");
+    expect(screen.queryByText(NOTE)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "These contacts agreed to get WhatsApp messages from you"
+      })
+    );
     await waitFor(() => expect(screen.getByText(NOTE)).toBeTruthy());
+    expect(
+      screen.queryByText("Without this, new contacts won't get broadcasts.")
+    ).toBeNull();
     expect(importSubscribers).toHaveBeenCalledWith({
       dryRun: true,
       countryIso: "IN",
@@ -121,8 +132,9 @@ describe("importing contacts", () => {
     );
     await screen.findByText("Imported 1 new contact, updated 1, skipped 1.");
     expect(onImported).toHaveBeenCalled();
+    // Not ticked: sent as not agreed.
     expect(importSubscribers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ dryRun: false })
+      expect.objectContaining({ dryRun: false, consentConfirmed: false })
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -176,5 +188,22 @@ describe("importing contacts", () => {
       "Choose a plan to add contacts. Your saved contacts and chats are safe."
     );
     expect(screen.queryByText(/After this import/)).toBeNull();
+  });
+
+  it("sends the tick with the import", async () => {
+    importSubscribers.mockResolvedValue(summary());
+    renderDialog();
+    chooseFile();
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: "These contacts agreed to get WhatsApp messages from you"
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Import 2 contacts/ }));
+    await waitFor(() =>
+      expect(importSubscribers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ dryRun: false, consentConfirmed: true })
+      )
+    );
   });
 });

@@ -22,6 +22,19 @@ export interface BroadcastSafety {
     wave?: number;
     nextWaveAt?: string | null;
   } | null;
+  /**
+   * Safe sending 3: more than 300 people who never messaged go out in
+   * waves, the first wave now and the rest about an hour later.
+   */
+  waves?: {
+    kind?: "cold";
+    since?: string | null;
+    coldTotal?: number;
+    firstWave?: number;
+    /** Cleared once the rest is released. */
+    nextWaveAt?: string | null;
+    releasedAt?: string | null;
+  } | null;
 }
 
 export interface BroadcastTemplateSummary {

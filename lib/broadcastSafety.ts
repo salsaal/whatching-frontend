@@ -2,6 +2,7 @@
 // flags its template, or goes out in waves while the template is yellow.
 
 import type { Broadcast } from "@/client-api/types/broadcasts.type";
+import { formatCount } from "@/lib/displayFormat";
 
 const clock = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric",
@@ -15,25 +16,52 @@ const timeWords = (date: Date) => clock.format(date).toLowerCase();
 export const isTemplatePaused = (broadcast: Pick<Broadcast, "status">) =>
   broadcast.status === "paused_template";
 
-/** Sending in waves: `safety.slow.since` is set and it's still going out. */
+/** Slowed because Meta marked the template yellow (step 2). */
+const isSlowed = (broadcast: Pick<Broadcast, "safety">) =>
+  Boolean(broadcast.safety?.slow?.since);
+
+/** People who never messaged, in waves (step 3). */
+const hasColdWaves = (broadcast: Pick<Broadcast, "safety">) =>
+  Boolean(broadcast.safety?.waves?.since);
+
+/** Sending in waves, for either reason, while it's still going out. */
 export const isSendingInWaves = (
   broadcast: Pick<Broadcast, "status" | "safety">
 ) =>
-  Boolean(broadcast.safety?.slow?.since) &&
+  (isSlowed(broadcast) || hasColdWaves(broadcast)) &&
   ["in_progress", "processing"].includes(broadcast.status);
 
-/** "Sending in waves to protect your number · next wave at 6:40 pm". */
+const nextWave = (value: string | null | undefined, now: Date) => {
+  const next = value ? new Date(value) : null;
+  return next && !Number.isNaN(next.getTime()) && next > now
+    ? ` · next wave at ${timeWords(next)}`
+    : "";
+};
+
+/**
+ * "Sending in waves to protect your number · next wave at 6:40 pm", with
+ * "32 of 320 new contacts sent" for people who never messaged. A yellow
+ * template's waves take over from those (step 2 over step 3).
+ */
 export const wavesLine = (
   broadcast: Pick<Broadcast, "safety">,
   now: Date = new Date()
 ) => {
-  const next = broadcast.safety?.slow?.nextWaveAt
-    ? new Date(broadcast.safety.slow.nextWaveAt)
-    : null;
-  return next && !Number.isNaN(next.getTime()) && next > now
-    ? `Sending in waves to protect your number · next wave at ${timeWords(next)}`
-    : "Sending in waves to protect your number";
+  const base = "Sending in waves to protect your number";
+  if (isSlowed(broadcast)) {
+    return `${base}${nextWave(broadcast.safety?.slow?.nextWaveAt, now)}`;
+  }
+  const waves = broadcast.safety?.waves;
+  const cold =
+    typeof waves?.firstWave === "number" && typeof waves?.coldTotal === "number"
+      ? ` · ${formatCount(waves.firstWave)} of ${formatCount(waves.coldTotal)} new contacts sent`
+      : "";
+  return `${base}${cold}${nextWave(waves?.nextWaveAt, now)}`;
 };
+
+/** Why it's in waves, when the server says (a yellow template). */
+export const wavesReason = (broadcast: Pick<Broadcast, "safety">) =>
+  (isSlowed(broadcast) && broadcast.safety?.slow?.reason) || "";
 
 /** What the people still to get it are waiting for. */
 export const waitingLabel = (

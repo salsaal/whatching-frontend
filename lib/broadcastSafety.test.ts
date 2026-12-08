@@ -8,7 +8,8 @@ import {
   isTemplatePaused,
   localizeUtcTimes,
   waitingLabel,
-  wavesLine
+  wavesLine,
+  wavesReason
 } from "@/lib/broadcastSafety";
 import { broadcastStatusPresentation } from "@/lib/statusPresentation";
 
@@ -155,6 +156,69 @@ describe("Meta's template alerts", () => {
     ]);
     expect(items[2].text).toBe(
       "Paused because Meta flagged its template. Resume it, or send it with another template."
+    );
+  });
+});
+
+describe("people who never messaged, in waves (step 3)", () => {
+  const now = new Date(2026, 11, 8, 15, 0);
+  const cold = broadcast({
+    safety: {
+      waves: {
+        kind: "cold",
+        since: "2026-12-08T09:00:00.000Z",
+        coldTotal: 320,
+        firstWave: 32,
+        nextWaveAt: new Date(2026, 11, 8, 15, 55).toISOString()
+      }
+    }
+  });
+
+  it("says how many new contacts went first, and when the rest go", () => {
+    expect(isSendingInWaves(cold)).toBe(true);
+    expect(wavesLine(cold, now)).toBe(
+      "Sending in waves to protect your number · 32 of 320 new contacts sent · next wave at 3:55 pm"
+    );
+    expect(waitingLabel(cold)).toBe("Waiting for the next wave");
+    expect(wavesReason(cold)).toBe("");
+  });
+
+  it("drops the time once the rest is released", () => {
+    expect(
+      wavesLine(
+        broadcast({
+          safety: {
+            waves: {
+              since: "x",
+              coldTotal: 320,
+              firstWave: 32,
+              nextWaveAt: null
+            }
+          }
+        }),
+        now
+      )
+    ).toBe(
+      "Sending in waves to protect your number · 32 of 320 new contacts sent"
+    );
+  });
+
+  it("lets a yellow template's waves take over", () => {
+    const both = broadcast({
+      safety: {
+        waves: { since: "x", coldTotal: 320, firstWave: 32 },
+        slow: {
+          since: "y",
+          reason: "Some people are blocking or reporting “Summer sale”.",
+          nextWaveAt: new Date(2026, 11, 8, 15, 30).toISOString()
+        }
+      }
+    });
+    expect(wavesLine(both, now)).toBe(
+      "Sending in waves to protect your number · next wave at 3:30 pm"
+    );
+    expect(wavesReason(both)).toBe(
+      "Some people are blocking or reporting “Summer sale”."
     );
   });
 });
