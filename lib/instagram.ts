@@ -109,7 +109,7 @@ export const commentRuleProblem = (draft: InstagramCommentRulePayload) => {
 export const AUTOMATION_SWITCH_TEXT = {
   on: "Your DM flow and AI replies are answering new messages.",
   off: "DM flows and AI replies are off. Every DM goes to your team's inbox.",
-  note: "Comment replies have their own on/off on the Comment Automation tab. Opt-out keywords always work.",
+  note: "Comment replies have their own on/off on the Comments tab.",
   confirmTitle: "Turn off DM automation?",
   confirmDescription:
     "Your DM flow, AI replies and spam protection stop until you turn this back on. Comment replies keep running."

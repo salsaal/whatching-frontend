@@ -252,12 +252,15 @@ export function KeywordsSection({
   optIn,
   optOut,
   readOnly,
-  greetingPausedLabel
+  greetingPausedLabel,
+  hiddenOptOutWords
 }: {
   greeting?: KeywordListProps;
   optIn?: KeywordListProps;
   optOut?: KeywordListProps;
   readOnly?: boolean;
+  /** Opt-out words that always apply but aren't shown (Instagram). */
+  hiddenOptOutWords?: string[];
   /** Set while the bot/automation switch is off: menu keywords stop then,
    * but opt-in/opt-out keep working for compliance. */
   greetingPausedLabel?: string;
@@ -276,11 +279,13 @@ export function KeywordsSection({
   const optOutWords = useMemo(
     () =>
       new Set(
-        [...(optOut?.builtIns || []), ...(optOut?.value || [])].map(
-          normalizeKeyword
-        )
+        [
+          ...(optOut?.builtIns || []),
+          ...(optOut?.value || []),
+          ...(hiddenOptOutWords || [])
+        ].map(normalizeKeyword)
       ),
-    [optOut?.builtIns, optOut?.value]
+    [optOut?.builtIns, optOut?.value, hiddenOptOutWords]
   );
   const consentWords = useMemo(
     () => new Set([...optInWords, ...optOutWords]),

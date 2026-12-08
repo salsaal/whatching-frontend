@@ -204,9 +204,11 @@ export function InstagramSettingsTab({
         </div>
       </SettingRow>
 
+      {/* No opt-out list on Instagram (owner, 8 Dec): it has no broadcasts,
+          and the built-in STOP words always apply on the server. */}
       <SettingRow
         title="Keywords"
-        description="Words that trigger an action when a contact sends exactly that word."
+        description="Words that open your main menu when someone sends exactly that word."
       >
         <KeywordsSection
           greetingPausedLabel={pausedLabel}
@@ -214,11 +216,7 @@ export function InstagramSettingsTab({
             value: settings.greetingKeywords || [],
             onSave: (next) => updateSettings({ greetingKeywords: next })
           }}
-          optOut={{
-            value: settings.optOutKeywords || [],
-            builtIns: BUILT_IN_OPT_OUT_KEYWORDS,
-            onSave: (next) => updateSettings({ optOutKeywords: next })
-          }}
+          hiddenOptOutWords={BUILT_IN_OPT_OUT_KEYWORDS}
         />
       </SettingRow>
 

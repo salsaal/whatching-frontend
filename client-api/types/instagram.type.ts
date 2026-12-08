@@ -529,7 +529,6 @@ export type InstagramAutomationSettingsPatch = Partial<
     | "spamFloodThreshold"
     | "spamFloodWindowSeconds"
     | "greetingKeywords"
-    | "optOutKeywords"
     | "handoffMessage"
   >
 >;

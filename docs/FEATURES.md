@@ -228,7 +228,7 @@ Redesigned 7 Dec 2026 with backend 97508d5. "Meta Ads" in the sidebar, the page 
   - Connect errors show the server's sentence only for 404/409.
   - Warnings are matched by `code`: `instagram_webhook_subscription_failed`, `instagram_missing_permissions`.
   - "Check connection" says when the profile couldn't be read (`profileSyncError`).
-- **Settings:** the switch is "DM automation". It stops DM flows, AI replies and spam protection; comment replies keep their own on/off (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…".
+- **Settings:** the switch is "DM automation". It stops DM flows, AI replies and spam protection; comment replies keep their own on/off (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…". Keywords has the menu words only: there's no opt-out list on Instagram (owner, 8 Dec), because it has no broadcasts and the server always applies the built-in STOP / UNSUBSCRIBE / OPT OUT / OPTOUT. Adding one of those as a menu word still shows the "never starts the menu" warning.
 - **Inbox:**
   - An Instagram chat past 24 hours says "Instagram only lets you reply within 24 hours of their last message. You can reply again when they message you."
   - A comment reply's private message (`payload.commentReply`) is marked "About their comment", with the rule's name on hover.
