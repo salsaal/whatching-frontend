@@ -9,14 +9,32 @@ import {
 } from "@/client-api/functions/drips";
 import { ContactDripRow } from "@/client-api/types/drips.type";
 import { ConfirmDialog } from "@/components/drips/ConfirmDialog";
+import { REMOVE_FROM_DRIP_TEXT } from "@/components/drips/DripPeople";
 import { Separator } from "@/components/ui/separator";
 import { formatWhen } from "@/lib/displayFormat";
-import { dripErrorMessage } from "@/lib/drips";
+import { DRIP_WAITING_TEXT, dripErrorMessage } from "@/lib/drips";
 
 const FINISHED_SHOWN = 3;
 
 const endedTime = (row: ContactDripRow) =>
   Date.parse(row.endedAt || row.enrolledAt || "") || 0;
+
+/** "message 2 of 3, Thu 10 Dec 10:00", or "paused" while the drip is. */
+const progressText = (row: ContactDripRow) => {
+  const next = row.nextStep
+    ? `message ${row.nextStep} of ${row.drip.steps}`
+    : "next message";
+  if (row.paused || row.drip.status === "paused") return `${next}, paused`;
+  return row.nextRunAt ? `${next}, ${formatWhen(row.nextRunAt)}` : next;
+};
+
+/** "left early: replied on WhatsApp" with no stray colon or full stop. */
+const stoppedText = (row: ContactDripRow) => {
+  const reason = (row.stopReasonText || "").trim().replace(/\.$/, "");
+  return reason
+    ? `stopped early (${reason.charAt(0).toLowerCase()}${reason.slice(1)})`
+    : "stopped early";
+};
 
 /**
  * The inbox contact panel's "Drips": the drips they're in now (with
@@ -78,14 +96,21 @@ export function ContactDrips({ subscriberId }: { subscriberId: string }) {
           {inProgress.map((row) => (
             <li key={row.id} className="flex items-start justify-between gap-3">
               <span className="min-w-0 text-muted-foreground">
-                {dripLink(row)}:{" "}
-                {row.nextRunAt
-                  ? `next message ${formatWhen(row.nextRunAt)}`
-                  : "in progress"}
+                {dripLink(row)} · {progressText(row)}
+                {!row.paused &&
+                  (row.waitingReasonText ||
+                    (row.waitingReason &&
+                      DRIP_WAITING_TEXT[row.waitingReason])) && (
+                    <span className="block text-xs">
+                      {row.waitingReasonText ||
+                        (row.waitingReason &&
+                          DRIP_WAITING_TEXT[row.waitingReason])}
+                    </span>
+                  )}
               </span>
               <button
                 type="button"
-                className="shrink-0 cursor-pointer text-xs font-medium text-destructive hover:underline"
+                className="shrink-0 cursor-pointer text-xs font-medium text-muted-foreground hover:text-destructive hover:underline"
                 onClick={() => setRemoveTarget(row)}
               >
                 Remove
@@ -94,10 +119,8 @@ export function ContactDrips({ subscriberId }: { subscriberId: string }) {
           ))}
           {ended.map((row) => (
             <li key={row.id} className="text-muted-foreground">
-              {dripLink(row)}:{" "}
-              {row.status === "completed"
-                ? "finished"
-                : `left early: ${row.stopReasonText || "left the drip"}`}
+              {dripLink(row)} ·{" "}
+              {row.status === "completed" ? "finished" : stoppedText(row)}
             </li>
           ))}
         </ul>
@@ -106,7 +129,7 @@ export function ContactDrips({ subscriberId }: { subscriberId: string }) {
         open={Boolean(removeTarget)}
         onOpenChange={(open) => !open && setRemoveTarget(null)}
         title={`Remove from “${removeTarget?.drip.name || "this drip"}”?`}
-        body="They won't get the rest of the messages from this drip."
+        body={REMOVE_FROM_DRIP_TEXT}
         action="Remove"
         isPending={isPending}
         onConfirm={() => removeTarget && remove(removeTarget)}

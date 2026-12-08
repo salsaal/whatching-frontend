@@ -5,19 +5,19 @@ import { Button } from "@/components/ui/button";
 
 const HOW_IT_WORKS = [
   {
+    icon: Users,
+    title: "Choose who gets it",
+    text: "People you pick, or anyone who gets a tag, messages you from an ad or for the first time, or places an order."
+  },
+  {
     icon: ListOrdered,
     title: "Write the messages",
     text: "Pick 2 to 5 approved templates and how long to wait between them."
   },
   {
-    icon: Users,
-    title: "Choose who joins",
-    text: "All contacts, a tag, people you pick, or people who came from an ad."
-  },
-  {
     icon: Send,
     title: "We send them on time",
-    text: "Each person gets the next message when their wait is up, within your sending hours. Anyone who replies or stops offers leaves on their own."
+    text: "Each person gets the next message when their wait is up, within your sending hours."
   }
 ];
 

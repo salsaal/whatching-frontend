@@ -24,7 +24,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useWhatsAppNumberContext } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import AppLayout from "@/layouts/AppLayout";
 import { formatCount, formatRelative } from "@/lib/displayFormat";
-import { dripErrorMessage } from "@/lib/drips";
+import {
+  dripErrorMessage,
+  dripJoinShort,
+  formatDripTime,
+  getDripState
+} from "@/lib/drips";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -33,7 +38,7 @@ const TABS: Array<{ value: string; label: string; status?: DripStatus }> = [
   { value: "draft", label: "Drafts", status: "draft" },
   { value: "active", label: "Running", status: "active" },
   { value: "paused", label: "Paused", status: "paused" },
-  { value: "archived", label: "Archived", status: "archived" }
+  { value: "archived", label: "Ended", status: "archived" }
 ];
 
 const messagesText = (drip: Drip) =>
@@ -58,7 +63,7 @@ function DripsPageContent() {
     refetchOnMount: "always",
     refetchInterval: 15_000
   });
-  const drips = data || [];
+  const drips = data?.drips || [];
 
   const { mutate: removeDraft, isPending: isDeleting } = useMutation({
     mutationFn: deleteDrip,
@@ -72,16 +77,30 @@ function DripsPageContent() {
       toast.error(dripErrorMessage(failure, "The draft couldn't be deleted."))
   });
 
+  // The number only matters when there's more than one to send from.
   const senderLabel = (drip: Drip) => {
+    if (numbers.length < 2) return "";
     const number = numbers.find(
       (item) => item.phoneNumberId === drip.phoneNumberId
     );
     return number?.displayPhoneNumber || "";
   };
   const whenText = (drip: Drip) =>
-    drip.activatedAt
-      ? `Started ${formatRelative(drip.activatedAt)}`
-      : `Created ${formatRelative(drip.createdAt)}`;
+    getDripState(drip) === "scheduled" && drip.startsAt
+      ? `Starts ${formatDripTime(drip.startsAt, drip.sendWindow?.timezone)}`
+      : drip.activatedAt
+        ? `Started ${formatRelative(drip.activatedAt)}`
+        : `Created ${formatRelative(drip.createdAt)}`;
+  // "Tag “New Lead” · 3 messages · Started 9 d ago".
+  const rowLine = (drip: Drip) =>
+    [
+      dripJoinShort(drip.trigger),
+      messagesText(drip),
+      senderLabel(drip) && `from ${senderLabel(drip)}`,
+      whenText(drip)
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
   const createButton = hasPlan ? (
     <Button asChild>
@@ -144,9 +163,8 @@ function DripsPageContent() {
               Drip campaigns
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Send each contact a short series of WhatsApp messages, one after
-              another, with a wait between each. People who reply drop out on
-              their own.
+              Each person gets your messages one by one, with waits between
+              them.
             </p>
           </div>
           <div className="hidden sm:block">{createButton}</div>
@@ -154,23 +172,26 @@ function DripsPageContent() {
 
         {!hasPlan && <DripPlanNotice />}
 
-        <section className="flex gap-1 overflow-x-auto rounded-lg bg-white p-3 shadow-xs">
-          {TABS.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              onClick={() => setTab(item.value)}
-              className={cn(
-                "shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-sm font-medium transition",
-                tab === item.value
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </section>
+        {/* No filters to show before the first drip. */}
+        {!(tab === "all" && !isLoading && !isError && drips.length === 0) && (
+          <section className="flex gap-1 overflow-x-auto rounded-lg bg-white p-3 shadow-xs">
+            {TABS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => setTab(item.value)}
+                className={cn(
+                  "shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-sm font-medium transition",
+                  tab === item.value
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </section>
+        )}
 
         {isError ? (
           <div className="flex flex-col gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4 sm:flex-row sm:items-center">
@@ -207,13 +228,13 @@ function DripsPageContent() {
                         <th className="px-4 py-3 font-medium">Drip</th>
                         <th className="px-4 py-3 font-medium">Status</th>
                         <th className="px-4 py-3 text-right font-medium">
+                          Joined
+                        </th>
+                        <th className="px-4 py-3 text-right font-medium">
                           In progress
                         </th>
                         <th className="px-4 py-3 text-right font-medium">
                           Finished
-                        </th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Left early
                         </th>
                         <th className="px-4 py-3" />
                       </tr>
@@ -225,26 +246,23 @@ function DripsPageContent() {
                           onClick={() => router.push(`/drips/${drip.id}`)}
                           className="cursor-pointer border-b transition last:border-0 hover:bg-muted/40"
                         >
-                          <td className="max-w-80 px-4 py-3">
+                          <td className="max-w-md px-4 py-3">
                             <p className="truncate font-medium">{drip.name}</p>
                             <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                              {messagesText(drip)}
-                              {senderLabel(drip) &&
-                                ` · from ${senderLabel(drip)}`}{" "}
-                              · {whenText(drip)}
+                              {rowLine(drip)}
                             </p>
                           </td>
                           <td className="px-4 py-3">
-                            <DripStatusBadge status={drip.status} />
+                            <DripStatusBadge drip={drip} />
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums">
+                            {count(drip.contacts.total, drip)}
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums">
                             {count(drip.contacts.active, drip)}
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums">
                             {count(drip.contacts.completed, drip)}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {count(drip.contacts.stopped, drip)}
                           </td>
                           <td className="px-4 py-3">{rowActions(drip)}</td>
                         </tr>
@@ -262,20 +280,22 @@ function DripsPageContent() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate font-medium">{drip.name}</p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {messagesText(drip)} · {whenText(drip)}
+                          <p className="text-xs text-muted-foreground">
+                            {rowLine(drip)}
                           </p>
                         </div>
-                        <DripStatusBadge status={drip.status} />
+                        <div className="flex shrink-0 items-center gap-1">
+                          <DripStatusBadge drip={drip} />
+                          {drip.status === "draft" && rowActions(drip)}
+                        </div>
                       </div>
                       {drip.status !== "draft" && (
                         <p className="text-xs text-muted-foreground">
+                          {formatCount(drip.contacts.total)} joined ·{" "}
                           {formatCount(drip.contacts.active)} in progress ·{" "}
-                          {formatCount(drip.contacts.completed)} finished ·{" "}
-                          {formatCount(drip.contacts.stopped)} left early
+                          {formatCount(drip.contacts.completed)} finished
                         </p>
                       )}
-                      {drip.status === "draft" && rowActions(drip)}
                     </li>
                   ))}
                 </ul>

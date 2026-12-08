@@ -14,19 +14,28 @@ import {
 } from "@/lib/templateVariables";
 import { cn } from "@/lib/utils";
 
+/** "{{1}}" as "Blank 1", "Header {{1}}" as "Header blank 1". */
+export const plainSlotLabel = (label: string) =>
+  label
+    .replace(/^Header \{\{\s*(\w+)\s*\}\}$/, "Header blank $1")
+    .replace(/^\{\{\s*(\w+)\s*\}\}$/, "Blank $1");
+
 // One row per template variable: Contact field (with a fallback) or Fixed
 // text. Unfilled rows are marked so the step can't continue silently.
 export function VariableMappingRows({
   slots,
   mappings,
   onChange,
-  showMissing
+  showMissing,
+  plainLabels = false
 }: {
   slots: TemplateVariableSlot[];
   mappings: Record<string, VariableMapping>;
   onChange: (slotId: string, mapping: VariableMapping) => void;
   /** Mark unfilled rows red (after the user tries to continue). */
   showMissing?: boolean;
+  /** "Blank 1" instead of "{{1}}", and the fallback said in words (drips). */
+  plainLabels?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -51,8 +60,13 @@ export function VariableMappingRows({
             )}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-sm font-medium">
-                {slot.label}
+              <span
+                className={cn(
+                  "text-sm font-medium",
+                  !plainLabels && "font-mono"
+                )}
+              >
+                {plainLabels ? plainSlotLabel(slot.label) : slot.label}
               </span>
               {isMissing && showMissing && (
                 <span className="text-xs font-medium text-red-700">
@@ -137,10 +151,25 @@ export function VariableMappingRows({
                 <Input
                   value={mapping.fallback}
                   className="bg-white"
-                  placeholder="Fallback: there"
+                  placeholder={
+                    plainLabels ? "If we don't know it" : "Fallback: there"
+                  }
                   aria-label="Fallback when the contact has no value"
                   onChange={(event) => update({ fallback: event.target.value })}
                 />
+                {plainLabels && mapping.path && (
+                  <p className="text-xs text-muted-foreground sm:col-span-2">
+                    Their{" "}
+                    {(
+                      contactFieldOptions.find(
+                        (option) => option.value === mapping.path
+                      )?.label || "detail"
+                    ).toLowerCase()}
+                    {mapping.fallback.trim()
+                      ? `, or “${mapping.fallback.trim()}” if we don't know it.`
+                      : "."}
+                  </p>
+                )}
               </div>
             )}
           </div>

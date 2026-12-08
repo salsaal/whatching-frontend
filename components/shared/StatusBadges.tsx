@@ -1,5 +1,5 @@
-import type { DripStatus } from "@/client-api/types/drips.type";
-import { dripStatusPresentation } from "@/lib/drips";
+import type { Drip } from "@/client-api/types/drips.type";
+import { dripStatePresentation, getDripState } from "@/lib/drips";
 import {
   badgeToneClass,
   broadcastStatusPresentation,
@@ -82,16 +82,17 @@ export function BroadcastStatusBadge({
   );
 }
 
+/** The drip's state chip: Scheduled, Running, Done, Needs a fix… */
 export function DripStatusBadge({
-  status,
+  drip,
   className
 }: {
-  status?: DripStatus | null;
+  drip?: Pick<Drip, "state" | "status" | "pausedBy"> | null;
   className?: string;
 }) {
   return (
     <Badge
-      presentation={dripStatusPresentation(status)}
+      presentation={dripStatePresentation(getDripState(drip))}
       className={className}
     />
   );

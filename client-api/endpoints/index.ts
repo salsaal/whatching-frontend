@@ -348,6 +348,7 @@ export const DRIP_ENDPOINTS = {
   CONTACT: (dripId: string, contactRowId: string) =>
     `${DRIPS_BASE}/${dripId}/contacts/${contactRowId}`,
   PAUSE: (dripId: string) => `${DRIPS_BASE}/${dripId}/pause`,
+  CANCEL_START: (dripId: string) => `${DRIPS_BASE}/${dripId}/cancel-start`,
   RESUME: (dripId: string) => `${DRIPS_BASE}/${dripId}/resume`,
   ARCHIVE: (dripId: string) => `${DRIPS_BASE}/${dripId}/archive`,
   REPORT: (dripId: string) => `${DRIPS_BASE}/${dripId}/report`,

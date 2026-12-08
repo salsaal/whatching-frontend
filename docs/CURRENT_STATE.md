@@ -2,6 +2,19 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Drip campaigns rebuilt
+
+- From the combined drips spec (the UX review plus the owner's four decisions), for backend 56770f4 (local when written; the backend deploys first). Not pushed when written.
+- What changed:
+  - Header and chips from `drip.state`, with one banner per state: scheduled with Cancel start, waiting for people, done, paused with one Resume, needs a fix with "Fix message N", ended.
+  - The builder in three parts plus More options, with a "What happens" timeline.
+  - Review and start, and the consent tick on Add people (tell the backend when this ships, so it can require the tick).
+  - Simpler Results with "Where people are now".
+  - People rows with next times in the drip's zone.
+  - Plain labels.
+- Not built: people search (the contacts endpoint has no search parameter).
+- Flagged to the backend: the `whatsapp_not_connected` text says "Reconnect it in Settings", but numbers are managed on Overview.
+
 ## 2026-12-08 — Plan & billing and the Store page rebuilt
 
 - Owner-approved combined spec (the Store + billing review with the owner's four answers), for backend 57f31b0 + 72c1abf (local when written; the backend deploys first). Not pushed when written.

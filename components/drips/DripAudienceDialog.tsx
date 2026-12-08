@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Info, Users } from "lucide-react";
+import { AlertTriangle, ChevronDown, Info, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -36,10 +36,17 @@ import { formatCount, formatWhen } from "@/lib/displayFormat";
 import {
   describeWait,
   dripErrorMessage,
+  dripExitText,
   isAutomaticDrip,
-  isTagDrip
+  isOfferCategory,
+  isTagDrip,
+  sendHoursWords,
+  spanWords,
+  timeZoneWords
 } from "@/lib/drips";
 import { hasAudienceSelection, warningText } from "@/lib/broadcastAudience";
+import { cn } from "@/lib/utils";
+import { useOrganizationStore } from "@/stores/organizationStore";
 
 const people = (count: number) =>
   `${formatCount(count)} ${count === 1 ? "person" : "people"}`;
@@ -54,6 +61,47 @@ export const previewLines = (preview: DripAudiencePreview) =>
     preview.cantMessage > 0 &&
       `${people(preview.cantMessage)} can't be messaged (they opted out, have no WhatsApp number, or aren't on your broadcast list).`
   ].filter(Boolean) as string[];
+
+/** The business name in the consent line. */
+const useBusinessName = () =>
+  useOrganizationStore((state) => state.activeOrganization?.name) || "us";
+
+/** What each person gets: the messages and their waits, and what ends it. */
+export function DripReviewSummary({ drip }: { drip: Drip }) {
+  const steps = drip.steps;
+  const total = steps.reduce((sum, step) => sum + step.delayMinutes, 0);
+  const exit = dripExitText({
+    onReply: drip.onReply,
+    stopTags: drip.stopTags || [],
+    stopOnOrder: Boolean(drip.stopOnOrder),
+    hasOffer: steps.some((step) => isOfferCategory(step.templateCategory))
+  });
+  return (
+    <div className="space-y-2 rounded-lg border bg-white p-4 text-sm">
+      <p className="font-medium">
+        {steps.length} messages {spanWords(total)} ·{" "}
+        {sendHoursWords(drip.sendWindow)}
+      </p>
+      <ol className="space-y-0.5 text-muted-foreground">
+        {steps.map((step, index) => (
+          <li key={step.step}>
+            Message {index + 1}:{" "}
+            {index === 0
+              ? step.delayMinutes > 0
+                ? `${describeWait(step.delayMinutes)} after they join`
+                : "right away"
+              : `${describeWait(step.delayMinutes)} later`}
+          </li>
+        ))}
+      </ol>
+      {exit.map((line) => (
+        <p key={line} className="text-xs text-muted-foreground">
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 type DialogProps = {
   drip: Drip;
@@ -86,10 +134,12 @@ function AudienceDialog({
   onDone
 }: DialogProps) {
   const queryClient = useQueryClient();
+  const business = useBusinessName();
   const [audience, setAudience] = useState<BroadcastAudience>(EMPTY_AUDIENCE);
   const [consent, setConsent] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleValue>(DEFAULT_SCHEDULE);
   const [error, setError] = useState("");
+  const [showLeftOut, setShowLeftOut] = useState(false);
   const sources = useAudienceSources(audience, open);
   const timezone = drip.sendWindow?.timezone || "Asia/Kolkata";
 
@@ -100,6 +150,7 @@ function AudienceDialog({
     setConsent(false);
     setSchedule(DEFAULT_SCHEDULE);
     setError("");
+    setShowLeftOut(false);
   }, [open]);
 
   const [debounced, setDebounced] = useState(audience);
@@ -167,23 +218,26 @@ function AudienceDialog({
     ? "Choose who should join."
     : shown && shown.willJoin === 0
       ? "Nobody here can join this drip."
-      : mode === "start" && !consent
-        ? "Tick the box to confirm these contacts agreed."
+      : !consent
+        ? "Tick the box to confirm these people agreed."
         : mode === "start"
           ? scheduleProblem(schedule)
           : "";
-  const firstWait = drip.steps[0]?.delayMinutes ?? 0;
+  const leftOut = shown ? previewLines(shown) : [];
+  const leftOutCount = shown
+    ? shown.stoppedOffers + shown.usNumbers + shown.cantMessage
+    : 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none">
         <DialogHeader className="shrink-0 border-b px-5 pt-5 pb-4 text-left">
           <DialogTitle>
-            {mode === "start" ? "Choose who joins" : "Add people to this drip"}
+            {mode === "start" ? "Review and start" : "Add people to this drip"}
           </DialogTitle>
           <DialogDescription>
             {mode === "start"
-              ? `Everyone who joins gets message 1 ${firstWait ? `${describeWait(firstWait)} after joining` : "right away"}, then the rest in order.`
+              ? `${drip.name}: check who gets it and what they get, then start.`
               : "New people start from message 1. Anyone who is or has been in this drip is skipped."}
           </DialogDescription>
         </DialogHeader>
@@ -191,7 +245,7 @@ function AudienceDialog({
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
           <section className="space-y-3">
             {mode === "start" && (
-              <h3 className="text-sm font-semibold">1. Who should join?</h3>
+              <h3 className="text-sm font-semibold">1. Who gets it</h3>
             )}
             <AudiencePicker
               audience={audience}
@@ -231,11 +285,28 @@ function AudienceDialog({
                         </span>
                       )}
                     </p>
-                    {previewLines(shown).map((line) => (
-                      <p key={line} className="text-xs text-muted-foreground">
-                        {line}
-                      </p>
-                    ))}
+                    {leftOut.length > 0 && (
+                      <button
+                        type="button"
+                        aria-expanded={showLeftOut}
+                        onClick={() => setShowLeftOut((value) => !value)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        {formatCount(leftOutCount)} left out, why?
+                        <ChevronDown
+                          className={cn(
+                            "size-3.5 transition",
+                            showLeftOut && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    )}
+                    {showLeftOut &&
+                      leftOut.map((line) => (
+                        <p key={line} className="text-xs text-muted-foreground">
+                          {line}
+                        </p>
+                      ))}
                   </>
                 )}
               </div>
@@ -253,36 +324,43 @@ function AudienceDialog({
           </section>
 
           {mode === "start" && (
-            <>
-              <section className="space-y-3">
-                <h3 className="text-sm font-semibold">2. Permission</h3>
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-4 text-sm">
-                  <Checkbox
-                    checked={consent}
-                    onCheckedChange={(value) => setConsent(value === true)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    These contacts agreed to get messages from us on WhatsApp
-                  </span>
-                </label>
-              </section>
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold">2. What they get</h3>
+              <DripReviewSummary drip={drip} />
+            </section>
+          )}
 
-              <section className="space-y-3">
-                <h3 className="text-sm font-semibold">3. When to start</h3>
-                <ScheduleFields
-                  value={schedule}
-                  onChange={setSchedule}
-                  timezone={timezone}
-                  nowLabel="Start now"
-                />
-                <p className="flex gap-1.5 text-xs text-muted-foreground">
-                  <Info className="mt-0.5 size-3.5 shrink-0" />
-                  Messages still only go out within the drip&apos;s sending
-                  hours.
-                </p>
-              </section>
-            </>
+          <section className="space-y-3">
+            {mode === "start" && (
+              <h3 className="text-sm font-semibold">3. Permission</h3>
+            )}
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-4 text-sm">
+              <Checkbox
+                checked={consent}
+                onCheckedChange={(value) => setConsent(value === true)}
+                className="mt-0.5"
+              />
+              <span>
+                These people agreed to get WhatsApp messages from {business}
+              </span>
+            </label>
+          </section>
+
+          {mode === "start" && (
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold">4. When to start</h3>
+              <ScheduleFields
+                value={schedule}
+                onChange={setSchedule}
+                timezone={timezone}
+                nowLabel="Start now"
+              />
+              <p className="flex gap-1.5 text-xs text-muted-foreground">
+                <Info className="mt-0.5 size-3.5 shrink-0" />
+                Times are {timeZoneWords(timezone)}. Messages still only go out
+                within the drip&apos;s sending hours.
+              </p>
+            </section>
           )}
 
           {error && (
@@ -355,6 +433,7 @@ function StartAutomaticDripDialog({
   onDone
 }: DialogProps) {
   const queryClient = useQueryClient();
+  const business = useBusinessName();
   // Only a tag drip can also take the people who already have the tag.
   const isTag = isTagDrip(drip);
   const tag = drip.trigger.tag || "";
@@ -413,10 +492,11 @@ function StartAutomaticDripDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Start this drip</DialogTitle>
+          <DialogTitle>Review and start</DialogTitle>
           <DialogDescription>{startsText(drip)}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <DripReviewSummary drip={drip} />
           {existing > 0 && (
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-4 text-sm">
               <Checkbox
@@ -439,7 +519,8 @@ function StartAutomaticDripDialog({
               className="mt-0.5"
             />
             <span>
-              These contacts agreed to get messages from us on WhatsApp
+              People who join this drip have agreed to get WhatsApp messages
+              from {business}.
             </span>
           </label>
           {error && (

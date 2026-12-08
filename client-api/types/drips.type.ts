@@ -2,6 +2,22 @@ import { BroadcastAudience } from "./broadcasts.type";
 
 export type DripStatus = "draft" | "active" | "paused" | "archived";
 
+/**
+ * Where the drip is, from the server, so the app never guesses: scheduled
+ * (starts later), waiting_for_people (automatic, nobody yet), done (people
+ * you chose, all finished), needs_fix (Whatching paused it, or its store is
+ * gone). Drives the chip and the header; `status` stays for filters.
+ */
+export type DripState =
+  | "draft"
+  | "scheduled"
+  | "running"
+  | "waiting_for_people"
+  | "done"
+  | "paused"
+  | "needs_fix"
+  | "ended";
+
 export type DripWaitingReason =
   | "sending_hours"
   | "once_a_day"
@@ -67,9 +83,24 @@ export interface Drip {
   id: string;
   name: string;
   status: DripStatus;
+  /** Missing from servers before 8 Dec 2026: see getDripState. */
+  state?: DripState;
+  /** A scheduled start (people join then). */
+  startsAt?: string | null;
   pausedBy: string | null;
   pausedReason: string | null;
+  /** A plain sentence that names the message, shown as is. */
   pausedReasonText: string | null;
+  /** The message a template problem is about: "Fix message 2". */
+  pausedStep?: number | null;
+  pausedTemplateName?: string | null;
+  pausedAt?: string | null;
+  /** An order drip whose store is disconnected (state needs_fix). */
+  needsFixText?: string | null;
+  /** E.g. an offer less than a day after another one. */
+  notes?: string[];
+  /** Automatic drips: people can join again this many days after they end. */
+  rejoinAfterDays?: number | null;
   phoneNumberId: string | null;
   steps: DripStep[];
   sendWindow: DripSendWindow;
@@ -131,6 +162,17 @@ export interface StartDripPayload {
   timezone?: string;
 }
 
+/** What a new drip starts with (GET /drips). */
+export interface DripDefaults {
+  sendWindow: DripSendWindow;
+  rejoinAfterDays: number;
+}
+
+export interface DripListResult {
+  drips: Drip[];
+  defaults: DripDefaults | null;
+}
+
 export interface DripStepReport {
   step: number;
   templateName: string;
@@ -148,13 +190,23 @@ export interface DripStepReport {
 export interface DripStopReasonCount {
   reason: string;
   text: string | null;
+  /** Reaching the goal: a success, not "stopped early". */
+  isGoal?: boolean;
   count: number;
+}
+
+/** People in progress waiting for message N, and when the first is due. */
+export interface DripWaitingStep {
+  step: number;
+  count: number;
+  nextAt: string | null;
 }
 
 export interface DripReport {
   drip: Drip;
   stopReasons: DripStopReasonCount[];
   waiting: Partial<Record<DripWaitingReason, number>>;
+  waitingByStep?: DripWaitingStep[];
   /** Each time through counts. */
   joined?: {
     total: number;
@@ -184,9 +236,15 @@ export interface DripContactRow {
   /** 2 or more: joined this drip again (tag drips). */
   round: number;
   joinedBy?: DripJoinedBy;
+  /** Held: the drip or this person is paused, so nextRunAt is null. */
+  paused?: boolean;
   nextStep: number | null;
   nextRunAt: string | null;
   waitingReason: DripWaitingReason | null;
+  /** The reason as a plain sentence, from the server. */
+  waitingReasonText?: string | null;
+  /** Their latest message; status "waiting" goes out again after a fix. */
+  latestMessage?: { step: number; status: string } | null;
   stepsSent: number;
   stopReason: string | null;
   stopReasonText: string | null;
@@ -213,10 +271,13 @@ export interface ContactDripRow {
   id: string;
   drip: { id: string; name: string; status: DripStatus; steps: number };
   status: DripContactStatus;
+  /** The drip is paused: nextRunAt is null until it's resumed. */
+  paused?: boolean;
   round: number;
   nextStep: number | null;
   nextRunAt: string | null;
   waitingReason: DripWaitingReason | null;
+  waitingReasonText?: string | null;
   stepsSent: number;
   stopReasonText: string | null;
   enrolledAt: string;

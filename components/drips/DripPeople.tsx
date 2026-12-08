@@ -4,7 +4,14 @@ import {
   useQuery,
   useQueryClient
 } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ShieldAlert, Users } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  ShieldAlert,
+  Users
+} from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +28,12 @@ import {
 import { ConfirmDialog } from "@/components/drips/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -32,8 +45,12 @@ import { formatCount, formatWhen } from "@/lib/displayFormat";
 import {
   DRIP_WAITING_TEXT,
   dripErrorMessage,
+  formatDripTime,
   isAutomaticDrip,
-  JOINED_BY_LABEL
+  JOINED_BY_LABEL,
+  rejoinText,
+  roundLabel,
+  timeZoneWords
 } from "@/lib/drips";
 import { cn } from "@/lib/utils";
 
@@ -43,8 +60,12 @@ const ALL_REASONS = "__all__";
 const STATUS_TABS: Array<{ value: DripContactStatus; label: string }> = [
   { value: "active", label: "In progress" },
   { value: "completed", label: "Finished" },
-  { value: "stopped", label: "Left early" }
+  { value: "stopped", label: "Stopped early" }
 ];
+
+/** The same words here and in the inbox contact panel. */
+export const REMOVE_FROM_DRIP_TEXT =
+  "They won't get more messages from this drip, and won't join it again.";
 
 const contactLabel = (row: DripContactRow) =>
   row.contact?.name || row.contact?.phone || "Deleted contact";
@@ -67,6 +88,7 @@ export function DripPeople({
   const [page, setPage] = useState(1);
   const [removeTarget, setRemoveTarget] = useState<DripContactRow | null>(null);
   const stepCount = drip.steps.length;
+  const timezone = drip.sendWindow?.timezone;
   // How each person joined only matters when they can join on their own.
   const isAutomatic = isAutomaticDrip(drip);
   const canRemove = drip.status !== "archived";
@@ -108,17 +130,30 @@ export function DripPeople({
 
   const detail = (row: DripContactRow) => {
     if (row.status === "active") {
+      const next =
+        row.nextStep && row.nextStep <= stepCount
+          ? `message ${row.nextStep}`
+          : "the next message";
+      const reason =
+        row.waitingReasonText ||
+        (row.waitingReason && !row.paused
+          ? DRIP_WAITING_TEXT[row.waitingReason]
+          : null);
       return (
         <>
           <span>
-            {row.nextStep && row.nextStep <= stepCount
-              ? `Next: message ${row.nextStep}`
-              : "Next message"}
-            {row.nextRunAt && ` · ${formatWhen(row.nextRunAt)}`}
+            {row.paused
+              ? `Paused before ${next}`
+              : `Next: ${next}${row.nextRunAt ? `, ${formatDripTime(row.nextRunAt, timezone)}` : ""}`}
           </span>
-          {row.waitingReason && DRIP_WAITING_TEXT[row.waitingReason] && (
+          {reason && (
             <span className="mt-1 block w-fit rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-              {DRIP_WAITING_TEXT[row.waitingReason]}
+              {reason}
+            </span>
+          )}
+          {row.latestMessage?.status === "waiting" && (
+            <span className="mt-1 block w-fit rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-800">
+              Message {row.latestMessage.step} goes out once the drip is fixed
             </span>
           )}
         </>
@@ -205,55 +240,86 @@ export function DripPeople({
               ? "Nobody is in progress right now."
               : status === "completed"
                 ? "Nobody has finished yet."
-                : "Nobody has left early."}
+                : "Nobody has stopped early."}
           </p>
         </div>
       ) : (
-        <ul className={cn("divide-y", isFetching && "opacity-70")}>
-          {rows.map((row) => (
-            <li
-              key={row.id}
-              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
-            >
-              <div className="min-w-0 sm:w-56">
-                <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                  <span className="truncate">{contactLabel(row)}</span>
-                  {isAutomatic && row.joinedBy && (
-                    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                      {JOINED_BY_LABEL[row.joinedBy]}
-                    </span>
-                  )}
-                  {row.round > 1 && (
-                    <span className="shrink-0 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">
-                      Joined again
-                    </span>
-                  )}
-                </p>
-                {row.contact?.name && row.contact.phone && (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {row.contact.phone}
+        <>
+          {status === "active" && timezone && (
+            <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+              Times are {timeZoneWords(timezone)}.
+            </p>
+          )}
+          <ul className={cn("divide-y", isFetching && "opacity-70")}>
+            {rows.map((row) => (
+              <li
+                key={row.id}
+                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
+              >
+                <div className="min-w-0 sm:w-56">
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                    {row.contact ? (
+                      <Link
+                        href={`/conversations?contact=${row.contact.id}`}
+                        className="truncate hover:underline"
+                      >
+                        {contactLabel(row)}
+                      </Link>
+                    ) : (
+                      <span className="truncate">{contactLabel(row)}</span>
+                    )}
+                    {isAutomatic && row.joinedBy && (
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        {JOINED_BY_LABEL[row.joinedBy]}
+                      </span>
+                    )}
+                    {row.round > 1 && (
+                      <span
+                        title={rejoinText(drip.rejoinAfterDays)}
+                        className="shrink-0 cursor-help rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800"
+                      >
+                        {roundLabel(row.round)}
+                      </span>
+                    )}
                   </p>
+                  {row.contact?.name && row.contact.phone && (
+                    <p className="truncate text-xs text-muted-foreground">
+                      {row.contact.phone}
+                    </p>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground sm:w-32">
+                  Got {row.stepsSent} of {stepCount}
+                </p>
+                <div className="min-w-0 flex-1 text-xs text-muted-foreground">
+                  {detail(row)}
+                </div>
+                {row.status === "active" && canRemove && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 self-start sm:self-center"
+                        aria-label={`More for ${contactLabel(row)}`}
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onSelect={() => setRemoveTarget(row)}
+                      >
+                        Remove from this drip
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
-              </div>
-              <p className="text-xs text-muted-foreground sm:w-36">
-                {row.stepsSent} of {stepCount} sent
-              </p>
-              <div className="min-w-0 flex-1 text-xs text-muted-foreground">
-                {detail(row)}
-              </div>
-              {row.status === "active" && canRemove && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-fit"
-                  onClick={() => setRemoveTarget(row)}
-                >
-                  Remove
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {pagination && pagination.pages > 1 && (
@@ -289,7 +355,7 @@ export function DripPeople({
         open={Boolean(removeTarget)}
         onOpenChange={(open) => !open && setRemoveTarget(null)}
         title={`Remove ${removeTarget ? contactLabel(removeTarget) : "them"} from this drip?`}
-        body="They won't get the rest of the messages, and they can't join this drip again."
+        body={REMOVE_FROM_DRIP_TEXT}
         action="Remove"
         isPending={isRemoving}
         onConfirm={() =>

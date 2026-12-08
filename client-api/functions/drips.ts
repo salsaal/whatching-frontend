@@ -8,6 +8,8 @@ import {
   DripAudiencePreview,
   DripContactsPage,
   DripContactsParams,
+  DripDefaults,
+  DripListResult,
   DripPayload,
   DripReport,
   DripStatus,
@@ -18,12 +20,15 @@ type DripResponse = ApiResponse<{ drip: Drip }>;
 
 const dataOf = <T>(response: ApiResponse<T>) => response.data as T;
 
-export const listDrips = async (status?: DripStatus) => {
-  const res = await api.get<ApiResponse<{ drips: Drip[] }>>(
-    DRIP_ENDPOINTS.LIST,
-    { params: status ? { status } : {} }
-  );
-  return dataOf(res.data).drips;
+/** The drips, plus what a new drip starts with (sending hours). */
+export const listDrips = async (
+  status?: DripStatus
+): Promise<DripListResult> => {
+  const res = await api.get<
+    ApiResponse<{ drips: Drip[]; defaults?: DripDefaults }>
+  >(DRIP_ENDPOINTS.LIST, { params: status ? { status } : {} });
+  const data = dataOf(res.data);
+  return { drips: data.drips, defaults: data.defaults || null };
 };
 
 export const getDrip = async (dripId: string) => {
@@ -93,7 +98,9 @@ export const addDripContacts = async ({
   audience: DripAudience;
 }) => {
   const res = await api.post<DripResponse>(DRIP_ENDPOINTS.CONTACTS(dripId), {
-    audience
+    audience,
+    // The dialog only sends once the consent box is ticked.
+    consentConfirmed: true
   });
   return dataOf(res.data).drip;
 };
@@ -126,6 +133,8 @@ const dripAction =
   };
 
 export const pauseDrip = dripAction(DRIP_ENDPOINTS.PAUSE);
+/** A scheduled drip that hasn't sent anything goes back to a draft. */
+export const cancelDripStart = dripAction(DRIP_ENDPOINTS.CANCEL_START);
 export const resumeDrip = dripAction(DRIP_ENDPOINTS.RESUME);
 export const archiveDrip = dripAction(DRIP_ENDPOINTS.ARCHIVE);
 

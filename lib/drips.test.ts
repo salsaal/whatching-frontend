@@ -5,7 +5,22 @@ import {
   defaultOnReply,
   describeWait,
   DRIP_WAITING_TEXT,
+  dripExitText,
+  dripJoinShort,
+  dripStatePresentation,
   dripStatusPresentation,
+  dripTimeline,
+  fitIntoSendHours,
+  formatDripTime,
+  getDripState,
+  offerNotes,
+  onReplyOptions,
+  rejoinText,
+  roundLabel,
+  sendHoursWords,
+  spanWords,
+  timeZoneWords,
+  waitingForPeopleText,
   hasStopPromotionsButton,
   isDripTemplate,
   isStopPromotionsLabel,
@@ -174,7 +189,180 @@ describe("drip settings and status", () => {
     });
     expect(dripStatusPresentation("draft").label).toBe("Draft");
     expect(dripStatusPresentation("paused").label).toBe("Paused");
-    expect(dripStatusPresentation("archived").label).toBe("Archived");
+    expect(dripStatusPresentation("archived").label).toBe("Ended");
+  });
+});
+
+describe("where a drip is (its state)", () => {
+  it("names each state in plain words", () => {
+    expect(dripStatePresentation("scheduled").label).toBe("Scheduled");
+    expect(dripStatePresentation("waiting_for_people").label).toBe(
+      "Waiting for people"
+    );
+    expect(dripStatePresentation("done").label).toBe("Done");
+    expect(dripStatePresentation("needs_fix")).toMatchObject({
+      label: "Needs a fix",
+      tone: "red"
+    });
+    expect(dripStatePresentation("ended").label).toBe("Ended");
+  });
+
+  it("uses the server's state, or works it out from an older server's status", () => {
+    expect(
+      getDripState({ status: "active", state: "done", pausedBy: null })
+    ).toBe("done");
+    expect(getDripState({ status: "paused", pausedBy: "system" })).toBe(
+      "needs_fix"
+    );
+    expect(getDripState({ status: "paused", pausedBy: "user" })).toBe("paused");
+    expect(getDripState({ status: "archived", pausedBy: null })).toBe("ended");
+    expect(getDripState({ status: "active", pausedBy: null })).toBe("running");
+  });
+
+  it("says how to get the first person into an automatic drip", () => {
+    expect(waitingForPeopleText({ type: "tag_added", tag: "New Lead" })).toBe(
+      "Nobody yet. Add the tag “New Lead” to a contact to test it."
+    );
+    expect(waitingForPeopleText({ type: "order_placed" })).toBe(
+      "Nobody yet. People join when they place an order in your store."
+    );
+  });
+
+  it("says how people join in the list", () => {
+    expect(dripJoinShort({ type: "tag_added", tag: "VIP" })).toBe("Tag “VIP”");
+    expect(dripJoinShort({ type: "manual" })).toBe("People you choose");
+    expect(dripJoinShort({ type: "order_placed" })).toBe("After an order");
+  });
+});
+
+describe("times in words, in the drip's time zone", () => {
+  const india = { startHour: 10, endHour: 20, timezone: "Asia/Kolkata" };
+
+  it("says sending hours and zones in words", () => {
+    expect(sendHoursWords(india)).toBe("10 am – 8 pm, India time");
+    expect(sendHoursWords({ startHour: 0, endHour: 24, timezone: "UTC" })).toBe(
+      "12 am – midnight, UTC"
+    );
+    expect(timeZoneWords("Asia/Dubai")).toBe("Dubai time");
+    expect(timeZoneWords("America/New_York")).toBe("New York time");
+  });
+
+  it("holds a time outside sending hours for the next start", () => {
+    // 9:30 pm in India: the next morning at 10.
+    expect(
+      fitIntoSendHours(new Date("2026-12-08T16:00:00Z"), india).toISOString()
+    ).toBe("2026-12-09T04:30:00.000Z");
+    // 8 am in India: 10 am the same day.
+    expect(
+      fitIntoSendHours(new Date("2026-12-08T02:30:00Z"), india).toISOString()
+    ).toBe("2026-12-08T04:30:00.000Z");
+    // Inside the hours: unchanged.
+    expect(
+      fitIntoSendHours(new Date("2026-12-08T09:30:00Z"), india).toISOString()
+    ).toBe("2026-12-08T09:30:00.000Z");
+  });
+
+  it("formats a time as people read it", () => {
+    expect(formatDripTime("2026-12-10T04:30:00Z", "Asia/Kolkata")).toBe(
+      "Thu 10 Dec, 10 am"
+    );
+    expect(formatDripTime("2026-12-08T09:45:00Z", "Asia/Kolkata")).toBe(
+      "Tue 8 Dec, 3:15 pm"
+    );
+  });
+
+  it("works out when each message goes out", () => {
+    // Joins Tue 8 Dec, 3 pm India time.
+    const timeline = dripTimeline(
+      [
+        { delayMinutes: 0, isOffer: true },
+        { delayMinutes: 6 * 60, isOffer: false },
+        { delayMinutes: 2 * 60, isOffer: true }
+      ],
+      india,
+      new Date("2026-12-08T09:30:00Z")
+    );
+    expect(
+      timeline.map((entry) => formatDripTime(entry.at, india.timezone))
+    ).toEqual([
+      "Tue 8 Dec, 3 pm",
+      // 9 pm is after 8 pm: the next morning.
+      "Wed 9 Dec, 10 am",
+      // An offer a day after the last offer.
+      "Wed 9 Dec, 3 pm"
+    ]);
+    expect(timeline[1].heldForHours).toBe(true);
+    expect(timeline[2].heldForOffer).toBe(true);
+  });
+
+  it("notes offers less than a day apart, as the server does", () => {
+    expect(
+      offerNotes([
+        { delayMinutes: 0, isOffer: true },
+        { delayMinutes: 120, isOffer: false },
+        { delayMinutes: 60, isOffer: true }
+      ])
+    ).toEqual([
+      "Message 3 is an offer less than a day after message 1, so it waits until a full day has passed."
+    ]);
+    expect(
+      offerNotes([
+        { delayMinutes: 0, isOffer: true },
+        { delayMinutes: 1440, isOffer: true }
+      ])
+    ).toEqual([]);
+  });
+
+  it("says how long a drip runs", () => {
+    expect(spanWords(7 * 1440)).toBe("over 7 days");
+    expect(spanWords(300)).toBe("over 5 hours");
+  });
+});
+
+describe("what a reply does and what ends a drip", () => {
+  it("recommends stop for people you choose and waiting for automatic drips", () => {
+    expect(onReplyOptions("manual").map((option) => option.label)).toEqual([
+      "Stop sending to them (recommended)",
+      "Wait until the chat is quiet for a day",
+      "Keep sending"
+    ]);
+    expect(onReplyOptions("tag_added").map((option) => option.label)).toEqual([
+      "Stop sending to them",
+      "Wait until the chat is quiet for a day (recommended)",
+      "Keep sending"
+    ]);
+  });
+
+  it("lists what ends it early", () => {
+    expect(
+      dripExitText({
+        onReply: "stop",
+        stopTags: ["Customer"],
+        stopOnOrder: true,
+        hasOffer: true
+      })
+    ).toEqual([
+      "They stop getting messages if they reply (you'll see them in Conversations), get the tag “Customer”, place an order or turn off offers."
+    ]);
+    expect(
+      dripExitText({
+        onReply: "pause",
+        stopTags: [],
+        stopOnOrder: false,
+        hasOffer: false
+      })
+    ).toEqual([
+      "If they write to you, the next message waits until the chat has been quiet for a day."
+    ]);
+  });
+
+  it("names a second time through and why it can happen", () => {
+    expect(roundLabel(2)).toBe("2nd time");
+    expect(roundLabel(3)).toBe("3rd time");
+    expect(roundLabel(11)).toBe("11th time");
+    expect(rejoinText(30)).toBe(
+      "Automatic drips let people join again 30 days after they finish. People you removed never rejoin."
+    );
   });
 });
 
@@ -196,12 +384,14 @@ describe("automatic drips", () => {
   });
 
   it("says why someone is waiting while they chat", () => {
-    expect(DRIP_WAITING_TEXT.chatting).toBe("Waiting, they're chatting");
+    expect(DRIP_WAITING_TEXT.chatting).toBe(
+      "Waiting until their chat has been quiet for a day."
+    );
   });
 
   it("says when a paused workspace is holding someone", () => {
     expect(DRIP_WAITING_TEXT.workspace_paused).toBe(
-      "Waiting: workspace paused"
+      "Waiting: this workspace is paused."
     );
   });
 });

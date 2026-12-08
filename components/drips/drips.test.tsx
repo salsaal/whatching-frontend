@@ -28,13 +28,22 @@ const previewDripAudience = vi.fn();
 const listDripContacts = vi.fn();
 const listContactDrips = vi.fn();
 const removeDripContact = vi.fn();
+const addDripContacts = vi.fn();
 const updateSubscriber = vi.fn();
 
 vi.mock("@/client-api/functions/drips", () => ({
   createDrip: (payload: unknown) => createDrip(payload),
   updateDrip: (args: unknown) => updateDrip(args),
   startDrip: (args: unknown) => startDrip(args),
-  addDripContacts: vi.fn(),
+  addDripContacts: (args: unknown) => addDripContacts(args),
+  listDrips: () =>
+    Promise.resolve({
+      drips: [],
+      defaults: {
+        sendWindow: { startHour: 10, endHour: 20, timezone: "Asia/Kolkata" },
+        rejoinAfterDays: 30
+      }
+    }),
   previewDripAudience: (args: unknown) => previewDripAudience(args),
   listDripContacts: (id: string, params: unknown) =>
     listDripContacts(id, params),
@@ -139,10 +148,16 @@ vi.mock("@/client-api/functions/campaigns", () => ({
 vi.mock("@/stores/organizationStore", () => ({
   useOrganizationStore: (
     selector: (state: {
-      activeOrganization: { _id: string; timezone: string };
+      activeOrganization: { _id: string; name: string; timezone: string };
     }) => unknown
   ) =>
-    selector({ activeOrganization: { _id: "org-1", timezone: "Asia/Kolkata" } })
+    selector({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Linen House",
+        timezone: "Asia/Kolkata"
+      }
+    })
 }));
 
 const { DripBuilder } = await import("@/components/drips/DripBuilder");
@@ -195,6 +210,10 @@ const chooseTemplate = async (button: HTMLElement, name: string) => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 };
 
+/** Sending hours, what a reply does and the goal sit under More options. */
+const openMore = () =>
+  fireEvent.click(screen.getByRole("button", { name: /More options/ }));
+
 afterEach(cleanup);
 beforeEach(() => {
   createDrip.mockReset();
@@ -204,6 +223,7 @@ beforeEach(() => {
   listDripContacts.mockReset();
   listContactDrips.mockReset();
   removeDripContact.mockReset();
+  addDripContacts.mockReset();
   updateSubscriber.mockReset();
   store.status = undefined;
   ads.list = [];
@@ -214,11 +234,16 @@ describe("DripBuilder", () => {
     wrap(<DripBuilder onSaved={vi.fn()} />);
 
     expect(screen.getByText("Someone joins the drip")).toBeTruthy();
-    expect(screen.getByText("Message 1")).toBeTruthy();
-    expect(screen.getByText("Message 2")).toBeTruthy();
+    const timeline = screen.getByRole("list", {
+      name: "Messages in this drip"
+    });
+    expect(within(timeline).getByText("Message 1")).toBeTruthy();
+    expect(within(timeline).getByText("Message 2")).toBeTruthy();
     expect(screen.getByText("after the previous message")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Next: choose who/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Next: review and start/ })
+    );
     expect(screen.getByText("Give the drip a name.")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -245,15 +270,25 @@ describe("DripBuilder", () => {
       target: { value: "2" }
     });
 
-    // An offer without a Stop promotions button, and the once-a-day rule.
+    // An offer without a Stop promotions button; one offer, so no note.
     expect(
       screen.getByText(/This offer has no Stop promotions button/)
     ).toBeTruthy();
+    expect(screen.queryByText(/less than a day after/)).toBeNull();
+    // What happens: when each message goes out.
+    const happens = screen.getByRole("region", { name: "What happens" });
+    expect(within(happens).getByText(/If someone joins now/)).toBeTruthy();
+    expect(within(happens).getByText(/right away/)).toBeTruthy();
+    expect(within(happens).getByText(/2 days later/)).toBeTruthy();
     expect(
-      screen.getByText(/A contact gets at most one offer a day/)
+      within(happens).getByText(
+        "They stop getting messages if they reply (you'll see them in Conversations) or turn off offers."
+      )
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Next: choose who/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Next: review and start/ })
+    );
     await waitFor(() => expect(createDrip).toHaveBeenCalledTimes(1));
     expect(createDrip.mock.calls[0][0]).toEqual({
       name: "Welcome series",
@@ -304,7 +339,7 @@ describe("DripBuilder", () => {
 
     // An empty header value stops the save.
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-    expect(screen.getByText("Message 1: Fill in every value.")).toBeTruthy();
+    expect(screen.getByText("Message 1: Fill in every blank.")).toBeTruthy();
     expect(createDrip).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByPlaceholderText("Type the text"), {
@@ -401,11 +436,7 @@ describe("DripBuilder", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Add another message/ })
     );
-    expect(
-      screen.getByText(
-        "People who finished the drip will get the new message too."
-      )
-    ).toBeTruthy();
+    expect(screen.getByText("Goes to people still in this drip.")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Remove message 3" })
     ).toBeTruthy();
@@ -452,16 +483,19 @@ describe("DripResults", () => {
     ...overrides
   });
 
-  it("shows the counts, hides empty columns and explains Not delivered", () => {
+  it("shows the counts and explains what didn't arrive on a tap", () => {
     wrap(<DripResults report={report()} onShowPeople={vi.fn()} />);
     expect(screen.getByText("Joined")).toBeTruthy();
-    expect(screen.getByText(/Waiting for sending hours/)).toBeTruthy();
-    expect(screen.getAllByText("Not delivered").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Failed")).toBeNull();
-    expect(screen.queryByText("Retrying")).toBeNull();
+    expect(screen.getByText(/Waiting for your sending hours/)).toBeTruthy();
+    expect(screen.getByText("Didn't arrive")).toBeTruthy();
+    expect(screen.queryByText("Delivered")).toBeNull();
+    expect(screen.queryByText(/WhatsApp limits how many offers/)).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
+    // The table row (desktop) and the card (phone) both open.
     expect(
-      screen.getByText(/WhatsApp limits how many offers one person gets/)
-    ).toBeTruthy();
+      screen.getAllByText(/1 not delivered: WhatsApp limits how many offers/)
+        .length
+    ).toBeGreaterThan(0);
   });
 
   it("opens the people who left for a reason", () => {
@@ -574,15 +608,16 @@ describe("automatic drips", () => {
   const replySelect = () =>
     screen.getByRole("combobox", { name: "When they reply" });
 
-  it("defaults the reply setting from Starts when, until it's picked", async () => {
+  it("defaults the reply setting from Who gets it, until it's picked", async () => {
     wrap(<DripBuilder onSaved={vi.fn()} />);
-    expect(replySelect().textContent).toContain("Stop the drip");
-
-    fireEvent.click(
-      screen.getByRole("radio", { name: /A contact gets a tag/ })
+    openMore();
+    expect(replySelect().textContent).toBe(
+      "Stop sending to them (recommended)"
     );
-    expect(replySelect().textContent).toContain(
-      "Pause while they're chatting (recommended)"
+
+    fireEvent.click(screen.getByRole("radio", { name: /gets a tag/ }));
+    expect(replySelect().textContent).toBe(
+      "Wait until the chat is quiet for a day (recommended)"
     );
     expect(screen.getByText("Tag")).toBeTruthy();
 
@@ -590,7 +625,7 @@ describe("automatic drips", () => {
       target: { value: "Lead nurture" }
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /Next: start the drip/ })
+      screen.getByRole("button", { name: /Next: review and start/ })
     );
     expect(
       screen.getAllByText("Choose the tag that starts the drip.").length
@@ -604,7 +639,13 @@ describe("automatic drips", () => {
     wrap(<DripBuilder drip={draft} onSaved={vi.fn()} />);
 
     expect(screen.getByText("Someone gets the tag “Lead”")).toBeTruthy();
-    expect(replySelect().textContent).toContain("Pause while");
+    expect(
+      screen.getByText(
+        /waits while they chat · done early when they get “Purchased”/
+      )
+    ).toBeTruthy();
+    openMore();
+    expect(replySelect().textContent).toContain("Wait until the chat");
 
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(updateDrip).toHaveBeenCalledTimes(1));
@@ -629,9 +670,7 @@ describe("automatic drips", () => {
     expect(
       screen.getByText("This can't change after the drip has started.")
     ).toBeTruthy();
-    expect(
-      screen.queryByRole("radio", { name: /A contact gets a tag/ })
-    ).toBeNull();
+    expect(screen.queryByRole("radio", { name: /gets a tag/ })).toBeNull();
   });
 
   it("starts a tag drip with no audience, offering those who have the tag", async () => {
@@ -671,7 +710,7 @@ describe("automatic drips", () => {
     fireEvent.click(existing);
     fireEvent.click(
       screen.getByText(
-        "These contacts agreed to get messages from us on WhatsApp"
+        "People who join this drip have agreed to get WhatsApp messages from Linen House."
       )
     );
     fireEvent.click(start);
@@ -730,10 +769,14 @@ describe("automatic drips", () => {
       />
     );
     expect(screen.getByText("5 by tag, 3 added by you")).toBeTruthy();
-    expect(screen.getByText("Goal reached")).toBeTruthy();
+    expect(screen.getByText("Reached the goal")).toBeTruthy();
     expect(screen.getByText("25% of everyone who joined")).toBeTruthy();
-    expect(screen.getByText(/Waiting, they're chatting/)).toBeTruthy();
-    expect(screen.getByText("Reached the goal (got a goal tag).")).toBeTruthy();
+    expect(
+      screen.getByText(/Waiting until their chat has been quiet/)
+    ).toBeTruthy();
+    // Reaching the goal isn't "stopped early".
+    expect(screen.queryByText("Stopped early")).toBeNull();
+    expect(screen.queryByText("Reached the goal (got a goal tag).")).toBeNull();
   });
 
   it("leaves Goal reached out when the drip has no goal tags", () => {
@@ -750,7 +793,7 @@ describe("automatic drips", () => {
         onShowPeople={vi.fn()}
       />
     );
-    expect(screen.queryByText("Goal reached")).toBeNull();
+    expect(screen.queryByText("Reached the goal")).toBeNull();
     expect(screen.getByText("Everyone who has joined so far")).toBeTruthy();
   });
 
@@ -786,7 +829,10 @@ describe("automatic drips", () => {
         onFilterChange={vi.fn()}
       />
     );
-    expect(await screen.findByText("Joined again")).toBeTruthy();
+    const second = await screen.findByText("2nd time");
+    expect(second.getAttribute("title")).toBe(
+      "Automatic drips let people join again 30 days after they finish. People you removed never rejoin."
+    );
   });
 });
 
@@ -832,17 +878,22 @@ describe("ContactDrips", () => {
     wrap(<ContactDrips subscriberId="sub-1" />);
 
     expect(await screen.findByText("Drips")).toBeTruthy();
-    expect(screen.getByText(/in progress/)).toBeTruthy();
+    expect(screen.getByText(/message 2 of 3/)).toBeTruthy();
     const items = screen
       .getAllByRole("listitem")
       .map((item) => item.textContent);
     // The most recent ending first, whatever its kind.
     expect(items[1]).toContain(
-      "Lead nurture: left early: Replied on WhatsApp."
+      "Lead nurture · stopped early (replied on WhatsApp)"
     );
-    expect(items[2]).toContain("Old offer: finished");
+    expect(items[2]).toContain("Old offer · finished");
 
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(
+      await screen.findByText(
+        "They won't get more messages from this drip, and won't join it again."
+      )
+    ).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(removeDripContact).toHaveBeenCalledWith({
@@ -872,20 +923,24 @@ describe("more ways to start (phase 2)", () => {
 
   it("offers orders only with a connected store", () => {
     wrap(<DripBuilder onSaved={vi.fn()} />);
+    openMore();
+    expect(screen.queryByRole("radio", { name: /places an order/ })).toBeNull();
     expect(
-      screen.queryByRole("radio", { name: /Someone places an order/ })
+      screen.queryByText("Done early when they place an order")
     ).toBeNull();
-    expect(screen.queryByText("They place an order")).toBeNull();
     cleanup();
 
     store.status = "needs_attention";
     wrap(<DripBuilder onSaved={vi.fn()} />);
-    expect(screen.getByText("They place an order")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("radio", { name: /Someone places an order/ })
-    );
+    openMore();
+    expect(
+      screen.getByText("Done early when they place an order")
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /places an order/ }));
     // A drip that starts with an order can't also stop on one.
-    expect(screen.queryByText("They place an order")).toBeNull();
+    expect(
+      screen.queryByText("Done early when they place an order")
+    ).toBeNull();
   });
 
   it("starts from any ad by default and waits for a quiet chat", async () => {
@@ -894,12 +949,13 @@ describe("more ways to start (phase 2)", () => {
     wrap(<DripBuilder onSaved={vi.fn()} />);
     nameIt();
     fireEvent.click(
-      screen.getByRole("radio", { name: /Someone messages you from an ad/ })
+      screen.getByRole("radio", { name: /messages you from an ad/ })
     );
     expect(
       screen.getByRole("radio", { name: "Any ad" }).getAttribute("aria-checked")
     ).toBe("true");
-    expect(replySelect().textContent).toContain("Pause while");
+    openMore();
+    expect(replySelect().textContent).toContain("Wait until the chat");
     expect(
       screen.getByText(
         "Your first message goes once the chat has been quiet for a day."
@@ -925,7 +981,7 @@ describe("more ways to start (phase 2)", () => {
     wrap(<DripBuilder onSaved={vi.fn()} />);
     nameIt();
     fireEvent.click(
-      screen.getByRole("radio", { name: /Someone messages you from an ad/ })
+      screen.getByRole("radio", { name: /messages you from an ad/ })
     );
     const these = await screen.findByRole("radio", { name: "These ads" });
     await waitFor(() => expect(these.hasAttribute("disabled")).toBe(false));
@@ -940,7 +996,7 @@ describe("more ways to start (phase 2)", () => {
   it("says there are no ads yet and keeps Any ad", async () => {
     wrap(<DripBuilder onSaved={vi.fn()} />);
     fireEvent.click(
-      screen.getByRole("radio", { name: /Someone messages you from an ad/ })
+      screen.getByRole("radio", { name: /messages you from an ad/ })
     );
     expect(
       await screen.findByText(
@@ -958,11 +1014,10 @@ describe("more ways to start (phase 2)", () => {
     wrap(<DripBuilder onSaved={vi.fn()} />);
     nameIt();
     fireEvent.click(
-      screen.getByRole("radio", {
-        name: /Someone messages you for the first time/
-      })
+      screen.getByRole("radio", { name: /messages you for the first time/ })
     );
-    fireEvent.click(screen.getByText("They place an order"));
+    openMore();
+    fireEvent.click(screen.getByText("Done early when they place an order"));
     saveDraft();
     await waitFor(() => expect(createDrip).toHaveBeenCalledTimes(1));
     expect(createDrip.mock.calls[0][0]).toMatchObject({
@@ -1017,7 +1072,7 @@ describe("more ways to start (phase 2)", () => {
     expect(screen.queryByText(/already have this tag/)).toBeNull();
     fireEvent.click(
       screen.getByText(
-        "These contacts agreed to get messages from us on WhatsApp"
+        "People who join this drip have agreed to get WhatsApp messages from Linen House."
       )
     );
     fireEvent.click(screen.getByRole("button", { name: "Start drip" }));
@@ -1064,7 +1119,7 @@ describe("more ways to start (phase 2)", () => {
       />
     );
     expect(screen.getByText("12 automatically")).toBeTruthy();
-    expect(screen.getByText("Goal reached")).toBeTruthy();
+    expect(screen.getByText("Reached the goal")).toBeTruthy();
     expect(screen.getByText("2 by ordering")).toBeTruthy();
     expect(screen.getByText("Store sales")).toBeTruthy();
     expect(screen.getByText("3 orders · ₹12,450.00")).toBeTruthy();
@@ -1088,7 +1143,7 @@ describe("more ways to start (phase 2)", () => {
     );
     expect(screen.queryByText("2 by ordering")).toBeNull();
     expect(screen.getByText("No orders yet")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Goal reached/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Reached the goal/ }));
     expect(onShowPeople).toHaveBeenCalledWith("stopped", "ordered");
   });
 
@@ -1097,7 +1152,7 @@ describe("more ways to start (phase 2)", () => {
       <DripResults report={report({ revenue: null })} onShowPeople={vi.fn()} />
     );
     expect(screen.queryByText("Store sales")).toBeNull();
-    expect(screen.queryByText("Goal reached")).toBeNull();
+    expect(screen.queryByText("Reached the goal")).toBeNull();
   });
 
   it("labels how each person joined an automatic drip", async () => {
@@ -1135,7 +1190,9 @@ describe("more ways to start (phase 2)", () => {
       />
     );
     expect(await screen.findByText("From an ad")).toBeTruthy();
-    expect(screen.getByText("Waiting, they're chatting")).toBeTruthy();
+    expect(
+      screen.getByText("Waiting until their chat has been quiet for a day.")
+    ).toBeTruthy();
     cleanup();
 
     // Drips you fill: everyone was added by you, so no label.
@@ -1150,5 +1207,245 @@ describe("more ways to start (phase 2)", () => {
     );
     await screen.findByText("Priya");
     expect(screen.queryByText("From an ad")).toBeNull();
+  });
+});
+
+describe("drips page redesign (8 Dec)", () => {
+  const person = (overrides: Record<string, unknown> = {}) => ({
+    id: "row-1",
+    contact: { id: "c1", name: "Emma Brown", phone: "+44 7700 900123" },
+    status: "active",
+    round: 1,
+    joinedBy: "hand",
+    paused: false,
+    nextStep: 2,
+    nextRunAt: "2026-12-10T04:30:00.000Z",
+    waitingReason: null,
+    waitingReasonText: null,
+    latestMessage: { step: 1, status: "read" },
+    stepsSent: 1,
+    stopReason: null,
+    stopReasonText: null,
+    enrolledAt: "2026-12-08T10:00:00.000Z",
+    lastSentAt: null,
+    completedAt: null,
+    stoppedAt: null,
+    ...overrides
+  });
+  const running = () =>
+    savedDrip({
+      status: "active",
+      steps: [
+        {
+          step: 1,
+          templateId: "meta-2",
+          templateName: "order_tips",
+          templateLanguage: "en_US",
+          templateCategory: "UTILITY",
+          hasStopButton: false,
+          components: [],
+          delayMinutes: 0
+        },
+        {
+          step: 2,
+          templateId: "meta-2",
+          templateName: "order_tips",
+          templateLanguage: "en_US",
+          templateCategory: "UTILITY",
+          hasStopButton: false,
+          components: [],
+          delayMinutes: 2880
+        }
+      ]
+    });
+
+  it("asks for the consent tick before adding people, and sends it", async () => {
+    previewDripAudience.mockResolvedValue({
+      matched: 30,
+      willJoin: 27,
+      stoppedOffers: 1,
+      usNumbers: 0,
+      cantMessage: 2,
+      warnings: []
+    });
+    addDripContacts.mockResolvedValue(running());
+    wrap(
+      <DripAudienceDialog
+        drip={running()}
+        mode="add"
+        open
+        onOpenChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByText(/people will join this drip/)).toBeTruthy();
+    // Who's left out, only on a tap.
+    expect(screen.queryByText(/asked not to get offers/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /3 left out, why/ }));
+    expect(screen.getByText(/asked not to get offers/)).toBeTruthy();
+
+    const add = screen.getByRole("button", { name: "Add people" });
+    expect(add.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(
+      screen.getByText(
+        "These people agreed to get WhatsApp messages from Linen House"
+      )
+    );
+    expect(add.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(add);
+    await waitFor(() => expect(addDripContacts).toHaveBeenCalled());
+  });
+
+  it("shows the review of what people get before starting", async () => {
+    previewDripAudience.mockResolvedValue({
+      matched: 3,
+      willJoin: 3,
+      stoppedOffers: 0,
+      usNumbers: 0,
+      cantMessage: 0,
+      warnings: []
+    });
+    wrap(
+      <DripAudienceDialog
+        drip={savedDrip({ steps: running().steps })}
+        mode="start"
+        open
+        onOpenChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Review and start")).toBeTruthy();
+    expect(
+      screen.getByText("2 messages over 2 days · 10 am – 8 pm, India time")
+    ).toBeTruthy();
+    expect(screen.getByText("Message 2: 2 days later")).toBeTruthy();
+    expect(screen.getByText(/Times are India time\./)).toBeTruthy();
+  });
+
+  it("shows when each person gets their next message, or that it's held", async () => {
+    listDripContacts.mockResolvedValue({
+      contacts: [
+        person(),
+        person({
+          id: "row-2",
+          contact: { id: "c2", name: "Arjun Mehta", phone: null },
+          paused: true,
+          nextRunAt: null,
+          latestMessage: { step: 2, status: "waiting" },
+          nextStep: 2
+        }),
+        person({
+          id: "row-3",
+          contact: { id: "c3", name: "Sophie Turner", phone: null },
+          waitingReason: "once_a_day",
+          waitingReasonText:
+            "Waiting a day after their last offer (one offer a day)."
+        })
+      ],
+      pagination: { page: 1, limit: 50, total: 3, pages: 1 }
+    });
+    wrap(
+      <DripPeople
+        drip={running()}
+        status="active"
+        stopReason=""
+        stopReasons={[]}
+        onFilterChange={vi.fn()}
+      />
+    );
+    expect(
+      await screen.findAllByText("Next: message 2, Thu 10 Dec, 10 am")
+    ).toHaveLength(2);
+    expect(screen.getByText("Times are India time.")).toBeTruthy();
+    expect(screen.getByText("Paused before message 2")).toBeTruthy();
+    expect(
+      screen.getByText("Message 2 goes out once the drip is fixed")
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Waiting a day after their last offer (one offer a day)."
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Emma Brown" }).getAttribute("href")
+    ).toBe("/conversations?contact=c1");
+    // Remove sits in a menu, not on every row.
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("shows where people are now, and keeps the goal out of Stopped early", () => {
+    wrap(
+      <DripResults
+        report={{
+          drip: running(),
+          stopReasons: [
+            {
+              reason: "goal_reached",
+              text: "Reached the goal (got a goal tag).",
+              isGoal: true,
+              count: 3
+            },
+            {
+              reason: "replied",
+              text: "Replied on WhatsApp.",
+              isGoal: false,
+              count: 2
+            }
+          ],
+          waiting: {},
+          waitingByStep: [
+            { step: 1, count: 0, nextAt: null },
+            { step: 2, count: 7, nextAt: "2026-12-10T04:30:00.000Z" }
+          ],
+          steps: []
+        }}
+        onShowPeople={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Where people are now")).toBeTruthy();
+    expect(screen.getByText(/waiting for message 2/)).toBeTruthy();
+    expect(screen.queryByText(/waiting for message 1/)).toBeNull();
+    expect(screen.getByText("First one Thu 10 Dec, 10 am")).toBeTruthy();
+    expect(screen.getByText("Stopped early")).toBeTruthy();
+    expect(screen.getByText("Replied on WhatsApp.")).toBeTruthy();
+    expect(screen.queryByText("Reached the goal (got a goal tag).")).toBeNull();
+  });
+
+  it("says a drip is paused in the contact panel, not a time", async () => {
+    listContactDrips.mockResolvedValue([
+      {
+        id: "a",
+        drip: { id: "d1", name: "Winter sale", status: "paused", steps: 3 },
+        status: "active",
+        paused: true,
+        round: 1,
+        nextStep: 2,
+        nextRunAt: null,
+        waitingReason: null,
+        waitingReasonText: null,
+        stepsSent: 1,
+        stopReasonText: null,
+        enrolledAt: "2026-12-01T10:00:00.000Z",
+        endedAt: null
+      }
+    ]);
+    wrap(<ContactDrips subscriberId="sub-1" />);
+    expect(await screen.findByText(/message 2 of 3, paused/)).toBeTruthy();
+  });
+
+  it("starts a new drip from the server's defaults, with plain blanks", async () => {
+    wrap(<DripBuilder onSaved={vi.fn()} />);
+    expect(
+      await screen.findByText(
+        "10 am – 8 pm, India time · stops when they reply · no goal"
+      )
+    ).toBeTruthy();
+    const [first] = screen.getAllByRole("button", {
+      name: /Choose a template/
+    });
+    await chooseTemplate(first, "welcome_offer");
+    expect(screen.getByText("Blank 1")).toBeTruthy();
+    expect(screen.queryByText("{{1}}")).toBeNull();
+    expect(screen.getByText("Offer")).toBeTruthy();
+    // The message is shown as people read it.
+    expect(screen.getAllByText(/10% off today/).length).toBeGreaterThan(0);
   });
 });

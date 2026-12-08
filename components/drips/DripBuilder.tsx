@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
+  ChevronDown,
   Clock,
-  Eye,
   FileText,
   Flag,
   Info,
@@ -16,11 +16,15 @@ import {
   UserPlus
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { listCampaigns } from "@/client-api/functions/campaigns";
-import { createDrip, updateDrip } from "@/client-api/functions/drips";
+import {
+  createDrip,
+  listDrips,
+  updateDrip
+} from "@/client-api/functions/drips";
 import { getTags } from "@/client-api/functions/subscribers";
 import { getAllTemplates } from "@/client-api/functions/templates";
 import {
@@ -32,13 +36,12 @@ import {
   DripTriggerType
 } from "@/client-api/types/drips.type";
 import { MessageTemplate } from "@/client-api/types/templates.type";
-import { useOrgTimezone } from "@/components/broadcasts/BroadcastActions";
-import { rememberDrip } from "@/components/drips/dripCache";
 import { BroadcastSenderSelect } from "@/components/broadcasts/BroadcastSenderSelect";
 import { VariableMappingRows } from "@/components/broadcasts/VariableMappingRows";
-import { TemplateCategoryBadge } from "@/components/shared/StatusBadges";
+import { rememberDrip } from "@/components/drips/dripCache";
 import { TemplatePickerList } from "@/components/templates/TemplatePickerList";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Combobox } from "@/components/ui/combobox";
 import {
   Dialog,
@@ -49,6 +52,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import MultiSelect from "@/components/ui/multi-select";
 import {
   Select,
   SelectContent,
@@ -56,8 +60,6 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import MultiSelect from "@/components/ui/multi-select";
 import { isPaymentBlocked } from "@/components/whatsapp/PaymentBlockedCallout";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import {
@@ -68,20 +70,31 @@ import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useStore } from "@/hooks/useStore";
 import { humanizeTemplateName } from "@/lib/displayFormat";
 import {
+  DEFAULT_DRIP_TIMEZONE,
   DEFAULT_SEND_HOURS,
   defaultOnReply,
+  describeWait,
   DRIP_MAX_STEPS,
   DRIP_MIN_STEPS,
   DRIP_TRIGGER_TEXT,
   dripErrorMessage,
+  dripExitText,
+  dripJoinSentence,
+  dripTimeline,
+  formatDripTime,
   hasStopPromotionsButton,
   hourLabel,
   isDripTemplate,
+  isNightTime,
   isOfferCategory,
   MAX_GOAL_TAGS,
   MAX_TRIGGER_ADS,
-  ON_REPLY_OPTIONS,
+  ON_REPLY_HELP,
+  ON_REPLY_SHORT,
+  offerNotes,
+  onReplyOptions,
   sendHoursProblem,
+  sendHoursWords,
   waitFromMinutes,
   waitProblem,
   waitToMinutes,
@@ -107,6 +120,8 @@ interface StepDraft {
   /** The saved values, applied once the template list arrives. */
   savedComponents?: DripComponent[];
   savedName?: string;
+  /** The saved template's category, until the template list arrives. */
+  savedCategory?: string | null;
   /** null until the template is known. */
   mappings: Record<string, VariableMapping> | null;
   wait: WaitValue;
@@ -131,6 +146,7 @@ const stepsFromDrip = (drip?: Drip | null): StepDraft[] =>
         templateId: step.templateId,
         savedComponents: step.components,
         savedName: step.templateName,
+        savedCategory: step.templateCategory,
         mappings: null,
         wait: waitFromMinutes(step.delayMinutes)
       }))
@@ -154,8 +170,7 @@ const TRIGGER_ICONS: Record<DripTriggerType, React.ElementType> = {
   first_message: MessageCircle,
   order_placed: ShoppingBag
 };
-const TRIGGER_ORDER: DripTriggerType[] = [
-  "manual",
+const AUTOMATIC_TRIGGERS: DripTriggerType[] = [
   "tag_added",
   "ad_lead",
   "first_message",
@@ -168,40 +183,35 @@ const STARTS_IN_A_CHAT: DripTriggerType[] = [
   "order_placed"
 ];
 
-const ON_REPLY_HELP: Record<DripOnReply, string> = {
-  pause:
-    "The next message waits until a day after their last message, so the drip never talks over a chat.",
-  stop: "Someone who replies leaves the drip, so you can talk to them in Conversations.",
-  continue: "Messages carry on as planned."
-};
-
 const START_HOURS = Array.from({ length: 23 }, (_, hour) => hour);
 const END_HOURS = Array.from({ length: 23 }, (_, index) => index + 2);
 
 export type DripSaveIntent = "save" | "next";
 
 /**
- * Create or edit a drip: how people join, name and number, the messages
- * with the wait before each, sending hours, a goal and what a reply does.
- * After a drip has started, messages can be changed or added but not
- * removed, and how people join and the number are fixed. Archived drips are
- * shown read-only.
+ * Create or edit a drip in three parts: who gets it, the messages (each
+ * shown as people will read it), and what happens; sending hours, what a
+ * reply does and the goal sit under More options. After a drip has
+ * started, messages can be changed or added at the end but not removed or
+ * moved, and who gets it and the number are fixed. Ended drips are shown
+ * read-only. `focusStep` opens it at that message ("Fix message 2").
  */
 export function DripBuilder({
   drip,
-  onSaved
+  onSaved,
+  focusStep
 }: {
   drip?: Drip | null;
   onSaved: (drip: Drip, intent: DripSaveIntent) => void;
+  focusStep?: number | null;
 }) {
   const { can } = useCurrentMembership();
   const queryClient = useQueryClient();
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
-  const orgTimezone = useOrgTimezone();
   const { numbers, effectiveNumber } = useWhatsAppNumberContext();
 
   const isDraft = !drip || drip.status === "draft";
-  const isArchived = drip?.status === "archived";
+  const isEnded = drip?.status === "archived";
   const hasStarted = Boolean(drip?.activatedAt) || !isDraft;
   const lockedCount = hasStarted ? drip?.steps.length || 0 : 0;
 
@@ -216,8 +226,10 @@ export function DripBuilder({
     drip?.sendWindow?.endHour ?? DEFAULT_SEND_HOURS.endHour
   );
   const [timezone, setTimezone] = useState(
-    drip?.sendWindow?.timezone || orgTimezone
+    drip?.sendWindow?.timezone || DEFAULT_DRIP_TIMEZONE
   );
+  // A new drip takes the server's defaults until the hours are touched.
+  const [hoursTouched, setHoursTouched] = useState(Boolean(drip));
   const savedTriggerType = drip?.trigger?.type || "manual";
   const [triggerType, setTriggerType] =
     useState<DripTrigger["type"]>(savedTriggerType);
@@ -232,17 +244,38 @@ export function DripBuilder({
   );
   const [adSourceIds, setAdSourceIds] = useState<string[]>(savedAds);
   const [stopOnOrder, setStopOnOrder] = useState(Boolean(drip?.stopOnOrder));
-  // "When they reply" follows "Starts when" until someone picks it.
+  // "When they reply" follows "Who gets it" until someone picks it.
   const [onReplyPicked, setOnReplyPicked] = useState(
     Boolean(drip?.onReply) && drip?.onReply !== defaultOnReply(savedTriggerType)
   );
-  const [focusedKey, setFocusedKey] = useState(steps[0]?.key || "");
+  const [showMore, setShowMore] = useState(false);
   const [pickingKey, setPickingKey] = useState<string | null>(null);
-  const [mobilePreviewKey, setMobilePreviewKey] = useState<string | null>(null);
   // The button last pressed, so its problems show.
   const [attempted, setAttempted] = useState<DripSaveIntent | null>(null);
   const showProblems = attempted !== null;
   const [error, setError] = useState("");
+  const stepRefs = useRef(new Map<string, HTMLDivElement>());
+  const [highlightKey, setHighlightKey] = useState<string | null>(null);
+
+  // ---------- defaults for a new drip ----------
+  const { data: listData } = useQuery({
+    queryKey: ["drips", orgId, "all"],
+    queryFn: () => listDrips(),
+    enabled: !drip && Boolean(orgId)
+  });
+  const defaults = listData?.defaults;
+  useEffect(() => {
+    if (hoursTouched || !defaults?.sendWindow) return;
+    setStartHour(defaults.sendWindow.startHour);
+    setEndHour(defaults.sendWindow.endHour);
+    setTimezone(defaults.sendWindow.timezone || DEFAULT_DRIP_TIMEZONE);
+  }, [defaults, hoursTouched]);
+  const touchHours =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      setHoursTouched(true);
+    };
 
   // ---------- sender ----------
   const senders = useMemo(
@@ -313,16 +346,15 @@ export function DripBuilder({
     setStopTags((current) => current.filter((item) => item !== tag));
   };
   const isTagTrigger = triggerType === "tag_added";
-  const isAutomatic = triggerType !== "manual";
   const TriggerIcon = TRIGGER_ICONS[triggerType];
 
-  // ---------- store and ads (the newer ways to start) ----------
+  // ---------- store and ads ----------
   const { data: storeData } = useStore();
   const storeStatus = storeData?.data.connection?.status;
   const hasStore =
     storeStatus === "connected" || storeStatus === "needs_attention";
   const showOrderGoal = hasStore && triggerType !== "order_placed";
-  const triggerChoices = TRIGGER_ORDER.filter(
+  const automaticChoices = AUTOMATIC_TRIGGERS.filter(
     (type) =>
       type !== "order_placed" || hasStore || triggerType === "order_placed"
   );
@@ -354,9 +386,21 @@ export function DripBuilder({
     );
   }, [templateById, templates.length]);
 
+  // "Fix message 2": open at that message once the page has drawn it.
+  useEffect(() => {
+    if (!focusStep || !templatesReady) return;
+    const step = steps[focusStep - 1];
+    const node = step && stepRefs.current.get(step.key);
+    if (!node) return;
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    setHighlightKey(step.key);
+    // Only on arrival; editing shouldn't scroll again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusStep, templatesReady]);
+
   const timezones = useMemo(
-    () => timezoneOptions(timezone, orgTimezone),
-    [orgTimezone, timezone]
+    () => timezoneOptions(timezone, timezone),
+    [timezone]
   );
 
   // ---------- step edits ----------
@@ -371,17 +415,15 @@ export function DripBuilder({
       templateId: template.templateId,
       savedComponents: undefined,
       savedName: undefined,
+      savedCategory: undefined,
       mappings: mappingsFor(template)
     });
   const addStep = () => {
-    const step = blankStep(false);
-    setSteps((current) => [...current, step]);
-    setFocusedKey(step.key);
+    setSteps((current) => [...current, blankStep(false)]);
     setStepsChanged(true);
   };
   const removeStep = (key: string) => {
     setSteps((current) => current.filter((step) => step.key !== key));
-    if (focusedKey === key) setFocusedKey(steps[0]?.key || "");
     setStepsChanged(true);
   };
 
@@ -401,7 +443,7 @@ export function DripBuilder({
           ? "This template can't be used any more. Choose another one."
           : "",
       wait: waitProblem(step.wait, index === 0),
-      values: missingValues ? "Fill in every value." : ""
+      values: missingValues ? "Fill in every blank." : ""
     };
   });
   const filledSteps = steps.filter((step) => step.templateId);
@@ -460,7 +502,7 @@ export function DripBuilder({
         ...(hasStarted ? {} : { phoneNumberId: senderId }),
         ...(stepsChanged ? { steps: buildSteps() } : {}),
         sendWindow: { startHour, endHour, timezone },
-        // How people join can't change once the drip has started.
+        // Who gets it can't change once the drip has started.
         ...(hasStarted
           ? {}
           : {
@@ -506,218 +548,226 @@ export function DripBuilder({
   const attempt = (intent: DripSaveIntent) => {
     setAttempted(intent);
     setError("");
-    if (problemFor(intent)) return;
+    const problem = problemFor(intent);
+    if (problem === hoursProblem && hoursProblem) setShowMore(true);
+    if (problem) return;
     save(intent);
   };
   const footerProblem = attempted ? problemFor(attempted) : "";
 
-  // ---------- preview ----------
-  const previewFor = (step?: StepDraft) => {
-    const template = step ? templateById.get(step.templateId) : undefined;
-    if (!template || !step) {
-      return (
-        <div className="rounded-lg bg-[#efeae2] p-10 text-center text-sm text-slate-500">
-          Choose a template to see the message.
-        </div>
-      );
-    }
-    const slots = getTemplateVariableSlots(template.components);
-    return (
-      <WhatsAppPreview
-        components={template.components}
-        variableValues={resolvePreviewValues(slots, step.mappings || {})}
-      />
-    );
-  };
-  const focusedIndex = Math.max(
-    0,
-    steps.findIndex((step) => step.key === focusedKey)
-  );
+  // ---------- what happens ----------
+  const categoryOf = (step: StepDraft) =>
+    templateById.get(step.templateId)?.category ?? step.savedCategory;
+  const timelineInput = steps.map((step) => ({
+    delayMinutes: waitToMinutes(step.wait) ?? 0,
+    isOffer: Boolean(step.templateId) && isOfferCategory(categoryOf(step))
+  }));
+  const sendWindow = { startHour, endHour, timezone };
+  const notes = offerNotes(timelineInput);
+  const [joinAt] = useState(() => new Date());
+  const timeline = steps.every(
+    (step, index) => !waitProblem(step.wait, index === 0)
+  )
+    ? dripTimeline(timelineInput, sendWindow, joinAt)
+    : null;
+  const hasOffer = timelineInput.some((step) => step.isOffer);
+  const exitLines = dripExitText({
+    onReply,
+    stopTags,
+    stopOnOrder: showOrderGoal && stopOnOrder,
+    hasOffer
+  });
+  const firstWaitsForQuiet =
+    onReply === "pause" && STARTS_IN_A_CHAT.includes(triggerType);
+
+  const goalWords = [
+    stopTags.length === 1 && `when they get “${stopTags[0]}”`,
+    stopTags.length > 1 && `when they get one of ${stopTags.length} tags`,
+    showOrderGoal && stopOnOrder && "when they buy"
+  ].filter(Boolean) as string[];
+  const moreSummary = [
+    sendHoursWords(sendWindow),
+    ON_REPLY_SHORT[onReply],
+    goalWords.length ? `done early ${goalWords.join(" or ")}` : "no goal"
+  ].join(" · ");
+
   const pickingIndex = steps.findIndex((step) => step.key === pickingKey);
-  const hasOfferStep = steps.some((step) =>
-    isOfferCategory(templateById.get(step.templateId)?.category)
-  );
   const senderLabel =
     sender?.displayPhoneNumber || sender?.phoneNumberId || senderId;
 
+  const previewFor = (step: StepDraft) => {
+    const template = templateById.get(step.templateId);
+    if (!template) return null;
+    const slots = getTemplateVariableSlots(template.components);
+    return (
+      <div className="rounded-lg bg-[#efeae2] p-3">
+        <WhatsAppPreview
+          components={template.components}
+          variableValues={resolvePreviewValues(slots, step.mappings || {})}
+        />
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5 pb-4">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <fieldset disabled={isArchived} className="min-w-0 space-y-5">
-          {/* ---------- starts when ---------- */}
-          <section className="space-y-4 rounded-lg bg-white p-5 shadow-xs">
-            <h2 className="font-heading text-lg font-semibold">Starts when</h2>
-            {hasStarted ? (
-              <div className="space-y-1">
-                <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                  <TriggerIcon className="size-4 text-primary" />
-                  {DRIP_TRIGGER_TEXT[triggerType].label}
-                  {isTagTrigger && (
-                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs text-primary">
-                      {triggerTag}
+      <fieldset
+        disabled={isEnded}
+        className="mx-auto min-w-0 max-w-3xl space-y-5"
+      >
+        {/* ---------- 1. who gets it ---------- */}
+        <section className="space-y-4 rounded-lg bg-white p-5 shadow-xs">
+          <h2 className="font-heading text-lg font-semibold">Who gets it</h2>
+          {hasStarted ? (
+            <div className="space-y-1">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                <TriggerIcon className="size-4 text-primary" />
+                {dripJoinSentence({
+                  type: triggerType,
+                  tag: triggerTag,
+                  adSourceIds
+                })}
+              </p>
+              {triggerType === "ad_lead" && adSourceIds.length > 0 && (
+                <p className="flex flex-wrap gap-1.5 text-xs">
+                  {adSourceIds.map((sourceId) => (
+                    <span
+                      key={sourceId}
+                      className="rounded-full bg-muted px-2.5 py-0.5"
+                    >
+                      {adLabel(sourceId)}
                     </span>
-                  )}
+                  ))}
                 </p>
-                {triggerType === "ad_lead" && (
-                  <p className="flex flex-wrap gap-1.5 text-xs">
-                    {adSourceIds.length ? (
-                      adSourceIds.map((sourceId) => (
-                        <span
-                          key={sourceId}
-                          className="rounded-full bg-muted px-2.5 py-0.5"
-                        >
-                          {adLabel(sourceId)}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="rounded-full bg-muted px-2.5 py-0.5">
-                        Any ad
-                      </span>
-                    )}
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  This can&apos;t change after the drip has started.
-                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                This can&apos;t change after the drip has started.
+              </p>
+            </div>
+          ) : (
+            <div
+              role="radiogroup"
+              aria-label="Who gets it"
+              className="space-y-3"
+            >
+              <TriggerChoice
+                type="manual"
+                label={DRIP_TRIGGER_TEXT.manual.label}
+                help={DRIP_TRIGGER_TEXT.manual.help}
+                selected={triggerType === "manual"}
+                onSelect={changeTrigger}
+              />
+              <p className="pt-1 text-sm font-medium text-muted-foreground">
+                Automatically, when someone…
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {automaticChoices.map((type) => (
+                  <TriggerChoice
+                    key={type}
+                    type={type}
+                    label={DRIP_TRIGGER_TEXT[type].short}
+                    help={DRIP_TRIGGER_TEXT[type].help}
+                    selected={triggerType === type}
+                    onSelect={changeTrigger}
+                  />
+                ))}
               </div>
-            ) : (
-              <>
-                <div
-                  role="radiogroup"
-                  aria-label="Starts when"
-                  className="grid gap-2 sm:grid-cols-2"
-                >
-                  {triggerChoices.map((type) => {
-                    const choice = DRIP_TRIGGER_TEXT[type];
-                    const Icon = TRIGGER_ICONS[type];
-                    const selected = triggerType === type;
-                    return (
+              {isTagTrigger && (
+                <div className="space-y-2 sm:max-w-sm">
+                  <Label>Tag</Label>
+                  <Combobox
+                    value={triggerTag}
+                    onChange={(value) => value && changeTriggerTag(value)}
+                    options={tagNames.map((tag) => ({
+                      label: tagLabel(tag),
+                      value: tag
+                    }))}
+                    placeholder="Choose a tag"
+                  />
+                  {!tagNames.length && (
+                    <p className="text-xs text-muted-foreground">
+                      No tags yet. Create one in{" "}
+                      <Link
+                        href="/contacts"
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Contacts
+                      </Link>
+                      .
+                    </p>
+                  )}
+                  {showProblems && !triggerTag && (
+                    <p className="text-xs text-destructive">
+                      Choose the tag that starts the drip.
+                    </p>
+                  )}
+                </div>
+              )}
+              {triggerType === "ad_lead" && (
+                <div className="space-y-2">
+                  <div
+                    role="radiogroup"
+                    aria-label="Which ads"
+                    className="inline-grid grid-cols-2 gap-1 rounded-md bg-muted p-1"
+                  >
+                    {(
+                      [
+                        ["any", "Any ad"],
+                        ["these", "These ads"]
+                      ] as const
+                    ).map(([value, label]) => (
                       <button
-                        key={type}
+                        key={value}
                         type="button"
                         role="radio"
-                        aria-checked={selected}
-                        onClick={() => changeTrigger(type)}
+                        aria-checked={adChoice === value}
+                        disabled={value === "these" && !ads.length}
+                        onClick={() => setAdChoice(value)}
                         className={cn(
-                          "flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-left transition",
-                          selected
-                            ? "border-primary bg-primary/5 ring-1 ring-primary"
-                            : "hover:border-primary/40"
+                          "cursor-pointer rounded-sm px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+                          adChoice === value
+                            ? "bg-white text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
                         )}
                       >
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                          <Icon className="size-4" />
-                        </span>
-                        <span>
-                          <span className="block text-sm font-medium">
-                            {choice.label}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {choice.help}
-                          </span>
-                        </span>
+                        {label}
                       </button>
-                    );
-                  })}
-                </div>
-                {isTagTrigger && (
-                  <div className="space-y-2 sm:max-w-sm">
-                    <Label>Tag</Label>
-                    <Combobox
-                      value={triggerTag}
-                      onChange={(value) => value && changeTriggerTag(value)}
-                      options={tagNames.map((tag) => ({
-                        label: tagLabel(tag),
-                        value: tag
-                      }))}
-                      placeholder="Choose a tag"
-                    />
-                    {!tagNames.length && (
-                      <p className="text-xs text-muted-foreground">
-                        No tags yet. Create one in{" "}
-                        <Link
-                          href="/contacts"
-                          className="font-medium text-primary hover:underline"
-                        >
-                          Contacts
-                        </Link>
-                        .
-                      </p>
-                    )}
-                    {showProblems && !triggerTag && (
-                      <p className="text-xs text-destructive">
-                        Choose the tag that starts the drip.
-                      </p>
-                    )}
+                    ))}
                   </div>
-                )}
-                {triggerType === "ad_lead" && (
-                  <div className="space-y-2">
-                    <div
-                      role="radiogroup"
-                      aria-label="Which ads"
-                      className="inline-grid grid-cols-2 gap-1 rounded-md bg-muted p-1"
-                    >
-                      {(
-                        [
-                          ["any", "Any ad"],
-                          ["these", "These ads"]
-                        ] as const
-                      ).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          role="radio"
-                          aria-checked={adChoice === value}
-                          disabled={value === "these" && !ads.length}
-                          onClick={() => setAdChoice(value)}
-                          className={cn(
-                            "cursor-pointer rounded-sm px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
-                            adChoice === value
-                              ? "bg-white text-foreground shadow-xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                  {adChoice === "these" && ads.length > 0 && (
+                    <div className="sm:max-w-md">
+                      <MultiSelect
+                        options={ads.map((ad) => ({
+                          label: ad.label,
+                          value: ad.sourceId
+                        }))}
+                        value={adSourceIds}
+                        onChange={(next) =>
+                          setAdSourceIds(next.slice(0, MAX_TRIGGER_ADS))
+                        }
+                        placeholder="Choose ads"
+                      />
                     </div>
-                    {adChoice === "these" && ads.length > 0 && (
-                      <div className="sm:max-w-md">
-                        <MultiSelect
-                          options={ads.map((ad) => ({
-                            label: ad.label,
-                            value: ad.sourceId
-                          }))}
-                          value={adSourceIds}
-                          onChange={(next) =>
-                            setAdSourceIds(next.slice(0, MAX_TRIGGER_ADS))
-                          }
-                          placeholder="Choose ads"
-                        />
-                      </div>
-                    )}
-                    {!isAdsLoading && !ads.length && (
-                      <p className="text-xs text-muted-foreground">
-                        No ads yet. People who message you from a Meta ad will
-                        appear here.
+                  )}
+                  {!isAdsLoading && !ads.length && (
+                    <p className="text-xs text-muted-foreground">
+                      No ads yet. People who message you from a Meta ad will
+                      appear here.
+                    </p>
+                  )}
+                  {showProblems &&
+                    adChoice === "these" &&
+                    !adSourceIds.length && (
+                      <p className="text-xs text-destructive">
+                        Choose at least one ad.
                       </p>
                     )}
-                    {showProblems &&
-                      adChoice === "these" &&
-                      !adSourceIds.length && (
-                        <p className="text-xs text-destructive">
-                          Choose at least one ad.
-                        </p>
-                      )}
-                  </div>
-                )}
-              </>
-            )}
-          </section>
+                </div>
+              )}
+            </div>
+          )}
 
-          {/* ---------- basics ---------- */}
-          <section className="grid gap-4 rounded-lg bg-white p-5 shadow-xs sm:grid-cols-2">
+          <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="drip-name">Name</Label>
               <Input
@@ -754,376 +804,408 @@ export function DripBuilder({
                 />
               )}
             </div>
-          </section>
+          </div>
+        </section>
 
-          {/* ---------- messages ---------- */}
-          <section className="space-y-4 rounded-lg bg-white p-5 shadow-xs">
-            <div>
-              <h2 className="font-heading text-lg font-semibold">Messages</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Each person gets these in order, with a wait before each one.
-                Use 2 to 5 approved templates.
-              </p>
+        {/* ---------- 2. messages ---------- */}
+        <section className="space-y-4 rounded-lg bg-white p-5 shadow-xs">
+          <div>
+            <h2 className="font-heading text-lg font-semibold">Messages</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Each person gets these in order. Use 2 to 5 approved templates.
+            </p>
+          </div>
+          {notes.length > 0 && (
+            <div className="space-y-1 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+              {notes.map((note) => (
+                <p key={note} className="flex gap-2">
+                  <Info className="mt-0.5 size-4 shrink-0 text-sky-600" />
+                  {note}
+                </p>
+              ))}
             </div>
-            {hasOfferStep && (
-              <p className="flex gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-                <Info className="mt-0.5 size-4 shrink-0 text-sky-600" />
-                <span>
-                  A contact gets at most one offer a day. Offer steps less than
-                  a day apart will wait until the day is up.
-                </span>
-              </p>
-            )}
+          )}
 
-            <ol aria-label="Messages in this drip">
-              <li className="flex items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <TriggerIcon className="size-4" />
-                </span>
-                <span className="text-sm font-medium">
-                  {isTagTrigger && triggerTag
-                    ? `Someone gets the tag “${triggerTag}”`
-                    : isTagTrigger
-                      ? DRIP_TRIGGER_TEXT.manual.joins
-                      : DRIP_TRIGGER_TEXT[triggerType].joins}
-                </span>
-              </li>
-              {steps.map((step, index) => {
-                const template = templateById.get(step.templateId);
-                const issue = stepIssues[index];
-                const slots = template
-                  ? getTemplateVariableSlots(template.components)
-                  : [];
-                const canRemove =
-                  !isArchived && index >= lockedCount && steps.length > 1;
-                const isNew = hasStarted && index >= lockedCount;
-                const showIssue = showProblems && stepsChanged;
-                const offerWithoutStop =
-                  template &&
-                  isOfferCategory(template.category) &&
-                  !hasStopPromotionsButton(template.components);
-                return (
-                  <Fragment key={step.key}>
-                    <li className="ml-[17px] border-l-2 border-dashed border-primary/25 py-4 pl-6">
-                      <WaitEditor
-                        wait={step.wait}
-                        isFirst={index === 0}
-                        onChange={(wait) => changeStep(step.key, { wait })}
-                        problem={showIssue ? issue.wait : ""}
-                      />
-                    </li>
-                    <li>
-                      <div
-                        onFocusCapture={() => setFocusedKey(step.key)}
-                        onClick={() => setFocusedKey(step.key)}
-                        className={cn(
-                          "rounded-lg border bg-white p-4 transition",
-                          focusedIndex === index &&
-                            "lg:border-primary/50 lg:ring-1 lg:ring-primary/30"
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
-                              {index + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="font-medium">Message {index + 1}</p>
-                              {(template || step.savedName) && (
-                                <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                                  <span className="truncate">
-                                    {humanizeTemplateName(
-                                      template?.name || step.savedName
-                                    )}
+          <ol aria-label="Messages in this drip">
+            <li className="flex items-center gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <TriggerIcon className="size-4" />
+              </span>
+              <span className="text-sm font-medium">
+                {isTagTrigger && triggerTag
+                  ? `Someone gets the tag “${triggerTag}”`
+                  : isTagTrigger
+                    ? DRIP_TRIGGER_TEXT.manual.joins
+                    : DRIP_TRIGGER_TEXT[triggerType].joins}
+              </span>
+            </li>
+            {steps.map((step, index) => {
+              const template = templateById.get(step.templateId);
+              const issue = stepIssues[index];
+              const slots = template
+                ? getTemplateVariableSlots(template.components)
+                : [];
+              const canRemove =
+                !isEnded && index >= lockedCount && steps.length > 1;
+              const isNew = hasStarted && index >= lockedCount;
+              const showIssue = showProblems && stepsChanged;
+              const isOffer = isOfferCategory(categoryOf(step));
+              const offerWithoutStop =
+                template &&
+                isOfferCategory(template.category) &&
+                !hasStopPromotionsButton(template.components);
+              return (
+                <Fragment key={step.key}>
+                  <li className="ml-[17px] border-l-2 border-dashed border-primary/25 py-4 pl-6">
+                    <WaitEditor
+                      wait={step.wait}
+                      isFirst={index === 0}
+                      onChange={(wait) => changeStep(step.key, { wait })}
+                      problem={showIssue ? issue.wait : ""}
+                    />
+                  </li>
+                  <li>
+                    <div
+                      ref={(node) => {
+                        if (node) stepRefs.current.set(step.key, node);
+                        else stepRefs.current.delete(step.key);
+                      }}
+                      id={`drip-message-${index + 1}`}
+                      className={cn(
+                        "scroll-mt-24 rounded-lg border bg-white p-4 transition",
+                        highlightKey === step.key &&
+                          "border-primary ring-2 ring-primary/30"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+                            {index + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-medium">Message {index + 1}</p>
+                            {(template || step.savedName) && (
+                              <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-words text-muted-foreground">
+                                {humanizeTemplateName(
+                                  template?.name || step.savedName
+                                )}
+                                {isOffer && (
+                                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                    Offer
                                   </span>
-                                  {template && (
-                                    <TemplateCategoryBadge
-                                      category={template.category}
-                                    />
-                                  )}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            {template && !isArchived && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setPickingKey(step.key)}
-                              >
-                                Change
-                              </Button>
-                            )}
-                            {canRemove && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="size-8 text-muted-foreground hover:text-destructive"
-                                aria-label={`Remove message ${index + 1}`}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  removeStep(step.key);
-                                }}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
+                                )}
+                              </p>
                             )}
                           </div>
                         </div>
-
-                        <div className="mt-4 space-y-4">
-                          {!step.templateId ? (
-                            <button
+                        <div className="flex shrink-0 items-center gap-1">
+                          {template && !isEnded && (
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => setPickingKey(step.key)}
-                              className={cn(
-                                "flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-lg border-2 border-dashed p-6 text-sm text-muted-foreground transition hover:border-primary/40 hover:text-foreground",
-                                showProblems && "border-destructive/50"
-                              )}
                             >
-                              <FileText className="size-5" />
-                              <span className="font-medium text-foreground">
-                                Choose a template
-                              </span>
-                              <span className="text-xs">
-                                The message this person gets.
-                              </span>
-                            </button>
-                          ) : !template && templatesReady ? (
-                            <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center">
-                              <AlertTriangle className="size-4 shrink-0" />
-                              <p className="flex-1">
-                                This template can&apos;t be used any more. It
-                                may no longer be approved by WhatsApp. Choose
-                                another one.
-                              </p>
-                              {!isArchived && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => setPickingKey(step.key)}
-                                >
-                                  Choose
-                                </Button>
-                              )}
-                            </div>
-                          ) : null}
-
-                          {template && slots.length > 0 && step.mappings && (
-                            <div className="space-y-2">
-                              <div>
-                                <p className="text-sm font-medium">
-                                  Fill in the blanks
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  Use each person&apos;s details, or type the
-                                  same text for everyone.
-                                </p>
-                              </div>
-                              <VariableMappingRows
-                                slots={slots}
-                                mappings={step.mappings}
-                                showMissing={showIssue}
-                                onChange={(slotId, mapping) =>
-                                  changeStep(step.key, {
-                                    mappings: {
-                                      ...(step.mappings || {}),
-                                      [slotId]: mapping
-                                    }
-                                  })
-                                }
-                              />
-                            </div>
+                              Change
+                            </Button>
                           )}
-
-                          {offerWithoutStop && (
-                            <p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                              This offer has no Stop promotions button. People
-                              who don&apos;t want offers may block or report you
-                              instead, which can hurt your number&apos;s
-                              quality.
-                            </p>
-                          )}
-
-                          {isNew && (
-                            <p className="flex gap-2 text-xs text-muted-foreground">
-                              <Info className="mt-0.5 size-3.5 shrink-0" />
-                              People who finished the drip will get the new
-                              message too.
-                            </p>
-                          )}
-
-                          {showIssue && issue.template && step.templateId && (
-                            <p className="text-xs text-destructive">
-                              {issue.template}
-                            </p>
-                          )}
-
-                          {template && (
-                            <div className="lg:hidden">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="w-full"
-                                onClick={() =>
-                                  setMobilePreviewKey((current) =>
-                                    current === step.key ? null : step.key
-                                  )
-                                }
-                              >
-                                <Eye className="size-4" />
-                                {mobilePreviewKey === step.key
-                                  ? "Hide preview"
-                                  : "Preview"}
-                              </Button>
-                              {mobilePreviewKey === step.key && (
-                                <div className="mt-3">{previewFor(step)}</div>
-                              )}
-                            </div>
+                          {canRemove && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 text-muted-foreground hover:text-destructive"
+                              aria-label={`Remove message ${index + 1}`}
+                              onClick={() => removeStep(step.key)}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
                           )}
                         </div>
                       </div>
-                    </li>
-                  </Fragment>
-                );
-              })}
-              {!isArchived && steps.length < DRIP_MAX_STEPS ? (
-                <li className="ml-[17px] flex flex-wrap items-center gap-3 border-l-2 border-dashed border-primary/25 py-4 pl-6">
-                  <Button type="button" variant="outline" onClick={addStep}>
-                    <Plus className="size-4" />
-                    Add another message
-                  </Button>
-                  <span className="text-xs text-muted-foreground">
-                    {steps.length} of {DRIP_MAX_STEPS}
-                  </span>
-                </li>
-              ) : (
-                <li
-                  aria-hidden
-                  className="ml-[17px] h-6 border-l-2 border-dashed border-primary/25"
-                />
-              )}
-              <li className="flex items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <Flag className="size-4" />
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  Done. They get nothing more from this drip.
+
+                      <div className="mt-4 space-y-4">
+                        {!step.templateId ? (
+                          <button
+                            type="button"
+                            onClick={() => setPickingKey(step.key)}
+                            className={cn(
+                              "flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-lg border-2 border-dashed p-6 text-sm text-muted-foreground transition hover:border-primary/40 hover:text-foreground",
+                              showProblems && "border-destructive/50"
+                            )}
+                          >
+                            <FileText className="size-5" />
+                            <span className="font-medium text-foreground">
+                              Choose a template
+                            </span>
+                            <span className="text-xs">
+                              The message this person gets.
+                            </span>
+                          </button>
+                        ) : !template && templatesReady ? (
+                          <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center">
+                            <AlertTriangle className="size-4 shrink-0" />
+                            <p className="flex-1">
+                              This template can&apos;t be used any more. It may
+                              no longer be approved by WhatsApp. Choose another
+                              one.
+                            </p>
+                            {!isEnded && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setPickingKey(step.key)}
+                              >
+                                Choose
+                              </Button>
+                            )}
+                          </div>
+                        ) : (
+                          previewFor(step)
+                        )}
+
+                        {template && slots.length > 0 && step.mappings && (
+                          <div className="space-y-2">
+                            <div>
+                              <p className="text-sm font-medium">
+                                Fill in the blanks
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                Use each person&apos;s details, or type the same
+                                text for everyone.
+                              </p>
+                            </div>
+                            <VariableMappingRows
+                              slots={slots}
+                              mappings={step.mappings}
+                              showMissing={showIssue}
+                              plainLabels
+                              onChange={(slotId, mapping) =>
+                                changeStep(step.key, {
+                                  mappings: {
+                                    ...(step.mappings || {}),
+                                    [slotId]: mapping
+                                  }
+                                })
+                              }
+                            />
+                          </div>
+                        )}
+
+                        {offerWithoutStop && (
+                          <p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                            This offer has no Stop promotions button. People who
+                            don&apos;t want offers may block or report you
+                            instead, which can hurt your number&apos;s quality.
+                          </p>
+                        )}
+
+                        {isNew && (
+                          <p className="flex gap-2 text-xs text-muted-foreground">
+                            <Info className="mt-0.5 size-3.5 shrink-0" />
+                            Goes to people still in this drip.
+                          </p>
+                        )}
+
+                        {showIssue && issue.template && step.templateId && (
+                          <p className="text-xs text-destructive">
+                            {issue.template}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                </Fragment>
+              );
+            })}
+            {!isEnded && steps.length < DRIP_MAX_STEPS ? (
+              <li className="ml-[17px] flex flex-wrap items-center gap-3 border-l-2 border-dashed border-primary/25 py-4 pl-6">
+                <Button type="button" variant="outline" onClick={addStep}>
+                  <Plus className="size-4" />
+                  Add another message
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {steps.length} of {DRIP_MAX_STEPS}
                 </span>
               </li>
-            </ol>
-          </section>
+            ) : (
+              <li
+                aria-hidden
+                className="ml-[17px] h-6 border-l-2 border-dashed border-primary/25"
+              />
+            )}
+            <li className="flex items-center gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <Flag className="size-4" />
+              </span>
+              <span className="text-sm text-muted-foreground">
+                Done. They get nothing more from this drip.
+              </span>
+            </li>
+          </ol>
+        </section>
 
-          {/* ---------- settings ---------- */}
-          <section className="space-y-5 rounded-lg bg-white p-5 shadow-xs">
-            <div className="space-y-3">
-              <div>
-                <h2 className="font-heading text-lg font-semibold">
-                  Sending hours
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Messages only go out between these hours. Anything due outside
-                  them waits for the next morning.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>From</span>
-                <Select
-                  value={String(startHour)}
-                  onValueChange={(value) => setStartHour(Number(value))}
-                >
-                  <SelectTrigger
-                    className="h-10 w-28 bg-white"
-                    aria-label="Start of sending hours"
+        {/* ---------- 3. what happens ---------- */}
+        <section
+          aria-label="What happens"
+          className="space-y-3 rounded-lg bg-white p-5 shadow-xs"
+        >
+          <h2 className="font-heading text-lg font-semibold">What happens</h2>
+          {timeline ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                If someone joins now ({formatDripTime(joinAt, timezone)}):
+              </p>
+              <ol className="space-y-2">
+                {timeline.map((entry) => (
+                  <li
+                    key={entry.step}
+                    className="flex flex-col gap-0.5 text-sm sm:flex-row sm:gap-3"
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {START_HOURS.map((hour) => (
-                      <SelectItem key={hour} value={String(hour)}>
-                        {hourLabel(hour)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <span>to</span>
-                <Select
-                  value={String(endHour)}
-                  onValueChange={(value) => setEndHour(Number(value))}
-                >
-                  <SelectTrigger
-                    className="h-10 w-28 bg-white"
-                    aria-label="End of sending hours"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {END_HOURS.map((hour) => (
-                      <SelectItem key={hour} value={String(hour)}>
-                        {hourLabel(hour)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {hoursProblem && (
-                <p className="text-xs text-destructive">{hoursProblem}</p>
-              )}
-              <div className="space-y-2 sm:max-w-sm">
-                <Label>Time zone</Label>
-                <Combobox
-                  value={timezone}
-                  onChange={(value) => value && setTimezone(value)}
-                  options={timezones}
-                  placeholder="Choose a time zone"
-                  disabled={isArchived}
-                />
-              </div>
-            </div>
-            <div className="space-y-5 border-t pt-5">
-              <div className="space-y-2 sm:max-w-md">
-                <Label>Goal: stop when they get the tag</Label>
-                <MultiSelect
-                  options={tagNames
-                    .filter((tag) => tag !== (isTagTrigger ? triggerTag : ""))
-                    .map((tag) => ({ label: tagLabel(tag), value: tag }))}
-                  value={stopTags}
-                  onChange={(next) => setStopTags(next.slice(0, MAX_GOAL_TAGS))}
-                  placeholder="No goal (optional)"
-                  disabled={isArchived}
-                />
-                <p className="text-xs text-muted-foreground">
-                  People who get one of these tags leave the drip. Good for
-                  “Purchased”.
-                </p>
-                {showOrderGoal && (
-                  <label className="flex cursor-pointer items-start gap-2 pt-1 text-sm">
-                    <Checkbox
-                      checked={stopOnOrder}
-                      onCheckedChange={(value) =>
-                        setStopOnOrder(value === true)
-                      }
-                      className="mt-0.5"
-                    />
+                    <span className="w-24 shrink-0 font-medium">
+                      Message {entry.step}
+                    </span>
                     <span>
-                      <span className="block font-medium">
-                        They place an order
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        People who buy leave the drip, and it counts as the goal
-                        reached.
+                      {formatDripTime(entry.at, timezone)}
+                      <span className="text-muted-foreground">
+                        {" · "}
+                        {entry.step === 1 && entry.delayMinutes <= 0
+                          ? "right away"
+                          : `${describeWait(entry.delayMinutes)} ${entry.step === 1 ? "after they join" : "later"}`}
+                        {entry.heldForOffer && ", a day after the last offer"}
+                        {entry.heldForHours && ", held for sending hours"}
                       </span>
                     </span>
-                  </label>
+                  </li>
+                ))}
+              </ol>
+              {firstWaitsForQuiet && (
+                <p className="text-xs text-muted-foreground">
+                  Message 1 waits until their chat has been quiet for a day, so
+                  these times can be later.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Fix the waits above to see when each message goes out.
+            </p>
+          )}
+          {exitLines.map((line) => (
+            <p key={line} className="text-sm text-muted-foreground">
+              {line}
+            </p>
+          ))}
+        </section>
+
+        {/* ---------- more options ---------- */}
+        <section className="rounded-lg bg-white shadow-xs">
+          <button
+            type="button"
+            aria-expanded={showMore}
+            onClick={() => setShowMore((open) => !open)}
+            className="flex w-full cursor-pointer items-start justify-between gap-3 p-5 text-left"
+          >
+            <span className="min-w-0">
+              <span className="block font-heading text-lg font-semibold">
+                More options
+              </span>
+              <span className="mt-0.5 block text-sm text-muted-foreground">
+                {moreSummary}
+              </span>
+            </span>
+            <ChevronDown
+              className={cn(
+                "mt-1 size-5 shrink-0 text-muted-foreground transition",
+                showMore && "rotate-180"
+              )}
+            />
+          </button>
+          {showMore && (
+            <div className="space-y-6 border-t p-5">
+              <div className="space-y-3">
+                <div>
+                  <h3 className="font-medium">Sending hours</h3>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    Messages only go out between these hours. Anything due
+                    outside them waits for the next start.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>From</span>
+                  <Select
+                    value={String(startHour)}
+                    onValueChange={(value) =>
+                      touchHours(setStartHour)(Number(value))
+                    }
+                  >
+                    <SelectTrigger
+                      className="h-10 w-28 bg-white"
+                      aria-label="Start of sending hours"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {START_HOURS.map((hour) => (
+                        <SelectItem key={hour} value={String(hour)}>
+                          {hourLabel(hour)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span>to</span>
+                  <Select
+                    value={String(endHour)}
+                    onValueChange={(value) =>
+                      touchHours(setEndHour)(Number(value))
+                    }
+                  >
+                    <SelectTrigger
+                      className="h-10 w-28 bg-white"
+                      aria-label="End of sending hours"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {END_HOURS.map((hour) => (
+                        <SelectItem key={hour} value={String(hour)}>
+                          {hourLabel(hour)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {hoursProblem ? (
+                  <p className="text-xs text-destructive">{hoursProblem}</p>
+                ) : (
+                  <p className="text-sm font-medium">
+                    {sendHoursWords(sendWindow)}
+                  </p>
                 )}
+                {!hoursProblem && isNightTime(startHour, endHour) && (
+                  <p className="flex gap-1.5 text-xs text-amber-800">
+                    <Clock className="mt-0.5 size-3.5 shrink-0" />
+                    Messages could arrive at night ({sendHoursWords(sendWindow)}
+                    ).
+                  </p>
+                )}
+                <div className="space-y-2 sm:max-w-sm">
+                  <Label>Time zone</Label>
+                  <Combobox
+                    value={timezone}
+                    onChange={(value) =>
+                      value && touchHours(setTimezone)(value)
+                    }
+                    options={timezones}
+                    placeholder="Choose a time zone"
+                    disabled={isEnded}
+                  />
+                </div>
               </div>
-              <div className="space-y-2 sm:max-w-md">
+
+              <div className="space-y-2 border-t pt-5 sm:max-w-md">
                 <Label>When they reply</Label>
                 <Select
                   value={onReply}
@@ -1139,7 +1221,7 @@ export function DripBuilder({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {ON_REPLY_OPTIONS.map((option) => (
+                    {onReplyOptions(triggerType).map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
                       </SelectItem>
@@ -1149,33 +1231,57 @@ export function DripBuilder({
                 <p className="text-xs text-muted-foreground">
                   {ON_REPLY_HELP[onReply]}
                 </p>
-                {onReply === "pause" &&
-                  STARTS_IN_A_CHAT.includes(triggerType) && (
-                    <p className="text-xs text-muted-foreground">
-                      Your first message goes once the chat has been quiet for a
-                      day.
-                    </p>
-                  )}
+                {firstWaitsForQuiet && (
+                  <p className="text-xs text-muted-foreground">
+                    Your first message goes once the chat has been quiet for a
+                    day.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2 border-t pt-5 sm:max-w-md">
+                <Label>Done early when they get a tag</Label>
+                <MultiSelect
+                  options={tagNames
+                    .filter((tag) => tag !== (isTagTrigger ? triggerTag : ""))
+                    .map((tag) => ({ label: tagLabel(tag), value: tag }))}
+                  value={stopTags}
+                  onChange={(next) => setStopTags(next.slice(0, MAX_GOAL_TAGS))}
+                  placeholder="No tag (optional)"
+                  disabled={isEnded}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Someone who gets one of these tags has reached the goal and
+                  gets nothing more. For example “Customer”.
+                </p>
+                {showOrderGoal && (
+                  <label className="flex cursor-pointer items-start gap-2 pt-1 text-sm">
+                    <Checkbox
+                      checked={stopOnOrder}
+                      onCheckedChange={(value) =>
+                        setStopOnOrder(value === true)
+                      }
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="block font-medium">
+                        Done early when they place an order
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        People who buy get nothing more, and it counts as
+                        reaching the goal.
+                      </span>
+                    </span>
+                  </label>
+                )}
               </div>
             </div>
-          </section>
-        </fieldset>
+          )}
+        </section>
+      </fieldset>
 
-        <aside className="hidden lg:block">
-          <div className="sticky top-4 space-y-2 rounded-lg bg-white p-4 shadow-xs">
-            <p className="text-sm font-medium">
-              Message {focusedIndex + 1} preview
-            </p>
-            {previewFor(steps[focusedIndex])}
-            <p className="text-xs text-muted-foreground">
-              Click a message to preview it.
-            </p>
-          </div>
-        </aside>
-      </div>
-
-      {!isArchived && (
-        <div className="sticky bottom-0 z-20 rounded-lg border bg-white/95 p-3 shadow-xs backdrop-blur">
+      {!isEnded && (
+        <div className="sticky bottom-0 z-20 mx-auto max-w-3xl rounded-lg border bg-white/95 p-3 shadow-xs backdrop-blur">
           {error && (
             <p
               role="alert"
@@ -1193,9 +1299,7 @@ export function DripBuilder({
             >
               {footerProblem ||
                 (isDraft
-                  ? isAutomatic
-                    ? "Nothing is sent until you start the drip."
-                    : "Nothing is sent until you choose who joins and start the drip."
+                  ? "Nothing is sent until you start the drip."
                   : "Changes apply to the next messages people get.")}
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
@@ -1209,9 +1313,7 @@ export function DripBuilder({
                     Save draft
                   </Button>
                   <Button isLoading={isSaving} onClick={() => attempt("next")}>
-                    {isAutomatic
-                      ? "Next: start the drip"
-                      : "Next: choose who joins"}
+                    Next: review and start
                     <ArrowRight className="size-4" />
                   </Button>
                 </>
@@ -1263,6 +1365,44 @@ export function DripBuilder({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function TriggerChoice({
+  type,
+  label,
+  help,
+  selected,
+  onSelect
+}: {
+  type: DripTriggerType;
+  label: string;
+  help: string;
+  selected: boolean;
+  onSelect: (type: DripTriggerType) => void;
+}) {
+  const Icon = TRIGGER_ICONS[type];
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={() => onSelect(type)}
+      className={cn(
+        "flex w-full cursor-pointer items-start gap-3 rounded-lg border p-3 text-left transition",
+        selected
+          ? "border-primary bg-primary/5 ring-1 ring-primary"
+          : "hover:border-primary/40"
+      )}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <Icon className="size-4" />
+      </span>
+      <span>
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-xs text-muted-foreground">{help}</span>
+      </span>
+    </button>
   );
 }
 
