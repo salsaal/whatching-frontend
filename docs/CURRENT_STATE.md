@@ -2,6 +2,16 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Safe sending, step 2: the brake
+
+- For backend 81b1193 (live 8 Dec ~17:54 UTC). Not pushed when written.
+- What it shows:
+  - Template-paused broadcasts: chip, reason, Resume, Send with another template, Cancel.
+  - Wave sending: the line and reason, plus "Waiting for the next wave".
+  - Template alerts in Analytics, linking to Templates.
+  - The drip reason, through the existing "Fix message N".
+- The re-send note in the wizard couldn't be seen in the preview, because the dev workspace can't create broadcasts.
+
 ## 2026-12-08 — Safe sending, step 1: template health
 
 - For backend 658d4b0 (live 8 Dec ~17:14 UTC). From `docs/SAFE_SENDING_PLAN.md` on backend main. Pushed as 1e105de on 8 Dec.

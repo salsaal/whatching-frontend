@@ -76,6 +76,7 @@ import {
   hasAudienceSelection,
   warningText
 } from "@/lib/broadcastAudience";
+import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
 import { isStopPromotionsLabel } from "@/lib/drips";
 import { formatCount, humanizeTemplateName } from "@/lib/displayFormat";
 import {
@@ -118,12 +119,15 @@ export function CreateBroadcastWizard({
   onOpenChange,
   initialTemplateId,
   duplicateFrom,
+  chooseNewTemplate = false,
   onCreated
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialTemplateId?: string;
   duplicateFrom?: Broadcast | null;
+  /** "Send with another template": the copy starts with none chosen. */
+  chooseNewTemplate?: boolean;
   onCreated: (broadcastId: string) => void;
 }) {
   const { can } = useCurrentMembership();
@@ -142,8 +146,16 @@ export function CreateBroadcastWizard({
     duplicateFrom?.whatsappPhoneNumberId || ""
   );
   const [templateId, setTemplateId] = useState(
-    duplicateFrom?.template?.templateId || initialTemplateId || ""
+    (chooseNewTemplate ? "" : duplicateFrom?.template?.templateId) ||
+      initialTemplateId ||
+      ""
   );
+  // The whole audience gets the copy, including people who already got
+  // the paused template: say so, with how many.
+  const alreadySent =
+    chooseNewTemplate && duplicateFrom
+      ? computeBroadcastFunnel(duplicateFrom.stats).sent
+      : 0;
   const [audience, setAudience] = useState<BroadcastAudience>(
     duplicateFrom?.audience
       ? {
@@ -573,6 +585,19 @@ export function CreateBroadcastWizard({
 
             {step === 0 && (
               <>
+                {chooseNewTemplate && duplicateFrom && (
+                  <p className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <Info className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      Choose another template for “{duplicateFrom.name}”. This
+                      goes to everyone in the audience again
+                      {alreadySent > 0
+                        ? `, including the ${formatCount(alreadySent)} ${alreadySent === 1 ? "person" : "people"} who already got “${humanizeTemplateName(duplicateFrom.template?.name || "")}”`
+                        : ""}
+                      .
+                    </span>
+                  </p>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="broadcast-name">Name</Label>
                   <Input

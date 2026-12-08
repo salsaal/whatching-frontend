@@ -198,7 +198,10 @@ export const BROADCAST_ENDPOINTS = {
   MESSAGING_LIMIT_RETRY: (broadcastId: string) =>
     `${ORGANIZATIONS_BASE}/broadcasts/${broadcastId}/messaging-limit-retry`,
   CANCEL: (broadcastId: string) =>
-    `${ORGANIZATIONS_BASE}/broadcasts/${broadcastId}/cancel`
+    `${ORGANIZATIONS_BASE}/broadcasts/${broadcastId}/cancel`,
+  /** Safe sending: resume one paused because Meta flagged its template. */
+  RESUME: (broadcastId: string) =>
+    `${ORGANIZATIONS_BASE}/broadcasts/${broadcastId}/resume`
 };
 
 export const ANALYTICS_ENDPOINTS = {

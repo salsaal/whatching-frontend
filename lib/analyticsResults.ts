@@ -9,6 +9,7 @@ import type {
   RecentBroadcast
 } from "@/client-api/types/analytics.type";
 import { describeHealthAlert } from "@/lib/analyticsFormat";
+import { TEMPLATE_ALERT_CODES } from "@/lib/broadcastSafety";
 import {
   formatCount,
   formatDayKey,
@@ -175,21 +176,36 @@ export const attentionItems = ({
   alerts.forEach((alert, index) => {
     if (!alert.message) return;
     const described = describeHealthAlert(alert);
+    // Safe sending: a flagged template is fixed on the Templates page.
+    const isTemplateAlert = Boolean(
+      alert.code && TEMPLATE_ALERT_CODES.has(alert.code)
+    );
     items.push({
       key: `alert-${alert.code || "meta"}-${index}`,
       subject: alert.displayPhoneNumber || undefined,
       text: described.text,
-      action: described.actionUrl
-        ? {
-            href: described.actionUrl,
-            label: described.actionLabel || "Open in Meta",
-            external: true
-          }
-        : undefined
+      action: isTemplateAlert
+        ? { href: "/templates", label: "Open templates" }
+        : described.actionUrl
+          ? {
+              href: described.actionUrl,
+              label: described.actionLabel || "Open in Meta",
+              external: true
+            }
+          : undefined
     });
   });
 
   for (const broadcast of broadcasts) {
+    if (broadcast.status === "paused_template") {
+      items.push({
+        key: `paused-template-${broadcast.id}`,
+        subject: broadcast.name,
+        text: "Paused because Meta flagged its template. Resume it, or send it with another template.",
+        action: { href: `/broadcasts/${broadcast.id}`, label: "Open broadcast" }
+      });
+      continue;
+    }
     if (broadcast.status !== "paused_limit") continue;
     const retry = broadcast.messagingLimitRetry;
     const resumes =

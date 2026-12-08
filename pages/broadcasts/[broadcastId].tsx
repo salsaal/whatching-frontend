@@ -17,6 +17,7 @@ import {
   Search,
   ShieldAlert,
   Users,
+  Waves,
   XCircle
 } from "lucide-react";
 import Link from "next/link";
@@ -38,6 +39,8 @@ import {
   EstimatedAudience,
   StartBroadcastDialog,
   messagingLimitResumeText,
+  sendWithAnotherTemplateHref,
+  useResumeTemplatePaused,
   useRetryConsent
 } from "@/components/broadcasts/BroadcastActions";
 import { PermissionGate } from "@/components/common/NoAccess";
@@ -93,6 +96,13 @@ import {
   mappingsFromComponents,
   resolvePreviewValues
 } from "@/lib/templateVariables";
+import {
+  isSendingInWaves,
+  isTemplatePaused,
+  waitingLabel,
+  waitingSub,
+  wavesLine
+} from "@/lib/broadcastSafety";
 import { cn } from "@/lib/utils";
 
 const RECIPIENTS_PAGE_SIZE = 50;
@@ -287,6 +297,7 @@ function BroadcastDetailsPageContent() {
   const failureReasons = firstPage?.failureReasons || [];
   const warnings = firstPage?.warnings || [];
   const { consent, isConsenting, isPaused } = useRetryConsent();
+  const { resume, isResuming } = useResumeTemplatePaused();
 
   const { data: templateData } = useQuery({
     queryKey: ["template-detail", "meta", broadcast?.template?.templateId],
@@ -511,6 +522,29 @@ function BroadcastDetailsPageContent() {
                       Retry unfinished
                     </Button>
                   )}
+                  {actions?.canResumeTemplate && (
+                    <>
+                      <Button
+                        isLoading={isResuming(broadcast._id)}
+                        disabled={isPaused}
+                        onClick={() => resume(broadcast._id)}
+                      >
+                        <PlayCircle className="size-4" />
+                        Resume
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          router.push(
+                            sendWithAnotherTemplateHref(broadcast._id)
+                          )
+                        }
+                      >
+                        <Copy className="size-4" />
+                        Send with another template
+                      </Button>
+                    </>
+                  )}
                   {actions?.canCancel && (
                     <Button
                       variant="outline"
@@ -534,6 +568,33 @@ function BroadcastDetailsPageContent() {
                 </div>
               </div>
 
+              {/* Safe sending: paused for its template, or going out in waves. */}
+              {isTemplatePaused(broadcast) && (
+                <div className="mt-4 flex gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                  <PauseCircle className="mt-0.5 size-4 shrink-0" />
+                  <div className="space-y-1">
+                    <p>
+                      {broadcast.safety?.templatePause?.reason ||
+                        "Meta flagged this broadcast's template, so it's paused to protect your number."}
+                    </p>
+                    <p className="text-xs">
+                      Nobody else gets it until you resume. Your other
+                      broadcasts keep sending.
+                    </p>
+                  </div>
+                </div>
+              )}
+              {isSendingInWaves(broadcast) && (
+                <div className="mt-4 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  <Waves className="mt-0.5 size-4 shrink-0" />
+                  <div className="space-y-1">
+                    <p className="font-medium">{wavesLine(broadcast)}</p>
+                    {broadcast.safety?.slow?.reason && (
+                      <p>{broadcast.safety.slow.reason}</p>
+                    )}
+                  </div>
+                </div>
+              )}
               {messagingLimitResumeText(broadcast) && (
                 <div className="mt-4 flex gap-2 rounded-md border bg-muted/40 p-3 text-sm">
                   <PauseCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -599,9 +660,9 @@ function BroadcastDetailsPageContent() {
               />
               {funnel.waiting > 0 && (
                 <KpiCard
-                  label="Waiting to retry"
+                  label={waitingLabel(broadcast)}
                   value={formatCount(funnel.waiting)}
-                  sub="Retried automatically"
+                  sub={waitingSub(broadcast)}
                   icon={RotateCcw}
                   tone="amber"
                 />
@@ -737,7 +798,9 @@ function BroadcastDetailsPageContent() {
                           : "bg-muted text-muted-foreground hover:text-foreground"
                       )}
                     >
-                      {filter.label}
+                      {filter.value === "deferred"
+                        ? waitingLabel(broadcast)
+                        : filter.label}
                     </button>
                   ))}
                 </div>

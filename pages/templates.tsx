@@ -119,7 +119,8 @@ const ACTIVE_BROADCAST_STATUSES = [
   "scheduled",
   "processing",
   "in_progress",
-  "paused_limit"
+  "paused_limit",
+  "paused_template"
 ];
 
 const isMergeKey = (value: string | undefined): value is string =>

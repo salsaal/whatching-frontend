@@ -3,6 +3,7 @@ import { BROADCAST_ENDPOINTS } from "../endpoints";
 import {
   BroadcastAudience,
   BroadcastResponse,
+  BroadcastResumeResponse,
   BroadcastRetryResponse,
   BroadcastListParams,
   BroadcastsResponse,
@@ -83,6 +84,16 @@ export const cancelBroadcast = async (
 ): Promise<ApiResponse> => {
   const res = await api.post<ApiResponse>(
     BROADCAST_ENDPOINTS.CANCEL(broadcastId)
+  );
+  return res.data;
+};
+
+/** Resume a broadcast paused because Meta flagged its template. */
+export const resumeTemplatePausedBroadcast = async (
+  broadcastId: string
+): Promise<BroadcastResumeResponse> => {
+  const res = await api.post<BroadcastResumeResponse>(
+    BROADCAST_ENDPOINTS.RESUME(broadcastId)
   );
   return res.data;
 };

@@ -285,3 +285,26 @@ describe("a number whose WhatsApp connection ended", () => {
     ).toBe("/overview");
   });
 });
+
+describe("a drip paused because people block a message's template", () => {
+  it("names the message and offers Fix message 2", async () => {
+    show(
+      drip({
+        status: "paused",
+        state: "needs_fix",
+        pausedBy: "system",
+        pausedReason: "template_low_quality",
+        pausedStep: 2,
+        pausedReasonText:
+          "Many people are blocking or reporting the template for message 2, so this drip is paused to protect your number. Choose another template for it, or resume when Meta rates it green again."
+      })
+    );
+    expect(
+      await screen.findByText(
+        /blocking or reporting the template for message 2/
+      )
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Fix message 2/ }));
+    expect(await screen.findByText("Builder at message 2")).toBeTruthy();
+  });
+});

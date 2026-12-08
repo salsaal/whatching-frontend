@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   cancelBroadcast,
   consentToBroadcastMessagingLimitRetry,
+  resumeTemplatePausedBroadcast,
   previewBroadcastAudienceCount,
   startBroadcast
 } from "@/client-api/functions/broadcasts";
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/dialog";
 import { describeAudience, warningText } from "@/lib/broadcastAudience";
 import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
+import { localizeUtcTimes } from "@/lib/broadcastSafety";
 import { formatCount, formatDateTime } from "@/lib/displayFormat";
 import { isBroadcastSending } from "@/lib/statusPresentation";
 import { cn } from "@/lib/utils";
@@ -359,6 +361,37 @@ export function useRetryConsent() {
   return { consent: mutate, isConsenting: isPending, isPaused };
 }
 
+/** Resume a broadcast paused because Meta flagged its template. */
+export function useResumeTemplatePaused() {
+  const queryClient = useQueryClient();
+  const isPaused = useWorkspacePaused();
+  const { mutate, isPending, variables } = useMutation({
+    mutationFn: resumeTemplatePausedBroadcast,
+    meta: { showToast: false },
+    onSuccess: async (response) => {
+      toast.success(response.message);
+      await queryClient.invalidateQueries({ queryKey: ["broadcasts"] });
+      await queryClient.invalidateQueries({ queryKey: ["broadcast-detail"] });
+    },
+    // 409: Meta still has it paused; the server's words, in local time.
+    onError: (failure) =>
+      toast.error(
+        localizeUtcTimes(
+          errorMessage(failure, "Couldn't resume this broadcast.")
+        )
+      )
+  });
+  return {
+    resume: mutate,
+    isResuming: (broadcastId: string) => isPending && variables === broadcastId,
+    isPaused
+  };
+}
+
+/** Where "Send with another template" goes: a copy, picking a template. */
+export const sendWithAnotherTemplateHref = (broadcastId: string) =>
+  `/broadcasts?duplicate=${broadcastId}&otherTemplate=1`;
+
 /**
  * Paused at Meta's daily limit with the retry approved: when it resumes.
  * Null otherwise.
@@ -379,8 +412,13 @@ export const broadcastActionsFor = (broadcast: Broadcast) => {
     canStart: status === "draft",
     canDiscard: status === "draft",
     canCancelSchedule: status === "scheduled",
-    canCancel: isBroadcastSending(status) || status === "paused_limit",
+    canCancel:
+      isBroadcastSending(status) ||
+      status === "paused_limit" ||
+      status === "paused_template",
     canDuplicate: ["completed", "failed", "canceled"].includes(status),
+    // Safe sending: resume once Meta's happy again, or send another template.
+    canResumeTemplate: status === "paused_template",
     needsRetryConsent:
       status === "paused_limit" &&
       broadcast.messagingLimitRetry?.status === "awaiting_consent"

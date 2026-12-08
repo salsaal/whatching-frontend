@@ -119,6 +119,9 @@ export const broadcastStatusPresentation = (
       return { label: "Sending", tone: "green", live: true };
     case "paused_limit":
       return { label: "Paused · messaging limit", tone: "orange" };
+    // Safe sending: Meta flagged its template; it waits for Resume.
+    case "paused_template":
+      return { label: "Paused: template flagged", tone: "red" };
     case "completed":
       return { label: "Completed", tone: "green" };
     case "failed":

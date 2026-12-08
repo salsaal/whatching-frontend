@@ -36,7 +36,9 @@ import {
   broadcastSenderLabel,
   CancelBroadcastDialog,
   retryingPillClass,
+  sendWithAnotherTemplateHref,
   StartBroadcastDialog,
+  useResumeTemplatePaused,
   useRetryConsent
 } from "@/components/broadcasts/BroadcastActions";
 import { CreateBroadcastWizard } from "@/components/broadcasts/CreateBroadcastWizard";
@@ -67,6 +69,7 @@ import {
 } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
+import { isSendingInWaves, isTemplatePaused } from "@/lib/broadcastSafety";
 import { formatRelative, formatWhen } from "@/lib/displayFormat";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -79,11 +82,12 @@ const statusTabs: Array<{ value: string; label: string; server?: string }> = [
   { value: "all", label: "All" },
   { value: "draft", label: "Drafts", server: "draft" },
   { value: "scheduled", label: "Scheduled", server: "scheduled" },
-  // A broadcast paused at the messaging limit is still mid-send.
+  // A broadcast paused at the messaging limit, or for a flagged template,
+  // is still mid-send.
   {
     value: "sending",
     label: "Sending",
-    server: "in_progress,processing,paused_limit"
+    server: "in_progress,processing,paused_limit,paused_template"
   },
   { value: "completed", label: "Completed", server: "completed" },
   { value: "ended", label: "Failed/Cancelled", server: "failed,canceled" }
@@ -236,6 +240,7 @@ function BroadcastsPageContent() {
     return Array.from(unique.values());
   }, [data?.pages]);
   const { consent, isConsenting, isPaused } = useRetryConsent();
+  const { resume, isResuming } = useResumeTemplatePaused();
 
   useEffect(() => {
     const sentinel = loadMoreRef.current;
@@ -308,6 +313,18 @@ function BroadcastsPageContent() {
             Retry
           </Button>
         )}
+        {actions.canResumeTemplate && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isPaused}
+            isLoading={isResuming(broadcast._id)}
+            onClick={() => resume(broadcast._id)}
+          >
+            <PlayCircle className="size-4" />
+            Resume
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -337,6 +354,20 @@ function BroadcastsPageContent() {
               >
                 <Copy className="size-4" />
                 Duplicate
+              </DropdownMenuItem>
+            )}
+            {actions.canResumeTemplate && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  router.push(
+                    sendWithAnotherTemplateHref(broadcast._id),
+                    undefined,
+                    { shallow: true }
+                  )
+                }
+              >
+                <Copy className="size-4" />
+                Send with another template
               </DropdownMenuItem>
             )}
             {actions.canDiscard && (
@@ -566,11 +597,19 @@ function BroadcastsPageContent() {
                                 status={broadcast.status}
                                 scheduledAt={broadcast.scheduledAt}
                               />
-                              {(broadcast.stats?.deferredRecipients || 0) >
-                                0 && (
+                              {/* The paused chip says it already. */}
+                              {isSendingInWaves(broadcast) ? (
                                 <span className={retryingPillClass}>
-                                  Retrying
+                                  Sending in waves
                                 </span>
+                              ) : (
+                                !isTemplatePaused(broadcast) &&
+                                (broadcast.stats?.deferredRecipients || 0) >
+                                  0 && (
+                                  <span className={retryingPillClass}>
+                                    Retrying
+                                  </span>
+                                )
                               )}
                             </div>
                           </td>
@@ -666,6 +705,9 @@ function BroadcastsPageContent() {
           onOpenChange={closeWizard}
           initialTemplateId={linkedTemplateId || undefined}
           duplicateFrom={duplicateId ? duplicateData?.data.broadcast : null}
+          chooseNewTemplate={
+            Boolean(duplicateId) && router.query.otherTemplate === "1"
+          }
           onCreated={(broadcastId) => {
             setIsWizardOpen(false);
             router.push(`/broadcasts/${broadcastId}`);

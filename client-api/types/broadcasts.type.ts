@@ -5,7 +5,24 @@ export type BroadcastStatus =
   | "completed"
   | "failed"
   | "canceled"
+  | "paused_limit"
+  /** Paused because Meta flagged its template (safe sending, step 2). */
+  | "paused_template"
   | string;
+
+/** Safe sending (backend 81b1193): why it's paused, or going out in waves. */
+export interface BroadcastSafety {
+  templatePause?: { at: string; reason: string; state: string } | null;
+  /** Going out in waves; check `since`, not just that `slow` is there. */
+  slow?: {
+    since?: string | null;
+    reason?: string | null;
+    waveSize?: number;
+    everyMinutes?: number;
+    wave?: number;
+    nextWaveAt?: string | null;
+  } | null;
+}
 
 export interface BroadcastTemplateSummary {
   templateId: string;
@@ -65,6 +82,7 @@ export interface Broadcast {
     lastFailureMessage?: string;
   };
   retryOnRecipientEngagementLimit?: boolean;
+  safety?: BroadcastSafety | null;
   /**
    * "Retry after a Meta messaging-limit pause": the server approves each
    * pause at once, for the end of Meta's 24-hour window.
@@ -210,6 +228,13 @@ export interface StartBroadcastResponse {
     scheduledLocalTime: string | null;
     warnings: Array<string | { code?: string; message?: string }>;
   };
+}
+
+export interface BroadcastResumeResponse {
+  status: string;
+  /** "Resumed. The rest of this broadcast is going out now." or the waves line. */
+  message: string;
+  data: { broadcastId: string; broadcastStatus: BroadcastStatus };
 }
 
 export interface BroadcastRetryResponse {

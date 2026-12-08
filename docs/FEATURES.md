@@ -283,6 +283,18 @@ Preview is intentionally not shown for control blocks such as the follower check
 - Broadcast wizard: on Review & send, a low, very low or paused template's line shows above Send. It doesn't block.
 - Drips: a message whose template is low or very low shows the line under it. A paused template says it's paused, with the time, instead of "can't be used any more".
 
+## Safe sending, step 2 (the brake)
+
+- Backend 81b1193: a flagged template pauses or slows only what uses it. Helpers are in `lib/broadcastSafety.ts`.
+- **Template paused** (`paused_template`): the chip "Paused: template flagged", and `safety.templatePause.reason` shown as is, with "Nobody else gets it until you resume. Your other broadcasts keep sending."
+  - Actions: **Resume** (`POST /broadcasts/:id/resume`; the server's message on 202, and its 409 text with "until about 13:00 UTC" shown in the viewer's time), **Send with another template** (`/broadcasts?duplicate=<id>&otherTemplate=1`: a copy with no template chosen, saying how many people already got the first one), and Cancel.
+  - It shows under the Sending filter, and counts as in use on Templates.
+- **Waves** (`safety.slow.since` set while sending): "Sending in waves to protect your number · next wave at 6:40 pm" (no time after the last wave) plus `safety.slow.reason`.
+  - The list shows a "Sending in waves" pill instead of "Retrying".
+- **Waiting contacts:** `deferredRecipients` are labelled "Waiting for the next wave" (waves), "Waiting until you resume" (paused), or "Waiting to retry" (otherwise), on the card and the recipient filter.
+- **Analytics, Needs attention:** `TEMPLATE_PAUSED_BY_META` and `TEMPLATE_QUALITY_LOW` link to Templates, and a template-paused broadcast gets its own line with "Open broadcast". Overview doesn't load the workspace's Meta alerts.
+- **Drips:** `template_low_quality` pauses name the message, and "Fix message N" opens it, like the other template reasons.
+
 ## Store (WooCommerce order messages)
 
 - `/store` and `/store/woocommerce/return`, backed by `/organizations/stores` (`client-api/functions/stores.ts`). Spec: the backend's `docs/STORE_FRONTEND_SPEC.md`.
