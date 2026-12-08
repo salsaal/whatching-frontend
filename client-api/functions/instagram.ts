@@ -17,7 +17,10 @@ import {
   InstagramCommentRuleResponse,
   InstagramCommentRulesResponse,
   InstagramConnectResponse,
+  InstagramActivityResponse,
   InstagramMediaResponse,
+  InstagramMediaSyncResponse,
+  InstagramOverviewResponse,
   InstagramStatusResponse,
   InstagramSyncResponse
 } from "../types/instagram.type";
@@ -97,10 +100,7 @@ export const getInstagramMedia = async (
 
 export const syncInstagramMedia = async (
   params: { limit?: number; after?: string } = {}
-): Promise<{
-  status: string;
-  data: { synced: number; paging: Record<string, unknown> | null };
-}> => {
+): Promise<InstagramMediaSyncResponse> => {
   const res = await api.post(INSTAGRAM_ENDPOINTS.MEDIA_SYNC, undefined, {
     params: compactParams(params)
   });
@@ -335,6 +335,26 @@ export const getInstagramAutomationLogs = async (
 ): Promise<InstagramAutomationLogsResponse> => {
   const res = await api.get<InstagramAutomationLogsResponse>(
     INSTAGRAM_ENDPOINTS.AUTOMATION_LOGS,
+    { params: compactParams(params) }
+  );
+  return res.data;
+};
+
+/** Instagram Home: connection state and this week's counts. */
+export const getInstagramOverview =
+  async (): Promise<InstagramOverviewResponse> => {
+    const res = await api.get<InstagramOverviewResponse>(
+      INSTAGRAM_ENDPOINTS.OVERVIEW
+    );
+    return res.data;
+  };
+
+/** What the automation did, newest first; `before` is the last nextBefore. */
+export const getInstagramActivity = async (
+  params: { type?: "comments" | "dms"; before?: string; limit?: number } = {}
+): Promise<InstagramActivityResponse> => {
+  const res = await api.get<InstagramActivityResponse>(
+    INSTAGRAM_ENDPOINTS.ACTIVITY,
     { params: compactParams(params) }
   );
   return res.data;

@@ -164,7 +164,7 @@ import { ContactAvatar } from "@/components/inbox/ContactAvatar";
 import { ContactDrips } from "@/components/drips/ContactDrips";
 import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
 import { isStopPromotionsLabel } from "@/lib/drips";
-import { INSTAGRAM_WINDOW_CLOSED_TEXT } from "@/lib/instagram";
+import { commentReplyOf, INSTAGRAM_WINDOW_CLOSED_TEXT } from "@/lib/instagram";
 import { useWorkspacePaused } from "@/lib/workspacePause";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -953,6 +953,8 @@ function MessageBubble({
     message.direction === "system" || message.senderRole === "system";
   const fromPhone =
     isOutbound && Boolean(message.payload?.sentFromWhatsAppBusinessApp);
+  // A comment reply's private message (backend bd9fbb7).
+  const commentReply = isOutbound ? commentReplyOf(message.payload) : null;
   const isEdited = Boolean(message.payload?.edited);
   const isDeleted = Boolean(message.payload?.revoked);
   const stickerUrl =
@@ -1310,6 +1312,19 @@ function MessageBubble({
             <span className="mr-1 inline-flex items-center gap-0.5">
               <Smartphone className="size-3" aria-hidden />
               From your phone
+            </span>
+          )}
+          {commentReply && (
+            <span
+              className="mr-1 inline-flex items-center gap-0.5"
+              title={
+                commentReply.ruleName
+                  ? `Sent by the comment reply “${commentReply.ruleName}”`
+                  : undefined
+              }
+            >
+              <MessageCircle className="size-3" aria-hidden />
+              About their comment
             </span>
           )}
           {isEdited && <span className="mr-1">Edited</span>}

@@ -130,6 +130,8 @@ import {
   newNodeId,
   newTriggerKey,
   nextBlockName,
+  ONE_BLOCK_STARTS,
+  START_LABELS,
   assignOptionIds,
   wireHandles
 } from "./instagramFlow";
@@ -1062,14 +1064,14 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     [readOnly, setEdges, setNodes]
   );
 
-  // Main menu and welcome message belong to one block each: picking one
-  // here takes it from the block that had it.
+  // Main menu, welcome message, story mention and comment answer belong to
+  // one block each: picking one here takes it from the block that had it.
   const setStart = (nodeId: string, start: IgStart | undefined) => {
     if (readOnly) return;
     const node = nodesRef.current.find((item) => item.id === nodeId);
     if (!node || isMainMenu(node.data)) return;
     const previousOwner =
-      start === "default" || start === "first_dm"
+      start && ONE_BLOCK_STARTS.has(start)
         ? nodesRef.current.find(
             (item) => item.id !== nodeId && item.data.triggerType === start
           )
@@ -1089,7 +1091,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       toast.info(
         start === "default"
           ? `"${node.data.label}" is the main menu now, instead of "${previousOwner.data.label}".`
-          : `"${node.data.label}" is the welcome message now. "${previousOwner.data.label}" is only reached from other blocks.`
+          : `"${node.data.label}" is the ${START_LABELS[start as IgStart].toLowerCase()} block now. "${previousOwner.data.label}" is only reached from other blocks.`
       );
     }
   };
@@ -1580,7 +1582,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
           <MobileMenuButton className="-ml-2" />
           <Button asChild variant="ghost" size="sm" className="cursor-pointer">
             <Link
-              href="/instagram?tab=canvas"
+              href="/instagram?tab=dms"
               className="flex items-center gap-1.5"
             >
               <ArrowLeft className="size-4" />

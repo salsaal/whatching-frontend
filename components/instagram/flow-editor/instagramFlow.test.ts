@@ -327,3 +327,67 @@ describe("describeInstagramEntryPoint", () => {
     ).toBe("Check: if the person follows you");
   });
 });
+
+describe("story mention and comment answer starts", () => {
+  it("names them and says how people get there", async () => {
+    const { START_LABELS, describeInstagramEntryPoint, ONE_BLOCK_STARTS } =
+      await import("./instagramFlow");
+    expect(START_LABELS.story_mention).toBe("Story mention");
+    expect(START_LABELS.comment_private_reply_opened).toBe("Comment answer");
+    expect(describeInstagramEntryPoint({ kind: "story_mention" })).toBe(
+      "Someone mentions you in their story"
+    );
+    expect(describeInstagramEntryPoint({ kind: "comment_reply" })).toBe(
+      "They answer the private message about their comment"
+    );
+    expect(ONE_BLOCK_STARTS.has("story_mention")).toBe(true);
+    expect(ONE_BLOCK_STARTS.has("comment_private_reply_opened")).toBe(true);
+    expect(ONE_BLOCK_STARTS.has("keyword")).toBe(false);
+  });
+
+  it("keeps the starts when a flow is loaded and saved", async () => {
+    const { loadFlow, buildDraftState } = await import("./instagramFlow");
+    const flow = loadFlow({
+      version: 1,
+      nodes: [
+        {
+          id: "a",
+          data: {
+            name: "Menu",
+            triggerType: "default",
+            blockType: "send_text",
+            content: { text: "Hi" }
+          }
+        },
+        {
+          id: "b",
+          data: {
+            name: "Mention",
+            triggerType: "story_mention",
+            blockType: "send_text",
+            content: { text: "Thanks 💚" }
+          }
+        },
+        {
+          id: "c",
+          data: {
+            name: "After comment",
+            triggerType: "comment_private_reply_opened",
+            blockType: "send_text",
+            content: { text: "Sizes?" }
+          }
+        }
+      ],
+      edges: []
+    });
+    expect(flow.nodes.map((node) => node.data.triggerType)).toEqual([
+      "default",
+      "story_mention",
+      "comment_private_reply_opened"
+    ]);
+    const saved = buildDraftState(flow.nodes, flow.edges);
+    expect(
+      saved.nodes.map((node) => node.data?.triggerType ?? node.triggerType)
+    ).toEqual(["default", "story_mention", "comment_private_reply_opened"]);
+  });
+});

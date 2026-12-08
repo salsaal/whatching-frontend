@@ -2,9 +2,24 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-08 — Instagram Home, comment replies and new flow starts
+
+- For backend d9af40f + bd9fbb7 + 6cad4af (live 8 Dec ~14:22 UTC). Built to the review's structure: Home · Comments · DMs · Settings. Not pushed when written.
+- **Home:**
+  - health, with Reconnect / Check again
+  - last activity
+  - Comment replies / DM assistant / AI replies cards with this week's numbers
+  - Recent activity with filters and Show more
+- **Comments:** per-rule numbers, and a guided form (posts, words, reply and other versions, private message with the carry-on tip, "Answer the same person", live preview, overlap warning).
+- **Picker:** "Get older posts".
+- **DM editor:** Story mention and Answer to a comment message starts.
+- **Inbox:** "About their comment" on comment-reply messages.
+- **Profile and Posts** are no longer tabs. The connection card and the picker cover them, and old links still open the right tab.
+- **Open chat** goes to the inbox search by username, because activity items have no contact id (asked for).
+
 ## 2026-12-08 — Instagram: app-only fixes from the review
 
-- From the Instagram UX review (`instagram-review.md`, shared with the backend session) and the owner's 8 Dec decisions. Not pushed when written.
+- From the Instagram UX review (`instagram-review.md`, shared with the backend session) and the owner's 8 Dec decisions. Pushed as 0c21578 on 8 Dec.
 - Fixed:
   - Reel tiles showed blank (thumbnail picture inside a `<video>`).
   - A reply switched on with no text could be saved.

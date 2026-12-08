@@ -49,7 +49,21 @@ export const FOLLOW_OUTPUTS = [
 ] as const;
 
 /** How a block starts. Undefined: only from other blocks. */
-export type IgStart = "default" | "first_dm" | "keyword" | "story_reply";
+export type IgStart =
+  | "default"
+  | "first_dm"
+  | "keyword"
+  | "story_reply"
+  | "story_mention"
+  | "comment_private_reply_opened";
+
+/** Starts only one block per flow can have (the server says so too). */
+export const ONE_BLOCK_STARTS = new Set<IgStart>([
+  "default",
+  "first_dm",
+  "story_mention",
+  "comment_private_reply_opened"
+]);
 
 export interface IgNodeData extends Record<string, unknown> {
   /** The block's name (saved as `name`). */
@@ -57,7 +71,7 @@ export interface IgNodeData extends Record<string, unknown> {
   blockType: InstagramBlockType;
   /** Set once when the block is made; never shown or derived from the name. */
   triggerKey: string;
-  triggerType?: IgStart | "comment_private_reply_opened";
+  triggerType?: IgStart;
   keywords: string[];
   content: InstagramCanvasContent;
   actions: InstagramCanvasAction[];
@@ -136,7 +150,9 @@ export const START_LABELS: Record<IgStart, string> = {
   default: "Main menu",
   first_dm: "Welcome",
   keyword: "Keyword",
-  story_reply: "Story reply"
+  story_reply: "Story reply",
+  story_mention: "Story mention",
+  comment_private_reply_opened: "Comment answer"
 };
 
 export const startOf = (data: Pick<IgNodeData, "triggerType">) =>
@@ -951,6 +967,10 @@ export const describeInstagramEntryPoint = (entry: InstagramFlowEntryPoint) => {
       return entry.keywords.length
         ? `Replies to your stories containing ${quoteList(entry.keywords)}`
         : "Replies to your stories";
+    case "story_mention":
+      return "Someone mentions you in their story";
+    case "comment_reply":
+      return "They answer the private message about their comment";
     case "ai":
       return "AI replies can send people here";
     case "option":

@@ -81,7 +81,10 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
     queryFn: getInstagramAutomationSettings,
     enabled: Boolean(orgId)
   });
-  const canvases = data?.data.canvases || [];
+  // The flow that's switched on comes first: it's the DM assistant.
+  const canvases = [...(data?.data.canvases || [])].sort(
+    (a, b) => Number(b.status === "active") - Number(a.status === "active")
+  );
   const automationEnabled =
     settingsData?.data.settings.isAutomationEnabled !== false;
   const activeFlow = canvases.find((canvas) => canvas.status === "active");
@@ -155,10 +158,13 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="font-heading text-2xl font-semibold">
-                Instagram flows
+                DM assistant
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Only one flow answers your Instagram messages at a time.
+              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                A flow answers people who message{" "}
+                {username ? `@${username}` : "your Instagram"}: a main menu,
+                keywords, story replies, story mentions and answers to your
+                comment messages. Only one flow is switched on at a time.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

@@ -8,6 +8,13 @@ export interface InstagramAlert {
   lastTriggeredAt?: string;
 }
 
+/** One plain answer to "is Instagram working?" (backend d9af40f). */
+export type InstagramHealth =
+  | "working"
+  | "needs_attention"
+  | "needs_reconnect"
+  | "not_connected";
+
 export interface InstagramConfig {
   pageId: string | null;
   igBusinessAccountId: string | null;
@@ -27,6 +34,12 @@ export interface InstagramConfig {
   lastHealthCheckAt: string | null;
   /** Problems Instagram reported, e.g. a token that needs reconnecting. */
   activeAlerts?: InstagramAlert[];
+  health?: InstagramHealth;
+  /** A plain sentence; null when working. Shown as is. */
+  healthText?: string | null;
+  webhookSubscribedAt?: string | null;
+  /** When Instagram last sent this account anything (every 10 min at most). */
+  lastEventAt?: string | null;
 }
 
 export interface InstagramStatusResponse {
@@ -100,6 +113,7 @@ export type InstagramTriggerType =
   | "first_dm"
   | "keyword"
   | "story_reply"
+  | "story_mention"
   | "comment_private_reply_opened"
   | "manual_start";
 
@@ -347,6 +361,8 @@ export type InstagramFlowEntryPoint =
   | { kind: "welcome" }
   | { kind: "keyword"; keywords: string[] }
   | { kind: "story_reply"; keywords: string[] }
+  | { kind: "story_mention" }
+  | { kind: "comment_reply" }
   | { kind: "ai" }
   | {
       kind: "option";
@@ -422,10 +438,18 @@ export interface InstagramCommentRule {
   keywordMode: "any" | "all";
   keywords: string[];
   publicReplyText?: string;
+  /** 0–2 more versions; one of all of them is picked at random. */
+  publicReplyAlternatives?: string[];
   privateReplyText?: string;
   sendPublicReply: boolean;
   sendPrivateReply: boolean;
   cooldownSeconds: number;
+  /** This week, from the automation log. */
+  stats?: {
+    repliesThisWeek: number;
+    failedThisWeek: number;
+    lastRepliedAt: string | null;
+  };
   createdAt?: string;
   updatedAt?: string;
 }
@@ -438,6 +462,7 @@ export interface InstagramCommentRulePayload {
   keywordMode?: "any" | "all";
   keywords?: string[];
   publicReplyText?: string;
+  publicReplyAlternatives?: string[];
   privateReplyText?: string;
   sendPublicReply?: boolean;
   sendPrivateReply?: boolean;
@@ -520,5 +545,67 @@ export interface InstagramAutomationLogsResponse {
   data: {
     logs: InstagramAutomationLog[];
     pagination: InstagramPagination;
+  };
+}
+
+/** Instagram Home: connection state and this week's counts. */
+export interface InstagramOverview {
+  health: InstagramHealth;
+  healthText: string | null;
+  lastEventAt: string | null;
+  comments: {
+    rulesOn: number;
+    repliesThisWeek: number;
+    failedThisWeek: number;
+  };
+  dms: { on: boolean; flowName: string | null; chatsAnsweredThisWeek: number };
+  ai: { on: boolean; repliesThisWeek: number };
+}
+
+export interface InstagramOverviewResponse {
+  status: string;
+  data: { overview: InstagramOverview };
+}
+
+export type InstagramActivityStatus =
+  | "done"
+  | "failed"
+  | "skipped"
+  | "in_progress";
+
+/** One thing the automation did; `text` is a ready plain sentence. */
+export interface InstagramActivityItem {
+  id: string;
+  kind: "comment" | "dm";
+  at: string;
+  status: InstagramActivityStatus;
+  text: string;
+  /** What they commented. */
+  comment: string | null;
+  person: { username?: string | null; name?: string | null } | null;
+  post: {
+    mediaId: string;
+    caption: string | null;
+    thumbnailUrl: string | null;
+    permalink: string | null;
+  } | null;
+  rule: { id: string; name: string | null } | null;
+  conversationId: string | null;
+  /** DMs: what the bot sent. */
+  preview?: string | null;
+}
+
+export interface InstagramActivityResponse {
+  status: string;
+  data: { items: InstagramActivityItem[]; nextBefore: string | null };
+}
+
+/** Get latest posts: up to about 500 posts; hasMore when Instagram has more. */
+export interface InstagramMediaSyncResponse {
+  status: string;
+  data: {
+    synced: number;
+    hasMore?: boolean;
+    paging?: { cursors?: { after?: string } } | null;
   };
 }

@@ -1,10 +1,14 @@
 // Instagram page: plain words for posts, connecting and comment replies.
 
 import type {
+  InstagramActivityStatus,
+  InstagramCommentRule,
   InstagramCommentRulePayload,
+  InstagramConfig,
+  InstagramHealth,
   InstagramMedia
 } from "@/client-api/types/instagram.type";
-import { formatWhen } from "@/lib/displayFormat";
+import { formatCount, formatWhen } from "@/lib/displayFormat";
 
 /** "Photo", "Reel", "Video", "Carousel", never Instagram's codes. */
 export const mediaTypeLabel = (
@@ -38,7 +42,9 @@ const CONNECT_WARNING_TEXT: Record<string, string> = {
   instagram_login_profile_lookup_failed:
     "Connected. Instagram didn't send your profile details yet; use Refresh profile in a minute.",
   instagram_webhook_subscription_failed:
-    "Connected, but Instagram didn't confirm it will send new messages. If messages don't arrive, connect again."
+    "Connected, but Instagram didn't confirm it will send new messages. If messages don't arrive, connect again.",
+  instagram_missing_permissions:
+    "Instagram didn't give Whatching access to everything it needs. Reconnect and allow every permission Whatching asks for."
 };
 
 /** A warning after connecting, in plain words (the server's are Meta's). */
@@ -114,4 +120,154 @@ export const DISCONNECT_TEXT =
 
 /** The inbox note once Instagram's reply window has passed. */
 export const INSTAGRAM_WINDOW_CLOSED_TEXT =
-  "Instagram only lets you reply within 24 hours of their last message.";
+  "Instagram only lets you reply within 24 hours of their last message. You can reply again when they message you.";
+
+// ---------------------------------------------------------------------------
+// Connection health (backend d9af40f)
+// ---------------------------------------------------------------------------
+
+export const HEALTH_LABELS: Record<
+  InstagramHealth,
+  { label: string; className: string }
+> = {
+  working: { label: "Working", className: "bg-emerald-50 text-emerald-800" },
+  needs_attention: {
+    label: "Needs attention",
+    className: "bg-amber-50 text-amber-900"
+  },
+  needs_reconnect: {
+    label: "Reconnect needed",
+    className: "bg-red-50 text-red-800"
+  },
+  not_connected: {
+    label: "Not connected",
+    className: "bg-muted text-muted-foreground"
+  }
+};
+
+/** The server's health, or one from the status for an older answer. */
+export const instagramHealthOf = (
+  config?: Pick<InstagramConfig, "health" | "status"> | null
+): InstagramHealth =>
+  config?.health || (config?.status === "ready" ? "working" : "not_connected");
+
+// ---------------------------------------------------------------------------
+// Comment replies (backend bd9fbb7)
+// ---------------------------------------------------------------------------
+
+/** "Answer the same person", saved as cooldownSeconds. */
+export const ANSWER_SAME_PERSON = [
+  { seconds: 0, label: "Every time they comment" },
+  { seconds: 86_400, label: "Once a day" },
+  { seconds: 315_360_000, label: "Only once" }
+];
+
+const durationWords = (seconds: number) => {
+  const units: Array<[number, string]> = [
+    [86_400, "day"],
+    [3_600, "hour"],
+    [60, "minute"]
+  ];
+  for (const [size, unit] of units) {
+    if (seconds >= size && seconds % size === 0) {
+      const count = seconds / size;
+      return count === 1 ? unit : `${formatCount(count)} ${unit}s`;
+    }
+  }
+  return `${formatCount(seconds)} seconds`;
+};
+
+/** The three choices, plus an older rule's own wait when it's different. */
+export const answerSamePersonOptions = (current: number) =>
+  ANSWER_SAME_PERSON.some((option) => option.seconds === current)
+    ? ANSWER_SAME_PERSON
+    : [
+        ...ANSWER_SAME_PERSON,
+        {
+          seconds: current,
+          label: `At most once every ${durationWords(current)}`
+        }
+      ];
+
+export const ONE_REPLY_PER_COMMENT_TEXT =
+  "Words match whole words, in any case: “price” matches “Price?” but not “priceless”. One automation answers each comment: chosen posts come before all posts, words come before any comment, and longer words win.";
+
+export const PRIVATE_MESSAGE_TIP =
+  "Instagram allows one message about a comment until they answer. End it with a question, like “Reply YES for sizes and prices”. When they answer, your DM assistant carries on from its “Answer to a comment message” start, with buttons and quick replies.";
+
+/** "124 replies this week · 2 didn't go out · last 5 min ago". */
+export const ruleStatsLine = (stats?: InstagramCommentRule["stats"]) => {
+  if (!stats) return "";
+  const { repliesThisWeek, failedThisWeek, lastRepliedAt } = stats;
+  // "last reply 6 min ago", "last reply today, 7:00 pm".
+  const last = lastRepliedAt
+    ? `last reply ${formatWhen(lastRepliedAt).replace(/^(Today|Yesterday|Just now)/, (word) => word.toLowerCase())}`
+    : "";
+  if (!repliesThisWeek && !failedThisWeek) {
+    return last ? `No replies this week · ${last}` : "No replies yet this week";
+  }
+  return [
+    `${formatCount(repliesThisWeek)} ${repliesThisWeek === 1 ? "reply" : "replies"} this week`,
+    failedThisWeek > 0 && `${formatCount(failedThisWeek)} didn't go out`,
+    last
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
+const quoteWords = (words: string[]) =>
+  words.map((word) => `“${word}”`).join(", ");
+
+/**
+ * Other switched-on automations that could answer the same comments: same
+ * posts (or all posts) and a shared word, or both answering any comment.
+ */
+export const overlappingRules = (
+  draft: Pick<InstagramCommentRulePayload, "scope" | "mediaIds" | "keywords">,
+  rules: InstagramCommentRule[],
+  editingId?: string | null
+) => {
+  const words = new Set(
+    (draft.keywords || []).map((word) => word.trim().toLowerCase())
+  );
+  const draftAll = draft.scope !== "specific_media";
+  return rules
+    .filter((rule) => rule._id !== editingId && rule.status === "enabled")
+    .filter(
+      (rule) =>
+        draftAll ||
+        rule.scope !== "specific_media" ||
+        rule.mediaIds.some((id) => draft.mediaIds?.includes(id))
+    )
+    .flatMap((rule) => {
+      const shared = rule.keywords.filter((word) =>
+        words.has(word.trim().toLowerCase())
+      );
+      const bothAny = !rule.keywords.length && !words.size;
+      if (!shared.length && !bothAny) return [];
+      return [
+        {
+          rule,
+          text: shared.length
+            ? `“${rule.name}” also answers comments with ${quoteWords(shared)}. Only one of them replies.`
+            : `“${rule.name}” also answers any comment on these posts. Only one of them replies.`
+        }
+      ];
+    });
+};
+
+export const ACTIVITY_STATUS_LABELS: Partial<
+  Record<InstagramActivityStatus, { label: string; className: string }>
+> = {
+  failed: { label: "Didn't go out", className: "bg-red-50 text-red-800" },
+  skipped: { label: "Skipped", className: "bg-muted text-muted-foreground" },
+  in_progress: { label: "Sending", className: "bg-sky-50 text-sky-800" }
+};
+
+/** A bot message sent by a comment reply (payload.commentReply). */
+export const commentReplyOf = (payload?: Record<string, unknown> | null) => {
+  const value = payload?.commentReply as
+    | { ruleName?: string | null; mediaId?: string | null }
+    | undefined;
+  return value && typeof value === "object" ? value : null;
+};

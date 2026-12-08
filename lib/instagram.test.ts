@@ -94,3 +94,138 @@ describe("Instagram plain words", () => {
     ).toBe("Choose at least one post.");
   });
 });
+
+describe("Instagram Home and comment replies", () => {
+  it("reads health from the server, or from the status for older answers", async () => {
+    const { instagramHealthOf } = await import("@/lib/instagram");
+    expect(
+      instagramHealthOf({ status: "ready", health: "needs_reconnect" })
+    ).toBe("needs_reconnect");
+    expect(instagramHealthOf({ status: "ready" })).toBe("working");
+    expect(instagramHealthOf({ status: "disconnected" })).toBe("not_connected");
+  });
+
+  it("offers three ways to answer the same person, keeping an older wait", async () => {
+    const { answerSamePersonOptions } = await import("@/lib/instagram");
+    expect(
+      answerSamePersonOptions(86_400).map((option) => option.label)
+    ).toEqual(["Every time they comment", "Once a day", "Only once"]);
+    expect(answerSamePersonOptions(3_600).at(-1)?.label).toBe(
+      "At most once every hour"
+    );
+    expect(answerSamePersonOptions(7_200).at(-1)?.label).toBe(
+      "At most once every 2 hours"
+    );
+  });
+
+  it("sums up a rule's week", async () => {
+    const { ruleStatsLine } = await import("@/lib/instagram");
+    expect(
+      ruleStatsLine({
+        repliesThisWeek: 1,
+        failedThisWeek: 0,
+        lastRepliedAt: null
+      })
+    ).toBe("1 reply this week");
+    expect(
+      ruleStatsLine({
+        repliesThisWeek: 1240,
+        failedThisWeek: 2,
+        lastRepliedAt: null
+      })
+    ).toBe("1,240 replies this week · 2 didn't go out");
+    expect(
+      ruleStatsLine({
+        repliesThisWeek: 0,
+        failedThisWeek: 0,
+        lastRepliedAt: null
+      })
+    ).toBe("No replies yet this week");
+    expect(ruleStatsLine(undefined)).toBe("");
+  });
+
+  it("warns only about switched-on rules that answer the same comments", async () => {
+    const { overlappingRules } = await import("@/lib/instagram");
+    const base = {
+      status: "enabled" as const,
+      keywordMode: "any" as const,
+      sendPublicReply: true,
+      sendPrivateReply: true,
+      cooldownSeconds: 0
+    };
+    const rules = [
+      {
+        ...base,
+        _id: "a",
+        name: "Price",
+        scope: "all_media" as const,
+        mediaIds: [],
+        keywords: ["price"]
+      },
+      {
+        ...base,
+        _id: "b",
+        name: "Shirt only",
+        scope: "specific_media" as const,
+        mediaIds: ["m1"],
+        keywords: ["size"]
+      },
+      {
+        ...base,
+        _id: "c",
+        name: "Off",
+        status: "disabled" as const,
+        scope: "all_media" as const,
+        mediaIds: [],
+        keywords: ["price"]
+      },
+      {
+        ...base,
+        _id: "d",
+        name: "Everything",
+        scope: "all_media" as const,
+        mediaIds: [],
+        keywords: []
+      }
+    ];
+    const names = (
+      draft: Parameters<typeof overlappingRules>[0],
+      editing?: string
+    ) => overlappingRules(draft, rules, editing).map((item) => item.rule.name);
+    expect(names({ scope: "all_media", keywords: ["PRICE"] })).toEqual([
+      "Price"
+    ]);
+    expect(
+      names({ scope: "specific_media", mediaIds: ["m2"], keywords: ["size"] })
+    ).toEqual([]);
+    expect(
+      names({ scope: "specific_media", mediaIds: ["m1"], keywords: ["size"] })
+    ).toEqual(["Shirt only"]);
+    expect(names({ scope: "all_media", keywords: [] })).toEqual(["Everything"]);
+    expect(names({ scope: "all_media", keywords: ["price"] }, "a")).toEqual([]);
+  });
+
+  it("finds a comment reply's private message", async () => {
+    const { commentReplyOf } = await import("@/lib/instagram");
+    expect(
+      commentReplyOf({ commentReply: { ruleName: "Price" } })?.ruleName
+    ).toBe("Price");
+    expect(commentReplyOf({ text: "hi" })).toBeNull();
+  });
+});
+
+describe("a rule's last reply", () => {
+  it("reads naturally", async () => {
+    const { ruleStatsLine } = await import("@/lib/instagram");
+    const now = new Date();
+    const today = new Date(now.getTime() - 2 * 3_600_000);
+    const line = ruleStatsLine({
+      repliesThisWeek: 3,
+      failedThisWeek: 0,
+      lastRepliedAt: today.toISOString()
+    });
+    expect(line).toMatch(
+      /^3 replies this week · last reply (today|yesterday|\d)/
+    );
+  });
+});

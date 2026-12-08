@@ -315,6 +315,8 @@ export const INSTAGRAM_ENDPOINTS = {
     `${INSTAGRAM_BASE}/canvases/${canvasId}/versions`,
   CANVAS_VERSION_RESTORE_BY_ID: (canvasId: string, versionId: string) =>
     `${INSTAGRAM_BASE}/canvases/${canvasId}/versions/${versionId}/restore`,
+  OVERVIEW: `${INSTAGRAM_BASE}/overview`,
+  ACTIVITY: `${INSTAGRAM_BASE}/activity`,
   COMMENT_RULES: `${INSTAGRAM_BASE}/comment-rules`,
   COMMENT_RULE_BY_ID: (ruleId: string) =>
     `${INSTAGRAM_BASE}/comment-rules/${ruleId}`,

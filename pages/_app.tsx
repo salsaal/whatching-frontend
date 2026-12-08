@@ -151,7 +151,7 @@ const pageMeta: Record<string, PageMeta> = {
       "Turn the WhatsApp bot on or off, configure spam protection, and manage menu, opt-in, and opt-out keywords."
   },
   "/instagram": {
-    title: "Instagram Automation | Whatching",
+    title: "Instagram | Whatching",
     description:
       "Configure Instagram automation, comment rules, media responses, and agent handoff flows."
   },

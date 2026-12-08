@@ -1077,7 +1077,12 @@ const startOptions: Array<{ value: IgStart | "none"; label: string }> = [
   { value: "default", label: "Main menu" },
   { value: "first_dm", label: "Welcome message" },
   { value: "keyword", label: "Keyword" },
-  { value: "story_reply", label: "Story reply" }
+  { value: "story_reply", label: "Story reply" },
+  { value: "story_mention", label: "Story mention" },
+  {
+    value: "comment_private_reply_opened",
+    label: "Answer to a comment message"
+  }
 ];
 
 function StartTab({
@@ -1119,6 +1124,10 @@ function StartTab({
         return "Starts when a message contains one of these words.";
       case "story_reply":
         return "When someone replies to one of your stories.";
+      case "story_mention":
+        return "When someone mentions you in their story. One block per flow.";
+      case "comment_private_reply_opened":
+        return "When they answer the private message a comment reply sent them. Here you can use buttons and quick replies. One block per flow.";
       default:
         return "Only sent when another block leads here.";
     }

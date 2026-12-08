@@ -210,29 +210,48 @@ Redesigned 7 Dec 2026 with backend 97508d5. "Meta Ads" in the sidebar, the page 
 - **Results** (`AdResultsDialog`): 7/30/90 days; "This ad" (scope `ad`, the ad's own numbers) or "Whole campaign: {name} ({n} ads)" (scope `campaign`, with a note that Meta hasn't sent this ad's own numbers yet); Spent, People who messaged, Cost per person ("–" without spend or people), Times shown, People reached, Taps; "People from this ad, all time". Without spend: the backend's "Connect your Meta ad account to see what you spent on this ad."
 - The Overview "Meta Ads" tile counts ads that brought in chats (total minus `waitingCount`).
 
-## Instagram Connection
+## Instagram
 
-- `/instagram` has the tabs Profile, Settings, Flows, Comment Automation and Posts. Every tab can be linked to with `?tab=`.
-- Connecting: "Connect Instagram" opens Instagram Login with `NEXT_PUBLIC_INSTAGRAM_APP_ID` and three permissions (basic, manage messages, manage comments). `instagram_business_content_publish` was dropped on 8 Dec because nothing publishes.
-- The account the person signs in with is the one connected; there is no account choice.
-- Messages are plain, from `lib/instagram.ts`:
+- `/instagram` has four tabs: **Home · Comments · DMs · Settings** (`?tab=home|comments|dms|settings`). The older `?tab=profile|canvas|rules|media` links open Home, DMs, Comments and Comments.
+- Until an account is connected, the page shows only "Connect Instagram first".
+- **Home** (`GET /instagram/overview`, `/instagram/activity`):
+  - The connection card: photo, name, @username, followers and posts.
+  - Health from `health`/`healthText`: Working, Needs attention, Reconnect needed, Not connected. `healthText` is shown as is.
+  - "Last activity …" comes from `lastEventAt`.
+  - Reconnect needed: "Reconnect Instagram" (the same sign-in) and "Check again" (`/sync`, which also re-subscribes and clears alerts).
+  - Three cards with this week's numbers: Comment replies, DM assistant and AI replies.
+  - Recent activity: the server's sentence, what they commented, when, the rule, and Didn't go out / Skipped / Sending. Filters are All, Comments and DMs. "Open chat" goes to `/conversations?search=<username>`. "Show more" passes `before=nextBefore`.
+- **Header:** the health badge on every tab but Home, "Check connection", and Connect/Reconnect when needed.
+- **Connecting:** Instagram Login with `NEXT_PUBLIC_INSTAGRAM_APP_ID` and three permissions (basic, manage messages, manage comments). `instagram_business_content_publish` was dropped on 8 Dec. The account the person signs in with is the one connected.
+- **Plain messages** (`lib/instagram.ts`):
   - Sign-in cancelled, expired or unavailable.
-  - Connect errors show the server's sentence only for 404/409 (already plain); anything else gets a plain fallback, never Meta's text.
-  - Connect warnings are matched by `code`.
-  - Refresh profile says it didn't work when the server returns `profileSyncError`, even though the answer is 200.
-- Settings: the switch is "DM automation". It stops DM flows, AI replies and spam protection; comment replies keep their own on/off per rule (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…".
-- Posts: plain types (Photo, Reel, Video, Carousel). Reels and videos show their thumbnail picture (`InstagramMediaThumb`). Counts are formatted, search waits for typing to stop, and the list only loads on the Posts tab. "Get latest posts" brings in the newest posts.
-- On a phone the header keeps the title, badge and icon buttons, and the tabs wrap.
-- Inbox: an Instagram chat past 24 hours says "Instagram only lets you reply within 24 hours of their last message."
+  - Connect errors show the server's sentence only for 404/409.
+  - Warnings are matched by `code`: `instagram_webhook_subscription_failed`, `instagram_missing_permissions`.
+  - "Check connection" says when the profile couldn't be read (`profileSyncError`).
+- **Settings:** the switch is "DM automation". It stops DM flows, AI replies and spam protection; comment replies keep their own on/off (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…".
+- **Inbox:**
+  - An Instagram chat past 24 hours says "Instagram only lets you reply within 24 hours of their last message. You can reply again when they message you."
+  - A comment reply's private message (`payload.commentReply`) is marked "About their comment", with the rule's name on hover.
+- **Phone:** the header keeps the title, badge and icon buttons; the tabs wrap; the comment form fits at 390px.
 - Reviewer/product wording should keep Instagram Login separate from WhatsApp Embedded Signup.
 
 ## Instagram Message Flows
 
-The Flows tab (`/instagram?tab=canvas`) lists every flow with its status, block count and pending changes. Only one flow is switched on per account. The editor (`/instagram/[canvasId]`) works like the WhatsApp editor: Outline/Add rail, canvas, and a Content / Next steps / Start inspector with a floating preview. It autosaves with `baseRevision`, shows a blocking banner on a 409 conflict, checks the on-screen draft after each save, and lists every issue in the header.
+The DMs tab (`/instagram?tab=dms`) is the "DM assistant": every flow with its status, block count and pending changes, with the one that's switched on listed first. Only one flow is switched on per account. The editor (`/instagram/[canvasId]`) works like the WhatsApp editor: Outline/Add rail, canvas, and a Content / Next steps / Start inspector with a floating preview. It autosaves with `baseRevision`, shows a blocking banner on a 409 conflict, checks the on-screen draft after each save, and lists every issue in the header.
 
 Statuses, first match wins: Paused · automation is off, Draft (never applied), Ready · switched off, Active · N pending changes, Active on @username. The header's main button is Activate (never applied: apply, then switch on), Apply changes, or Up to date.
 
-Starts (one per block): Only from other blocks, Main menu (exactly one; the greeting words from Settings), Welcome message (at most one), Keyword (1–20 whole-word keywords), Story reply (optional keywords). Legacy `manual_start` is read as "only from other blocks".
+Starts (one per block):
+
+- Only from other blocks.
+- Main menu: exactly one; the greeting words come from Settings.
+- Welcome message: at most one.
+- Keyword: 1–20 whole-word keywords.
+- Story reply: optional keywords.
+- Story mention (`story_mention`): at most one.
+- Answer to a comment message (`comment_private_reply_opened`): at most one. It runs when they answer the private message a comment reply sent them, and buttons and quick replies work from there.
+
+Picking a one-per-flow start on a block takes it from the block that had it. Legacy `manual_start` is read as "only from other blocks".
 
 Blocks: Message, Image, Video, Quick replies (up to 13), Buttons (up to 3; answer or website), Carousel (up to 10 image-only cards), Check if they follow you, Add tag, Hand to a person, Pause automation (1 minute to 7 days), End conversation.
 
@@ -240,13 +259,22 @@ Message, Image, Video and Add tag have a "Then" output (handle `next`): the next
 
 Preview is intentionally not shown for control blocks such as the follower check, tag, hand-off, pause and end.
 
-## Instagram Comment Automation
+## Instagram Comment Replies
 
-- Comment automations are the backend's `comment-rules`: name, all posts or chosen posts, keywords (any/all), a public reply and/or a DM, and a cooldown in seconds. Each card has its own on/off; only that card's switch waits while it saves.
-- Saving needs a name and at least one reply. A reply that is switched on needs its text, so an empty reply is never sent (`commentRuleProblem`).
-- Choosing posts: the picker has its own search and "Get latest posts", apart from the Posts tab's filters. Chosen posts show their caption (from the rule's `media` or the picker), never an id. "Done" also works with nothing chosen.
-- "Delete" removes a rule from the list (the backend archives it).
-- Still to come with the backend spec (8 Dec review): which rule wins when two match, an overlap warning, a guided form, and counts and activity.
+- The Comments tab lists the backend's `comment-rules`. Each shows:
+  - its sentence and words
+  - its own on/off (only that switch waits while it saves)
+  - this week's numbers from `stats` ("124 replies this week · 2 didn't go out · last reply 6 min ago")
+  - Edit and Delete (the backend archives it)
+- **The form** (`CommentRuleDialog`), with a live preview of the comment, the reply under it and the private message:
+  1. Name.
+  2. Which posts? All my posts, or only the posts I choose (thumbnails, Choose/Change posts).
+  3. Which comments? Any comment, or comments with these words. With two or more words: any one of them, or all of them. It says that words match whole words in any case, and which automation answers when two match. It warns when another switched-on automation shares a word on the same posts (`overlappingRules`).
+  4. Reply under the comment: on/off, the text, and up to two more versions (`publicReplyAlternatives`; empty ones aren't sent).
+  5. Send a private message: on/off, the text (1000 characters), and a tip to end with a question so the DM assistant can carry on, with "Set it up in DMs" (the live flow's editor).
+  6. Answer the same person: every time / once a day / only once (`cooldownSeconds` 0 / 86400 / 315360000). An older rule's own wait shows as "At most once every …".
+- Saving needs a name, at least one reply, text in every reply that's on, words when "Comments with these words" is picked, and a post when "Only the posts I choose" is picked.
+- **The post picker** (`InstagramPostPicker`): its own search, the post type (Photo, Reel, Video, Carousel), "Get latest posts", and "Get older posts" when the sync says `hasMore` (it passes Meta's `after` cursor). "Done" also works with nothing chosen.
 
 ## Store (WooCommerce order messages)
 
