@@ -12,8 +12,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
   - Simpler Results with "Where people are now".
   - People rows with next times in the drip's zone.
   - Plain labels.
-- Not built: people search (the contacts endpoint has no search parameter).
-- Flagged to the backend: the `whatsapp_not_connected` text says "Reconnect it in Settings", but numbers are managed on Overview.
+- People search (`q`) and the drip time zone in the contact panel came with backend 742265e; the backend also fixed the `whatsapp_not_connected` and delete-draft texts.
 
 ## 2026-12-08 — Plan & billing and the Store page rebuilt
 

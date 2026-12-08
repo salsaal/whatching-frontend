@@ -8,11 +8,12 @@ import {
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
+  Search,
   ShieldAlert,
   Users
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -33,6 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -86,6 +88,16 @@ export function DripPeople({
 }) {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  // Name or number, sent a moment after typing stops.
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
   const [removeTarget, setRemoveTarget] = useState<DripContactRow | null>(null);
   const stepCount = drip.steps.length;
   const timezone = drip.sendWindow?.timezone;
@@ -94,9 +106,10 @@ export function DripPeople({
   const canRemove = drip.status !== "archived";
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["drip-contacts", drip.id, status, stopReason, page],
+    queryKey: ["drip-contacts", drip.id, status, stopReason, q, page],
     queryFn: () =>
       listDripContacts(drip.id, {
+        ...(q ? { q } : {}),
         status,
         ...(status === "stopped" && stopReason ? { stopReason } : {}),
         page,
@@ -174,7 +187,7 @@ export function DripPeople({
 
   return (
     <section className="rounded-lg bg-white shadow-xs">
-      <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex gap-1 overflow-x-auto">
           {STATUS_TABS.map((tab) => (
             <button
@@ -192,26 +205,40 @@ export function DripPeople({
             </button>
           ))}
         </div>
-        {status === "stopped" && stopReasons.length > 0 && (
-          <Select
-            value={stopReason || ALL_REASONS}
-            onValueChange={(value) =>
-              changeFilter("stopped", value === ALL_REASONS ? "" : value)
-            }
-          >
-            <SelectTrigger className="h-9 w-full bg-white sm:w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_REASONS}>Every reason</SelectItem>
-              {stopReasons.map((reason) => (
-                <SelectItem key={reason.reason} value={reason.reason}>
-                  {reason.text || "Other reason"} ({formatCount(reason.count)})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative sm:w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search name or number"
+              aria-label="Search people in this drip"
+              className="h-9 bg-white pl-9"
+            />
+          </div>
+          {status === "stopped" && stopReasons.length > 0 && (
+            <Select
+              value={stopReason || ALL_REASONS}
+              onValueChange={(value) =>
+                changeFilter("stopped", value === ALL_REASONS ? "" : value)
+              }
+            >
+              <SelectTrigger className="h-9 w-full bg-white sm:w-72">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_REASONS}>Every reason</SelectItem>
+                {stopReasons.map((reason) => (
+                  <SelectItem key={reason.reason} value={reason.reason}>
+                    {reason.text || "Other reason"} ({formatCount(reason.count)}
+                    )
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
       </div>
 
       {isError ? (
@@ -236,11 +263,13 @@ export function DripPeople({
             <Users className="size-6" />
           </span>
           <p className="text-sm text-muted-foreground">
-            {status === "active"
-              ? "Nobody is in progress right now."
-              : status === "completed"
-                ? "Nobody has finished yet."
-                : "Nobody has stopped early."}
+            {q
+              ? `Nobody here matches “${q}”.`
+              : status === "active"
+                ? "Nobody is in progress right now."
+                : status === "completed"
+                  ? "Nobody has finished yet."
+                  : "Nobody has stopped early."}
           </p>
         </div>
       ) : (

@@ -1449,3 +1449,63 @@ describe("drips page redesign (8 Dec)", () => {
     expect(screen.getAllByText(/10% off today/).length).toBeGreaterThan(0);
   });
 });
+
+describe("drip people search and the contact panel's zone", () => {
+  it("searches people by name or number", async () => {
+    listDripContacts.mockResolvedValue({
+      contacts: [],
+      pagination: { page: 1, limit: 50, total: 0, pages: 0 }
+    });
+    wrap(
+      <DripPeople
+        drip={savedDrip({ status: "active" })}
+        status="active"
+        stopReason=""
+        stopReasons={[]}
+        onFilterChange={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(listDripContacts).toHaveBeenCalled());
+    expect(listDripContacts.mock.calls[0][1].q).toBeUndefined();
+    fireEvent.change(screen.getByLabelText("Search people in this drip"), {
+      target: { value: " Emma " }
+    });
+    await waitFor(() =>
+      expect(listDripContacts).toHaveBeenLastCalledWith(
+        "drip-1",
+        expect.objectContaining({ q: "Emma", status: "active", page: 1 })
+      )
+    );
+    expect(await screen.findByText("Nobody here matches “Emma”.")).toBeTruthy();
+  });
+
+  it("shows the next message in the drip's time zone", async () => {
+    listContactDrips.mockResolvedValue([
+      {
+        id: "a",
+        drip: {
+          id: "d1",
+          name: "Linen Shirt follow-up",
+          status: "active",
+          steps: 3,
+          timezone: "Asia/Kolkata"
+        },
+        status: "active",
+        paused: false,
+        round: 1,
+        nextStep: 2,
+        nextRunAt: "2026-12-10T04:30:00.000Z",
+        waitingReason: null,
+        waitingReasonText: null,
+        stepsSent: 1,
+        stopReasonText: null,
+        enrolledAt: "2026-12-08T10:00:00.000Z",
+        endedAt: null
+      }
+    ]);
+    wrap(<ContactDrips subscriberId="sub-1" />);
+    expect(
+      await screen.findByText(/message 2 of 3, Thu 10 Dec, 10 am/)
+    ).toBeTruthy();
+  });
+});

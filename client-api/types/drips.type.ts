@@ -255,6 +255,8 @@ export interface DripContactRow {
 }
 
 export interface DripContactsParams {
+  /** Name or number, like the inbox search. */
+  q?: string;
   status?: DripContactStatus;
   stopReason?: string;
   page?: number;
@@ -269,7 +271,14 @@ export interface DripContactsPage {
 /** A drip one contact is in, or was recently (the inbox contact panel). */
 export interface ContactDripRow {
   id: string;
-  drip: { id: string; name: string; status: DripStatus; steps: number };
+  drip: {
+    id: string;
+    name: string;
+    status: DripStatus;
+    steps: number;
+    /** The drip's sending-hours zone; null on very old drips. */
+    timezone?: string | null;
+  };
   status: DripContactStatus;
   /** The drip is paused: nextRunAt is null until it's resumed. */
   paused?: boolean;

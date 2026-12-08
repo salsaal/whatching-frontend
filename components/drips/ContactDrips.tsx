@@ -12,7 +12,11 @@ import { ConfirmDialog } from "@/components/drips/ConfirmDialog";
 import { REMOVE_FROM_DRIP_TEXT } from "@/components/drips/DripPeople";
 import { Separator } from "@/components/ui/separator";
 import { formatWhen } from "@/lib/displayFormat";
-import { DRIP_WAITING_TEXT, dripErrorMessage } from "@/lib/drips";
+import {
+  DRIP_WAITING_TEXT,
+  dripErrorMessage,
+  formatDripTime
+} from "@/lib/drips";
 
 const FINISHED_SHOWN = 3;
 
@@ -25,7 +29,13 @@ const progressText = (row: ContactDripRow) => {
     ? `message ${row.nextStep} of ${row.drip.steps}`
     : "next message";
   if (row.paused || row.drip.status === "paused") return `${next}, paused`;
-  return row.nextRunAt ? `${next}, ${formatWhen(row.nextRunAt)}` : next;
+  if (!row.nextRunAt) return next;
+  // In the drip's sending-hours zone; very old drips have none.
+  return `${next}, ${
+    row.drip.timezone
+      ? formatDripTime(row.nextRunAt, row.drip.timezone)
+      : formatWhen(row.nextRunAt)
+  }`;
 };
 
 /** "left early: replied on WhatsApp" with no stray colon or full stop. */
