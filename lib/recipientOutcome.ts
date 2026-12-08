@@ -24,20 +24,23 @@ export const isNoPhoneSkipReason = (message?: string | null) =>
 export const NO_PHONE_SKIP_EXPLANATION =
   "Not sent: this customer hasn't shared their phone number.";
 
-// Meta retries a 131049 (per-person marketing limit) recipient once, a
-// day later; the backend schedules it 24h10m after the deferral.
+// A 131049 (per-person marketing limit) recipient is retried up to twice,
+// a day apart (backend 69ff1b6); each try is 24h10m after its deferral.
 const ENGAGEMENT_RETRY_DELAY_MS = (24 * 60 + 10) * 60 * 1000;
 
 export const describeRecipientOutcome = ({
   status,
   errorCode,
   errorMessage,
-  deferredAt
+  deferredAt,
+  engagementRetryCount
 }: {
   status?: string | null;
   errorCode?: string | number | null;
   errorMessage?: string | null;
   deferredAt?: string | null;
+  /** Which of the two marketing-limit retries is waiting (1 or 2). */
+  engagementRetryCount?: number | null;
 }): RecipientOutcome => {
   const code = errorCode ? String(errorCode) : "";
   switch (status) {
@@ -59,11 +62,15 @@ export const describeRecipientOutcome = ({
         const retryAt = deferredAt
           ? new Date(new Date(deferredAt).getTime() + ENGAGEMENT_RETRY_DELAY_MS)
           : null;
+        const attempt =
+          engagementRetryCount === 1 || engagementRetryCount === 2
+            ? ` (try ${engagementRetryCount} of 2)`
+            : "";
         return {
           label: "Waiting to retry",
           explanation: retryAt
-            ? `Meta limited marketing to this person. Retrying on ${formatWhen(retryAt)}`
-            : "Meta limited marketing to this person. Retrying in about a day",
+            ? `Meta limited marketing to this person. Retrying on ${formatWhen(retryAt)}${attempt}`
+            : `Meta limited marketing to this person. Retrying in about a day${attempt}`,
           tone: "amber"
         };
       }

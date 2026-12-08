@@ -102,6 +102,17 @@ describe("describeRecipientOutcome", () => {
     });
     expect(outcome.label).toBe("Waiting to retry");
     expect(outcome.explanation).toContain("Retrying on 2 Oct");
+    expect(outcome.explanation).not.toContain("(try");
+  });
+
+  it("says which of the two retries is waiting", () => {
+    const outcome = describeRecipientOutcome({
+      status: "deferred",
+      errorCode: "131049",
+      deferredAt: new Date(2026, 9, 1, 10, 0).toISOString(),
+      engagementRetryCount: 2
+    });
+    expect(outcome.explanation).toMatch(/Retrying on 2 Oct.* \(try 2 of 2\)$/);
   });
 });
 

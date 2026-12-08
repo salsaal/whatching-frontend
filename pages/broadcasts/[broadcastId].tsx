@@ -832,6 +832,8 @@ function BroadcastDetailsPageContent() {
                           const outcome = describeRecipientOutcome({
                             status: recipient.status,
                             deferredAt: recipient.deferredAt,
+                            engagementRetryCount:
+                              recipient.engagementRetryCount,
                             ...recipientError(recipient)
                           });
                           const errorMessage =
@@ -920,6 +922,7 @@ function BroadcastDetailsPageContent() {
                       const outcome = describeRecipientOutcome({
                         status: recipient.status,
                         deferredAt: recipient.deferredAt,
+                        engagementRetryCount: recipient.engagementRetryCount,
                         ...recipientError(recipient)
                       });
                       return (

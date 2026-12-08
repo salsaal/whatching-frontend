@@ -160,6 +160,8 @@ export interface BroadcastResponse {
       errorCode?: string;
       errorMessage?: string;
       deferredAt?: string;
+      /** Marketing-limit retries: which of the two is waiting (1 or 2). */
+      engagementRetryCount?: number;
       failedAt?: string;
       subscriberId?: {
         _id: string;

@@ -866,7 +866,7 @@ export function CreateBroadcastWizard({
                         </span>
                         <span className="block text-xs text-muted-foreground">
                           Meta limits marketing per person; each limited contact
-                          is retried once after 24 hours.
+                          is retried up to twice, a day apart.
                         </span>
                       </span>
                       <Switch
