@@ -51,6 +51,7 @@ import {
 } from "@/lib/quickReplies";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
+import { draftKey, useReplyDraftStore } from "@/stores/replyDraftStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 export interface ReplyComposerHandle {
@@ -118,7 +119,15 @@ export function ReplyComposer({
   const [dismissedSlashStart, setDismissedSlashStart] = useState<number | null>(
     null
   );
-  const [replyText, setReplyText] = useState("");
+  // This chat's own unsent text, kept when switching chats.
+  const draftKeyFor = (forConversationId: string) =>
+    draftKey(currentUser?._id, activeOrganization?._id, forConversationId);
+  const replyText = useReplyDraftStore(
+    (state) => state.drafts[draftKeyFor(conversationId)] || ""
+  );
+  const setDraft = useReplyDraftStore((state) => state.setDraft);
+  const setReplyText = (text: string) =>
+    setDraft(draftKeyFor(conversationId), text);
   const [attachment, setAttachment] = useState<File | null>(null);
   const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState("");
   const [selectedMedia, setSelectedMedia] = useState<MediaAsset | null>(null);
@@ -164,8 +173,9 @@ export function ReplyComposer({
       { conversationId: sentTo, pendingId, draft }
     ) => {
       updateThread(sentTo, (data) => removeThreadMessage(data, pendingId));
+      // The text goes back to its own chat, unless something new is there.
+      setDraft(draftKeyFor(sentTo), (current) => current || draft.text);
       if (sentTo === conversationIdRef.current) {
-        setReplyText((current) => current || draft.text);
         setAttachment((current) => current || draft.attachment);
         setSelectedMedia((current) => current || draft.media);
         if (draft.replyTarget) setReplyTarget(draft.replyTarget);
@@ -334,6 +344,7 @@ export function ReplyComposer({
   useEffect(() => {
     setAttachment(null);
     setSelectedMedia(null);
+    setSlash(null);
   }, [selectedId]);
 
   useEffect(() => {

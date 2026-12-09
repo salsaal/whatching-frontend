@@ -36,6 +36,7 @@ vi.mock("sonner", () => ({
 
 const { ReplyComposer } = await import("@/components/inbox/ReplyComposer");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
+const { useReplyDraftStore } = await import("@/stores/replyDraftStore");
 
 const threadKey = ["conversation-messages", "org-1", "c1"];
 
@@ -64,6 +65,29 @@ const threadTexts = (client: QueryClient) =>
     (message) =>
       `${message._id.startsWith("pending") ? "…" : ""}${message.payload.text}`
   );
+
+const composer = (
+  client: QueryClient,
+  conversationId: string,
+  onSent = vi.fn()
+) => (
+  <QueryClientProvider client={client}>
+    <ReplyComposer
+      conversationId={conversationId}
+      conversationName="Asha"
+      replyTarget={null}
+      onReplyTargetChange={vi.fn()}
+      hasReplyAccess
+      canReply
+      isPaused={false}
+      isReplyWindowClosed={false}
+      isInstagramConversation={false}
+      canSendTemplate={false}
+      onOpenTemplate={vi.fn()}
+      onSent={onSent}
+    />
+  </QueryClientProvider>
+);
 
 const renderComposer = (client: QueryClient, onSent = vi.fn()) =>
   render(
@@ -97,6 +121,7 @@ beforeEach(() => {
     activeOrganization: { _id: "org-1", name: "Linen House", planTier: "basic" }
   } as never);
   sendConversationReply.mockReset();
+  useReplyDraftStore.setState({ drafts: {} });
   toastError.mockReset();
   toastSuccess.mockReset();
 });
@@ -151,5 +176,43 @@ describe("sending a reply", () => {
     );
     expect(threadTexts(client)).toEqual([]);
     expect(box.value).toBe("Hello again");
+  });
+});
+
+describe("each chat's own unsent text", () => {
+  const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+
+  it("stays with its chat when switching", () => {
+    const client = seededClient();
+    const { rerender, unmount } = render(composer(client, "c1"));
+    fireEvent.change(box(), { target: { value: "About your order" } });
+    rerender(composer(client, "c2"));
+    expect(box().value).toBe("");
+    fireEvent.change(box(), { target: { value: "Hi Ravi" } });
+    rerender(composer(client, "c1"));
+    expect(box().value).toBe("About your order");
+    // Back to the list on a phone, then into the chat again.
+    unmount();
+    render(composer(client, "c2"));
+    expect(box().value).toBe("Hi Ravi");
+  });
+
+  it("goes back to its own chat when sending fails after switching", async () => {
+    let fail: (reason: unknown) => void = () => undefined;
+    sendConversationReply.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      })
+    );
+    const client = seededClient();
+    const { rerender } = render(composer(client, "c1"));
+    typeAndSend("See you at 5");
+    expect(box().value).toBe("");
+    rerender(composer(client, "c2"));
+    fail({ response: { data: { message: "Not sent." } } });
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Not sent."));
+    expect(box().value).toBe("");
+    rerender(composer(client, "c1"));
+    expect(box().value).toBe("See you at 5");
   });
 });

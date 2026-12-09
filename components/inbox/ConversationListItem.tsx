@@ -20,11 +20,14 @@ export function ConversationListItem({
   conversation,
   selected,
   senderLabel,
+  draft,
   onSelect
 }: {
   conversation: Conversation;
   selected: boolean;
   senderLabel?: string;
+  /** Unsent text left in this chat, shown instead of the last message. */
+  draft?: string;
   onSelect: () => void;
 }) {
   const name = subscriberName(conversation);
@@ -71,7 +74,14 @@ export function ConversationListItem({
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="line-clamp-1 min-w-0 text-xs text-muted-foreground">
-            {describeLastMessage(conversation.lastMessage)}
+            {draft ? (
+              <>
+                <span className="font-medium text-primary">Draft: </span>
+                {draft}
+              </>
+            ) : (
+              describeLastMessage(conversation.lastMessage)
+            )}
           </p>
           {isUnread && (
             <span

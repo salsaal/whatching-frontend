@@ -54,7 +54,9 @@ import {
 } from "@/client-api/types/chat.type";
 import { useRealtimeSocket } from "@/components/app/RealtimeProvider";
 import { useChatReadMarker } from "@/hooks/useChatReadMarker";
+import { useAuthStore } from "@/stores/authStore";
 import { useInboxUnreadStore } from "@/stores/inboxUnreadStore";
+import { draftKey, useReplyDraftStore } from "@/stores/replyDraftStore";
 import {
   ALL_WHATSAPP_NUMBERS,
   WhatsAppNumberSwitcher,
@@ -191,6 +193,9 @@ function ConversationsPageContent() {
   const { numbers, selectedPhoneNumberId } = useWhatsAppNumberContext();
   const sharedSocket = useRealtimeSocket();
   const markChatReadInBadge = useInboxUnreadStore((state) => state.markRead);
+  // Unsent text left in other chats, for "Draft:" in the list.
+  const drafts = useReplyDraftStore((state) => state.drafts);
+  const currentUserId = useAuthStore((state) => state.user?._id);
   // What's typed in the search box, and what the list searches for a
   // moment after typing stops (one request, not one per key).
   const [search, setSearch] = useState("");
@@ -1430,6 +1435,17 @@ function ConversationsPageContent() {
                           )?.displayPhoneNumber ||
                           conversation.whatsappSender?.phoneNumberId
                         : undefined
+                    }
+                    draft={
+                      conversation._id === selectedId
+                        ? undefined
+                        : drafts[
+                            draftKey(
+                              currentUserId,
+                              activeOrganization?._id,
+                              conversation._id
+                            )
+                          ]
                     }
                     onSelect={() => selectConversation(conversation._id)}
                   />
