@@ -85,6 +85,7 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   Select,
   SelectContent,
@@ -1688,7 +1689,7 @@ function ConversationsPageContent() {
                       size="icon"
                       variant="outline"
                       className="xl:hidden"
-                      tooltip="Conversation details"
+                      tooltip="Chat details"
                       onClick={() => setIsMobileDetailsOpen(true)}
                     >
                       <ContactRound className="size-4" />
@@ -1794,7 +1795,7 @@ function ConversationsPageContent() {
                 type="button"
                 className="flex size-9 cursor-pointer items-center justify-center rounded-md text-primary hover:bg-primary/10"
                 onClick={() => setDetailsOpen(true)}
-                aria-label="Open conversation details"
+                aria-label="Open chat details"
               >
                 <ContactRound className="size-5" />
               </button>
@@ -1847,14 +1848,20 @@ function ConversationsPageContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={isMobileDetailsOpen} onOpenChange={setIsMobileDetailsOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Conversation details</DialogTitle>
-          </DialogHeader>
-          {renderConversationDetails()}
-        </DialogContent>
-      </Dialog>
+      {/* Below xl the details open as a side panel, full screen on phones,
+          like a contact on Contacts. */}
+      <Sheet open={isMobileDetailsOpen} onOpenChange={setIsMobileDetailsOpen}>
+        <SheetContent aria-describedby={undefined}>
+          <div className="border-b px-5 pt-5 pr-12 pb-3">
+            <SheetTitle className="font-heading text-lg font-semibold">
+              Chat details
+            </SheetTitle>
+          </div>
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            {renderConversationDetails()}
+          </div>
+        </SheetContent>
+      </Sheet>
       <AlertDialog
         open={isDeleteConversationOpen}
         onOpenChange={setIsDeleteConversationOpen}
