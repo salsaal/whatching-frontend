@@ -39,7 +39,7 @@ describe("broadcast list wording", () => {
         subscriberLimit: 10000
       })
     ).toBe(
-      "This import takes your sending list to 12,400; your plan includes 10,000. You'll have 7 days to set aside 2,400 or move to a bigger plan before new broadcasts stop."
+      "This import takes your sending list to 12,400; your plan includes 10,000. You'll have 7 days to set aside 2,400 or add contacts to your plan before new broadcasts stop."
     );
   });
 

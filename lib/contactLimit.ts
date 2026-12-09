@@ -190,7 +190,7 @@ export const importContactLimitNote = (summary?: {
   const limit = summary?.subscriberLimit;
   if (typeof after !== "number" || typeof limit !== "number") return null;
   if (limit <= 0 || after <= limit) return null;
-  return `This import takes your sending list to ${formatCount(after)}; your plan includes ${formatCount(limit)}. You'll have 7 days to set aside ${formatCount(after - limit)} or move to a bigger plan before new broadcasts stop.`;
+  return `This import takes your sending list to ${formatCount(after)}; your plan includes ${formatCount(limit)}. You'll have 7 days to set aside ${formatCount(after - limit)} or add contacts to your plan before new broadcasts stop.`;
 };
 
 /** The downgrade warning when there are more contacts than the new plan has. */

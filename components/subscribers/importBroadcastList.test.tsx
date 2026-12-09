@@ -74,7 +74,7 @@ const summary = (extra: Record<string, unknown> = {}) => ({
 });
 
 const NOTE =
-  "This import takes your sending list to 10,001; your plan includes 10,000. You'll have 7 days to set aside 1 or move to a bigger plan before new broadcasts stop.";
+  "This import takes your sending list to 10,001; your plan includes 10,000. You'll have 7 days to set aside 1 or add contacts to your plan before new broadcasts stop.";
 
 beforeEach(() => {
   importSubscribers.mockReset();
