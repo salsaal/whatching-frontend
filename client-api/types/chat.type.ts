@@ -130,6 +130,68 @@ export interface UnsupportedMessageDetails {
   errorDetails: string | null;
 }
 
+/** A sent template's header, as the customer saw it. */
+export interface TemplateSnapshotHeader {
+  format: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "LOCATION" | string;
+  text?: string;
+  mediaUrl?: string;
+  fileName?: string;
+  location?: {
+    name?: string;
+    address?: string;
+    latitude?: number;
+    longitude?: number;
+  };
+}
+
+export interface TemplateSnapshotButton {
+  type:
+    | "QUICK_REPLY"
+    | "URL"
+    | "PHONE_NUMBER"
+    | "COPY_CODE"
+    | "OTP"
+    | "FLOW"
+    | string;
+  text: string;
+  url?: string;
+  phoneNumber?: string;
+  code?: string;
+}
+
+/**
+ * A sent template as the customer saw it: header, filled-in body, footer,
+ * buttons, carousel cards (backend conversations pass, item 4). `restored`
+ * when it was filled in later from the template as it is now.
+ */
+export interface TemplateSnapshot {
+  name: string;
+  language?: string;
+  category?: string;
+  header?: TemplateSnapshotHeader;
+  body?: string;
+  footer?: string;
+  buttons?: TemplateSnapshotButton[];
+  cards?: Array<{
+    header?: TemplateSnapshotHeader;
+    body?: string;
+    buttons?: TemplateSnapshotButton[];
+  }>;
+  restored?: boolean;
+}
+
+export interface MessageDeliveryState {
+  state: string | null;
+  isQueued?: boolean;
+  isSent?: boolean;
+  isDelivered?: boolean;
+  isRead?: boolean;
+  isFailed?: boolean;
+  failedAt?: string | null;
+  /** Why it wasn't delivered, in plain words; null unless it failed. */
+  failureText?: string | null;
+}
+
 export interface ChatMessage {
   _id: string;
   orgId: string;
@@ -198,6 +260,9 @@ export interface ChatMessage {
     direction?: string | null;
     source?: string | null;
   } | null;
+  /** A sent template as the customer saw it; null on older messages. */
+  template?: TemplateSnapshot | null;
+  deliveryState?: MessageDeliveryState | null;
   errorMessage?: string;
   errorCategory?: string;
   paymentSetupUrl?: string;

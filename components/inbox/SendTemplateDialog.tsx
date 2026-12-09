@@ -534,7 +534,7 @@ export function SendTemplateDialog({
                   <Input
                     value={contactSearch}
                     onChange={(event) => setContactSearch(event.target.value)}
-                    placeholder="Search name, phone, or WhatsApp ID"
+                    placeholder="Search name or number"
                     className="pl-9"
                   />
                 </div>

@@ -122,3 +122,65 @@ describe("voice notes and audio", () => {
     expect(screen.getByText("song.mp3")).toBeTruthy();
   });
 });
+
+describe("templates in the chat", () => {
+  const sentTemplate = (template: ChatMessage["template"]) =>
+    message({
+      direction: "outbound",
+      type: "template",
+      displayType: "template",
+      senderRole: "agent",
+      status: "delivered",
+      payload: { text: "Hi Asha, your order 1042 has shipped." },
+      template
+    });
+
+  it("draws the header, filled-in body, footer and buttons", () => {
+    const { container } = show(
+      sentTemplate({
+        name: "order_shipped",
+        header: { format: "IMAGE", mediaUrl: "https://cdn.test/box.jpg" },
+        body: "Hi Asha, your order *1042* has shipped.",
+        footer: "Reply STOP to stop offers",
+        buttons: [
+          { type: "URL", text: "Track order", url: "https://shop.test/t/1" },
+          { type: "COPY_CODE", text: "Copy code", code: "THANKS10" },
+          { type: "QUICK_REPLY", text: "Talk to us" }
+        ]
+      })
+    );
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "https://cdn.test/box.jpg"
+    );
+    expect(container.querySelector("strong")?.textContent).toBe("1042");
+    expect(screen.getByText("Reply STOP to stop offers")).toBeTruthy();
+    expect(
+      screen.getByText("Track order").closest("a")?.getAttribute("href")
+    ).toBe("https://shop.test/t/1");
+    expect(screen.getByText("Copy code · THANKS10")).toBeTruthy();
+    expect(screen.getByText("Talk to us")).toBeTruthy();
+    // The stored words aren't shown a second time.
+    expect(screen.queryByText("Hi Asha, your order 1042 has shipped.")).toBe(
+      null
+    );
+  });
+
+  it("shows a placeholder for media sent without a link", () => {
+    show(
+      sentTemplate({
+        name: "offer",
+        header: { format: "VIDEO" },
+        body: "New arrivals"
+      })
+    );
+    expect(screen.getByText("Video")).toBeTruthy();
+    expect(screen.getByText("New arrivals")).toBeTruthy();
+  });
+
+  it("keeps today's look for older messages without the template", () => {
+    show(sentTemplate(null));
+    expect(
+      screen.getByText("Hi Asha, your order 1042 has shipped.")
+    ).toBeTruthy();
+  });
+});
