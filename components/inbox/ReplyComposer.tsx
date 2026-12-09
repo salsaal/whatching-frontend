@@ -1,7 +1,6 @@
 import {
   FileText,
   ImageIcon,
-  Loader2,
   MessageSquareReply,
   Paperclip,
   Send,
@@ -19,13 +18,16 @@ import {
   useState
 } from "react";
 import { AxiosError } from "axios";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { toast } from "sonner";
 
 import { sendConversationReply } from "@/client-api/functions/chat";
 import { listQuickReplies } from "@/client-api/functions/quickReplies";
-import type { ChatMessage } from "@/client-api/types/chat.type";
+import type {
+  ChatMessage,
+  SendConversationReplyPayload
+} from "@/client-api/types/chat.type";
 import type { MediaAsset } from "@/client-api/types/media.type";
 import type { QuickReply } from "@/client-api/types/quickReplies.type";
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
@@ -34,6 +36,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { messageText } from "@/lib/inboxMessages";
 import { INSTAGRAM_WINDOW_CLOSED_TEXT } from "@/lib/instagram";
+import {
+  ThreadData,
+  addThreadMessage,
+  makePendingReply,
+  removeThreadMessage,
+  settlePendingReply
+} from "@/lib/pendingReplies";
 import {
   findSlashQuery,
   firstLine,
@@ -61,6 +70,7 @@ export function ReplyComposer({
   isInstagramConversation,
   canSendTemplate,
   onOpenTemplate,
+  onSending,
   onSent
 }: {
   ref?: Ref<ReplyComposerHandle>;
@@ -75,6 +85,8 @@ export function ReplyComposer({
   isInstagramConversation: boolean;
   canSendTemplate: boolean;
   onOpenTemplate: () => void;
+  /** A reply is on its way (it already shows in the chat). */
+  onSending?: () => void;
   onSent: () => Promise<unknown>;
 }) {
   const activeOrganization = useOrganizationStore(
@@ -82,6 +94,20 @@ export function ReplyComposer({
   );
   const { isOwnerOrAdmin } = useCurrentMembership();
   const selectedId = conversationId;
+  const queryClient = useQueryClient();
+  const conversationIdRef = useRef(conversationId);
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
+  const pendingCountRef = useRef(0);
+  const updateThread = (
+    forConversationId: string,
+    update: (data: ThreadData | undefined) => ThreadData | undefined
+  ) =>
+    queryClient.setQueryData<ThreadData>(
+      ["conversation-messages", activeOrganization?._id, forConversationId],
+      update
+    );
   const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [slash, setSlash] = useState<{ start: number; query: string } | null>(
     null
@@ -106,18 +132,42 @@ export function ReplyComposer({
     []
   );
 
-  const { mutate: sendReply, isPending: isSending } = useMutation({
-    mutationFn: sendConversationReply,
+  // The reply shows in the chat at once (with a clock) and the box clears;
+  // the server's copy takes its place. If it fails, it comes out of the
+  // chat and what they wrote goes back in the box.
+  const { mutate: sendReply } = useMutation({
+    mutationFn: ({
+      conversationId: forConversationId,
+      payload
+    }: {
+      conversationId: string;
+      payload: SendConversationReplyPayload;
+      pendingId: string;
+      draft: {
+        text: string;
+        attachment: File | null;
+        media: MediaAsset | null;
+        replyTarget: ChatMessage | null;
+      };
+    }) => sendConversationReply({ conversationId: forConversationId, payload }),
     meta: { showToast: false },
-    onSuccess: async () => {
-      setReplyText("");
-      setReplyTarget(null);
-      setAttachment(null);
-      setSelectedMedia(null);
-      toast.success("Reply queued.");
+    onSuccess: async (response, { conversationId: sentTo, pendingId }) => {
+      updateThread(sentTo, (data) =>
+        settlePendingReply(data, pendingId, response?.data?.message)
+      );
       await onSent();
     },
-    onError: (error: AxiosError<{ message?: string }>) => {
+    onError: (
+      error: AxiosError<{ message?: string }>,
+      { conversationId: sentTo, pendingId, draft }
+    ) => {
+      updateThread(sentTo, (data) => removeThreadMessage(data, pendingId));
+      if (sentTo === conversationIdRef.current) {
+        setReplyText((current) => current || draft.text);
+        setAttachment((current) => current || draft.attachment);
+        setSelectedMedia((current) => current || draft.media);
+        if (draft.replyTarget) setReplyTarget(draft.replyTarget);
+      }
       toast.error(
         error.response?.data?.message ||
           "Reply could not be sent. Check your connection and try again."
@@ -150,15 +200,39 @@ export function ReplyComposer({
       toast.error("Type a reply, attach a file, or choose media.");
       return;
     }
+    const text = replyText.trim();
+    pendingCountRef.current += 1;
+    const pending = makePendingReply({
+      id: `${Date.now()}-${pendingCountRef.current}`,
+      conversationId: selectedId,
+      text,
+      fileName: attachment?.name || selectedMedia?.name,
+      replyToMessageId: replyTarget?._id
+    });
+    onSending?.();
+    updateThread(selectedId, (data) => addThreadMessage(data, pending));
+    const draft = {
+      text: replyText,
+      attachment,
+      media: selectedMedia,
+      replyTarget
+    };
+    setReplyText("");
+    setReplyTarget(null);
+    setAttachment(null);
+    setSelectedMedia(null);
+    setSlash(null);
     sendReply({
       conversationId: selectedId,
       payload: {
-        text: replyText.trim(),
-        caption: attachment || selectedMedia ? replyText.trim() : undefined,
+        text,
+        caption: attachment || selectedMedia ? text : undefined,
         mediaId: selectedMedia?._id,
         attachment,
         replyToMessageId: replyTarget?._id
-      }
+      },
+      pendingId: pending._id,
+      draft
     });
   };
 
@@ -184,7 +258,7 @@ export function ReplyComposer({
   const handleDrop = (event: DragEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsDraggingFile(false);
-    if (!canSendMediaReply || isSending) return;
+    if (!canSendMediaReply) return;
     attachFile(event.dataTransfer.files?.[0]);
   };
 
@@ -433,7 +507,7 @@ export function ReplyComposer({
           <label
             className={cn(
               "flex size-10 shrink-0 items-center justify-center rounded-full border",
-              !canSendMediaReply || isSending
+              !canSendMediaReply
                 ? "pointer-events-none opacity-60"
                 : "cursor-pointer hover:bg-muted"
             )}
@@ -443,7 +517,7 @@ export function ReplyComposer({
             <input
               type="file"
               className="hidden"
-              disabled={!canSendMediaReply || isSending}
+              disabled={!canSendMediaReply}
               onChange={handleAttachment}
             />
           </label>
@@ -452,7 +526,7 @@ export function ReplyComposer({
             variant="outline"
             className="size-10 shrink-0 rounded-full p-0"
             tooltip="Choose an attachment from the media library"
-            disabled={!canSendMediaReply || isSending}
+            disabled={!canSendMediaReply}
             onClick={() => setIsMediaPickerOpen(true)}
           >
             <ImageIcon className="size-4" />
@@ -476,7 +550,7 @@ export function ReplyComposer({
             ref={replyInputRef}
             className="max-h-32 min-h-11 resize-none rounded-2xl"
             value={replyText}
-            disabled={!canReply || isSending}
+            disabled={!canReply}
             placeholder={
               !hasReplyAccess
                 ? "You need Conversations → View and reply access to reply."
@@ -512,13 +586,9 @@ export function ReplyComposer({
             size="icon"
             className="size-11 shrink-0 rounded-full p-0"
             tooltip="Send reply"
-            disabled={!canReply || isSending}
+            disabled={!canReply}
           >
-            {isSending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Send className="size-5 translate-x-px" />
-            )}
+            <Send className="size-5 translate-x-px" />
           </Button>
         </div>
       </form>

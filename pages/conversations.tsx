@@ -103,7 +103,6 @@ import {
   collectReactions,
   formatPhoneNumber,
   formatUntil,
-  insertMessageInOrder,
   isReactionMessage,
   subscriberName,
   subscriberSubtitle
@@ -137,6 +136,11 @@ import {
 import { useChatScroll } from "@/hooks/useChatScroll";
 import { useKeepOpenChat } from "@/hooks/useKeepOpenChat";
 import { useMinWidth } from "@/hooks/useMinWidth";
+import {
+  ThreadData,
+  addThreadMessage,
+  dropMatchingPendingReply
+} from "@/lib/pendingReplies";
 import {
   INBOX_LIST_KEY,
   INBOX_LIST_PAGE_SIZE,
@@ -644,39 +648,14 @@ function ConversationsPageContent() {
     }) => {
       const incomingMessage = payload.message;
       if (payload.conversationId && incomingMessage) {
-        queryClient.setQueryData<InfiniteData<ConversationMessagesResponse>>(
+        // Our own reply may already show as pending; this copy replaces it.
+        queryClient.setQueryData<ThreadData>(
           ["conversation-messages", orgId, payload.conversationId],
-          (current) => {
-            if (!current) return current;
-            const latestPage = current.pages[0];
-            if (!latestPage) return current;
-            if (
-              current.pages.some((page) =>
-                page.data.messages.some(
-                  (message) => message._id === incomingMessage._id
-                )
-              )
-            ) {
-              return current;
-            }
-            return {
-              ...current,
-              pages: [
-                {
-                  ...latestPage,
-                  results: latestPage.results + 1,
-                  data: {
-                    ...latestPage.data,
-                    messages: insertMessageInOrder(
-                      latestPage.data.messages,
-                      incomingMessage
-                    )
-                  }
-                },
-                ...current.pages.slice(1)
-              ]
-            };
-          }
+          (current) =>
+            addThreadMessage(
+              dropMatchingPendingReply(current, incomingMessage),
+              incomingMessage
+            )
         );
         // A customer message in the open chat: it's being read right now.
         if (
@@ -1650,11 +1629,9 @@ function ConversationsPageContent() {
                   onOpenTemplate={() =>
                     templateDialogRef.current?.open({ mode: "conversation" })
                   }
-                  onSent={async () => {
-                    // Their own message shows at the end, wherever they were.
-                    chatScroll.scrollToBottom();
-                    await invalidateConversations();
-                  }}
+                  // Their own message shows at the end, wherever they were.
+                  onSending={() => chatScroll.scrollToBottom()}
+                  onSent={invalidateConversations}
                 />
               </>
             ) : (
