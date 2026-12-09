@@ -50,6 +50,7 @@ import {
   matchQuickReplies
 } from "@/lib/quickReplies";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/authStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 export interface ReplyComposerHandle {
@@ -93,6 +94,7 @@ export function ReplyComposer({
     (state) => state.activeOrganization
   );
   const { isOwnerOrAdmin } = useCurrentMembership();
+  const currentUser = useAuthStore((state) => state.user);
   const selectedId = conversationId;
   const queryClient = useQueryClient();
   const conversationIdRef = useRef(conversationId);
@@ -207,7 +209,14 @@ export function ReplyComposer({
       conversationId: selectedId,
       text,
       fileName: attachment?.name || selectedMedia?.name,
-      replyToMessageId: replyTarget?._id
+      replyToMessageId: replyTarget?._id,
+      sender: currentUser?._id
+        ? {
+            _id: currentUser._id,
+            name: currentUser.name || "",
+            email: currentUser.email || ""
+          }
+        : null
     });
     onSending?.();
     updateThread(selectedId, (data) => addThreadMessage(data, pending));

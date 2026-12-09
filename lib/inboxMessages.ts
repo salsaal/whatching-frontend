@@ -345,3 +345,69 @@ export const canReplyToMessage = (message: ChatMessage) =>
   message.senderRole !== "system" &&
   message.status !== "failed" &&
   Boolean(getMessageMetaId(message));
+
+/**
+ * Who sent a message from the business, for the small label above it:
+ * "You", a teammate's name, "Bot", "Broadcast · Diwali sale", "Drip ·
+ * Welcome". Null for customers' messages, notes, and ones that already
+ * say where they came from (store orders and cart reminders, the phone
+ * app, a comment reply).
+ */
+export const outboundSenderLabel = (
+  message: ChatMessage,
+  currentUserId?: string | null
+): string | null => {
+  if (message.direction !== "outbound") return null;
+  const payload = message.payload || {};
+  if (
+    payload.storeOrder ||
+    payload.storeCart ||
+    payload.sentFromWhatsAppBusinessApp ||
+    payload.commentReply
+  ) {
+    return null;
+  }
+  const drip = asRecord(payload.drip);
+  const dripName = getString(drip.campaignName);
+  if (dripName || Object.keys(drip).length) {
+    return dripName ? `Drip · ${dripName}` : "Drip";
+  }
+  if (message.source === "broadcast") {
+    const name = getString(payload.broadcastName);
+    return name ? `Broadcast · ${name}` : "Broadcast";
+  }
+  if (message.source === "bot") return "Bot";
+  if (message.source === "agent") {
+    const sender = message.senderUserId;
+    const senderId = sender?._id || sender?.id;
+    if (senderId && currentUserId && senderId === currentUserId) {
+      return "You";
+    }
+    return getString(sender?.name) || "Your team";
+  }
+  return null;
+};
+
+/**
+ * The sender label for each message that starts a run: a new day, or a
+ * different sender from the message before. Message id → label.
+ */
+export const senderLabelsForThread = (
+  messages: ChatMessage[],
+  currentUserId?: string | null
+) => {
+  const labels = new Map<string, string>();
+  let previousLabel: string | null = null;
+  let previousDay = "";
+  for (const message of messages) {
+    const at = new Date(message.sentAt || message.createdAt);
+    const day = Number.isNaN(at.getTime()) ? "" : at.toDateString();
+    const label = outboundSenderLabel(message, currentUserId);
+    if (label && (label !== previousLabel || day !== previousDay)) {
+      labels.set(message._id, label);
+    }
+    previousLabel = label;
+    previousDay = day;
+  }
+  return labels;
+};

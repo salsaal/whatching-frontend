@@ -24,6 +24,7 @@ export const makePendingReply = ({
   text,
   fileName,
   replyToMessageId,
+  sender,
   now = new Date()
 }: {
   id: string;
@@ -32,6 +33,8 @@ export const makePendingReply = ({
   /** A file or library item going with it. */
   fileName?: string;
   replyToMessageId?: string;
+  /** Who's sending, so it's labelled "You". */
+  sender?: ChatMessage["senderUserId"];
   now?: Date;
 }): ChatMessage => {
   const at = now.toISOString();
@@ -48,6 +51,7 @@ export const makePendingReply = ({
     type: "text",
     displayType: "text",
     senderRole: "agent",
+    senderUserId: sender || null,
     status: "queued",
     payload: { text: body },
     replyContext: replyToMessageId

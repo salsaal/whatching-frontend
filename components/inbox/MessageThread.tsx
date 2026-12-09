@@ -1,5 +1,5 @@
 import { ArrowDown, Smartphone } from "lucide-react";
-import { Fragment, Ref, UIEvent } from "react";
+import { Fragment, Ref, UIEvent, useMemo } from "react";
 
 import type { ChatMessage, Conversation } from "@/client-api/types/chat.type";
 import { MessageBubble } from "@/components/inbox/MessageBubble";
@@ -15,8 +15,10 @@ import {
   MessageMediaPreview,
   ReplyContext,
   getMessageMetaId,
-  getReplyContext
+  getReplyContext,
+  senderLabelsForThread
 } from "@/lib/inboxMessages";
+import { useAuthStore } from "@/stores/authStore";
 
 function ThreadSkeleton() {
   return (
@@ -80,6 +82,11 @@ export function MessageThread({
   onPreview: (preview: MessageMediaPreview) => void;
   onReplyTo: (message: ChatMessage) => void;
 }) {
+  const currentUserId = useAuthStore((state) => state.user?._id);
+  const senderLabels = useMemo(
+    () => senderLabelsForThread(threadMessages, currentUserId),
+    [currentUserId, threadMessages]
+  );
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -133,6 +140,7 @@ export function MessageThread({
                     onPreview={onPreview}
                     onReplyTo={onReplyTo}
                     replyContext={replyContext}
+                    senderLabel={senderLabels.get(message._id)}
                     replyPreview={
                       (replyContext?.messageId
                         ? messagesById.byId.get(replyContext.messageId)

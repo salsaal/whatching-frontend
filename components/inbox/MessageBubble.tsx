@@ -134,6 +134,7 @@ export function MessageBubble({
   onReplyTo,
   replyContext,
   replyPreview,
+  senderLabel,
   isAppNumber = false
 }: {
   message: ChatMessage;
@@ -146,6 +147,8 @@ export function MessageBubble({
   onReplyTo: (message: ChatMessage) => void;
   replyContext?: ReplyContext | null;
   replyPreview?: ChatMessage | null;
+  /** Who sent it, shown above (the first of a run from the same sender). */
+  senderLabel?: string | null;
 }) {
   const isOutbound = message.direction === "outbound";
   const isSystem =
@@ -614,7 +617,8 @@ export function MessageBubble({
     : storeCart
       ? `Store · Cart reminder${storeCart.step ? ` ${storeCart.step}` : ""}`
       : null;
-  if (!storeLabel) return row;
+  const topLabel = storeLabel || senderLabel;
+  if (!topLabel) return row;
   return (
     <div className="flex flex-col gap-1">
       <p
@@ -623,7 +627,7 @@ export function MessageBubble({
           isOutbound ? "self-end" : "self-start"
         )}
       >
-        {storeLabel}
+        {topLabel}
       </p>
       {row}
     </div>
