@@ -80,3 +80,16 @@ describe("keeping the open chat in the list", () => {
     expect(ids(result.current)).toEqual(["a"]);
   });
 });
+
+describe("searching with a chat open", () => {
+  it("lists only what matches the new search", () => {
+    const { result, rerender } = renderHook(
+      ({ list, listKey }) => useKeepOpenChat(list, "b", null, listKey),
+      { initialProps: { list: [chat("a"), chat("b")], listKey: "" } }
+    );
+    rerender({ list: [chat("a")], listKey: "" });
+    expect(ids(result.current)).toEqual(["a", "b"]);
+    rerender({ list: [chat("c")], listKey: "ravi" });
+    expect(ids(result.current)).toEqual(["c"]);
+  });
+});

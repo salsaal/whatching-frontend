@@ -155,6 +155,9 @@ import {
 
 const MD_BREAKPOINT = 768;
 
+/** The list searches this long after typing stops. */
+const SEARCH_DEBOUNCE_MS = 300;
+
 function ConversationsPageContent() {
   const queryClient = useQueryClient();
   const messageScrollRef = useRef<HTMLDivElement | null>(null);
@@ -177,7 +180,17 @@ function ConversationsPageContent() {
   const { numbers, selectedPhoneNumberId } = useWhatsAppNumberContext();
   const sharedSocket = useRealtimeSocket();
   const markChatReadInBadge = useInboxUnreadStore((state) => state.markRead);
+  // What's typed in the search box, and what the list searches for a
+  // moment after typing stops (one request, not one per key).
   const [search, setSearch] = useState("");
+  const [listSearch, setListSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setListSearch(search.trim()),
+      SEARCH_DEBOUNCE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [search]);
   // Deep link from elsewhere (e.g. a broadcast recipient): ?search=<phone>
   // prefills the search, and the first match opens.
   const searchRouter = useRouter();
@@ -196,7 +209,12 @@ function ConversationsPageContent() {
       ? searchRouter.query.startWith
       : "";
   useEffect(() => {
-    if (linkedSearch) setSearch(linkedSearch);
+    if (!linkedSearch) return;
+    // Searched at once, and the first match opens.
+    setSearch(linkedSearch);
+    setListSearch(linkedSearch.trim());
+    setSelectedId("");
+    setIsSelectionDeliberate(false);
   }, [linkedSearch]);
   const [status, setStatus] = useState<ConversationStatus | "all">("all");
   const [channel, setChannel] = useState<ConversationChannel | "all">("all");
@@ -253,10 +271,10 @@ function ConversationsPageContent() {
         searchRouter.replace("/conversations", undefined, { shallow: true })
       );
   }, [searchRouter, startWithContactId]);
+  // Changing a filter closes the open chat; a search doesn't.
   const filterKey = useMemo(
     () =>
       JSON.stringify({
-        search,
         channel,
         status,
         mode,
@@ -272,7 +290,6 @@ function ConversationsPageContent() {
         pendingEscalation
       }),
     [
-      search,
       channel,
       status,
       mode,
@@ -287,7 +304,7 @@ function ConversationsPageContent() {
   const listParams = useMemo(
     () => ({
       limit: INBOX_LIST_PAGE_SIZE,
-      search,
+      search: listSearch,
       channel,
       status,
       mode,
@@ -303,7 +320,7 @@ function ConversationsPageContent() {
       pendingEscalation
     }),
     [
-      search,
+      listSearch,
       channel,
       status,
       mode,
@@ -401,7 +418,8 @@ function ConversationsPageContent() {
   const conversations = useKeepOpenChat(
     loadedConversations,
     selectedId,
-    contextData?.data.conversation
+    contextData?.data.conversation,
+    JSON.stringify(listParams)
   );
   // From Contacts: the contact's WhatsApp chats, one per number.
   const contactWhatsAppChats = linkedContactId
@@ -422,26 +440,28 @@ function ConversationsPageContent() {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
 
+  // With nothing open (first visit, or a filter just changed), wide
+  // screens open the first chat. An open chat stays open, even when a
+  // search leaves it out of the list.
   useEffect(() => {
-    if (conversations.some((conversation) => conversation._id === selectedId)) {
-      return;
-    }
+    if (selectedId) return;
     // Phones show the list or a chat, never both, so nothing opens on its
     // own there -- except a ?search= deep link, which asks for that chat.
     if (
       !isDesktop &&
-      !(linkedSearch && search === linkedSearch) &&
+      !(linkedSearch && listSearch === linkedSearch.trim()) &&
       !linkedContactId
     )
       return;
-    setSelectedId(conversations[0]?._id || "");
+    if (!conversations[0]) return;
+    setSelectedId(conversations[0]._id);
     setIsSelectionDeliberate(false);
   }, [
     conversations,
     isDesktop,
     linkedContactId,
     linkedSearch,
-    search,
+    listSearch,
     selectedId
   ]);
 
