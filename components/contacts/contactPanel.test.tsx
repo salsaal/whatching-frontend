@@ -89,7 +89,8 @@ describe("the contact panel", () => {
       "Details"
     ]);
     expect(screen.getByText("Gets broadcasts and drips.")).toBeTruthy();
-    expect(screen.getByText(/^Added 3 Dec/)).toBeTruthy();
+    expect(screen.getByText("Added")).toBeTruthy();
+    expect(screen.getByText("3 Dec 2026")).toBeTruthy();
 
     fireEvent.pointerDown(screen.getByLabelText("More"), {
       button: 0,
@@ -98,6 +99,11 @@ describe("the contact panel", () => {
     await waitFor(() =>
       expect(screen.getByText("Delete contact")).toBeTruthy()
     );
+    // Set aside lives here now, with its one-line hint.
+    expect(screen.getByText("Set aside")).toBeTruthy();
+    expect(
+      screen.getByText("Stops broadcasts and drips. Keeps the chat.")
+    ).toBeTruthy();
     fireEvent.click(screen.getByText("Delete contact"));
     expect(onDelete).toHaveBeenCalledWith(contact);
   });

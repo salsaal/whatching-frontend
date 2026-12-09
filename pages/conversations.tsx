@@ -1806,7 +1806,7 @@ function ConversationsPageContent() {
             {contextConversation ? (
               <div
                 className={cn(
-                  "min-h-0 w-[340px] flex-1 overflow-y-auto p-4 transition-opacity duration-150",
+                  "min-h-0 w-[340px] flex-1 overflow-y-auto bg-background p-4 transition-opacity duration-150",
                   detailsOpen ? "opacity-100" : "pointer-events-none opacity-0"
                 )}
               >
@@ -1857,7 +1857,7 @@ function ConversationsPageContent() {
               Chat details
             </SheetTitle>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-4">
+          <div className="flex-1 overflow-y-auto bg-background p-4">
             {renderConversationDetails()}
           </div>
         </SheetContent>

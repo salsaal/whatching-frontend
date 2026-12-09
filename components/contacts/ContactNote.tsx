@@ -2,6 +2,10 @@ import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 
 import type { ContactNote } from "@/client-api/types/chat.type";
+import {
+  ContactCard,
+  cardActionClass
+} from "@/components/contacts/ContactCard";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -37,10 +41,10 @@ export const noteEditedLine = (
 };
 
 /**
- * The team's note on a contact: read, then Edit and Save. Only the team
- * sees it; it's never sent to the customer or given to the AI. Used in
- * the chat details (anyone who can reply) and on Contacts (Manage
- * contacts).
+ * The team's note on a contact, in its own card: read, then Edit (in the
+ * heading) and Save. Only the team sees it; it's never sent to the
+ * customer or given to the AI. Used in the chat details (anyone who can
+ * reply) and on Contacts (Manage contacts).
  */
 export function ContactNoteBox({
   note,
@@ -75,94 +79,76 @@ export function ContactNoteBox({
     }
   };
 
-  if (isEditing) {
-    const isTooLong = draft.length > CONTACT_NOTE_MAX;
-    return (
-      <div className={cn("space-y-2", className)}>
-        <Textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="What the team should know about this contact"
-          aria-label="Note"
-          className="min-h-24 text-sm"
-          autoFocus
-        />
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "text-xs",
-              isTooLong ? "text-destructive" : "text-muted-foreground"
-            )}
-          >
-            {draft.length.toLocaleString("en-IN")} /{" "}
-            {CONTACT_NOTE_MAX.toLocaleString("en-IN")}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={isSaving}
-              onClick={() => setIsEditing(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              isLoading={isSaving}
-              disabled={isTooLong || draft.trim() === text.trim()}
-              onClick={() => void save()}
-            >
-              Save
-            </Button>
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Only your team sees this.
-        </p>
-      </div>
-    );
-  }
-
-  if (!text) {
-    return canEdit ? (
-      <button
-        type="button"
-        onClick={startEditing}
-        className={cn(
-          "inline-flex cursor-pointer items-center gap-1 rounded-sm border border-dashed px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground",
-          className
+  const action =
+    canEdit && !isEditing ? (
+      <button type="button" className={cardActionClass} onClick={startEditing}>
+        {text ? (
+          <Pencil aria-hidden className="size-3" />
+        ) : (
+          <Plus aria-hidden className="size-3" />
         )}
-      >
-        <Plus className="size-3" />
-        Add a note
+        {text ? "Edit" : "Add"}
       </button>
-    ) : (
-      <p className={cn("text-sm text-muted-foreground", className)}>
-        No note yet.
-      </p>
-    );
-  }
+    ) : null;
 
+  const isTooLong = draft.length > CONTACT_NOTE_MAX;
   return (
-    <div className={cn("space-y-1", className)}>
-      <p className="rounded-md bg-amber-50 px-3 py-2 text-sm whitespace-pre-wrap break-words text-amber-950">
-        {text}
-      </p>
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{edited || "Only your team sees this."}</span>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={startEditing}
-            className="inline-flex cursor-pointer items-center gap-1 font-medium text-primary hover:underline"
-          >
-            <Pencil className="size-3" />
-            Edit
-          </button>
-        )}
-      </div>
-    </div>
+    <ContactCard title="Note" action={action} className={className}>
+      {isEditing ? (
+        <div className="space-y-2">
+          <Textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="What the team should know about this contact"
+            aria-label="Note"
+            className="min-h-24 text-sm"
+            autoFocus
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={cn(
+                "text-xs",
+                isTooLong ? "text-destructive" : "text-muted-foreground"
+              )}
+            >
+              {draft.length.toLocaleString("en-IN")} /{" "}
+              {CONTACT_NOTE_MAX.toLocaleString("en-IN")}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isSaving}
+                onClick={() => setIsEditing(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                isLoading={isSaving}
+                disabled={isTooLong || draft.trim() === text.trim()}
+                onClick={() => void save()}
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Only your team sees this.
+          </p>
+        </div>
+      ) : text ? (
+        <>
+          <p className="text-sm whitespace-pre-wrap break-words">{text}</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {edited ? `${edited} · ` : ""}Only your team sees this
+          </p>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">No note yet.</p>
+      )}
+    </ContactCard>
   );
 }

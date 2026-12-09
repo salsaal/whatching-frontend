@@ -1,16 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import {
+  Archive,
   MessageCircle,
   MoreHorizontal,
   Pencil,
   Plus,
   Send,
-  Trash2,
-  X
+  Trash2
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { getSubscriberCampaignTouches } from "@/client-api/functions/campaigns";
@@ -25,16 +25,23 @@ import type { Subscriber } from "@/client-api/types/subscribers.type";
 import type { Tag } from "@/client-api/types/tags.type";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useTagEffectHint } from "@/hooks/useTagEffects";
-import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
+import { TagPicker } from "@/components/contacts/TagPicker";
 import {
-  ContactSection,
-  ContactSummary
-} from "@/components/contacts/ContactSummary";
+  ContactCard,
+  TagChip,
+  cardActionClass
+} from "@/components/contacts/ContactCard";
+import { ContactSummary } from "@/components/contacts/ContactSummary";
+import {
+  SET_ASIDE_HINT,
+  useSetAside
+} from "@/components/contacts/SetAsideControl";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import {
@@ -51,6 +58,24 @@ import {
   formatRelative
 } from "@/lib/displayFormat";
 import { formatPhoneNumber } from "@/lib/inbox";
+
+/** A label and its value, a row of the Details card. */
+function DetailRow({
+  label,
+  children
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-t border-border/70 py-3">
+      <dt className="truncate text-[13px] text-muted-foreground" title={label}>
+        {label}
+      </dt>
+      <dd className="min-w-0 text-sm">{children}</dd>
+    </div>
+  );
+}
 
 /**
  * One contact, in a panel on the right (full screen on phones): who they
@@ -161,6 +186,14 @@ export function ContactPanel({
     changeTags(next);
   };
 
+  // Set aside (from the ⋯ menu); Bring back is in Broadcasts and drips.
+  const setAside = useSetAside({
+    _id: contact?._id || "",
+    broadcastEligibilityMode:
+      contactData?.data.subscriber?.broadcastEligibilityMode ??
+      contact?.broadcastEligibilityMode
+  });
+
   if (!contact) return null;
   const title = contactTitle(contact) || "No name";
   const subtitle = contactSubtitle(contact);
@@ -168,11 +201,12 @@ export function ContactPanel({
   const fullContact = { ...contact, ...contactData?.data.subscriber };
   const customFields = customFieldRows(contact.metadata);
   const tagByName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag]));
-  // "Added 3 Dec · from your store (order) · Diwali sale (ads)"
-  const addedLine = [
-    `Added ${formatDate(contact.createdAt)}`,
-    (storeOptInText(contact.optInSource) || "").replace(/^Added /, ""),
-    ...adSources.map((item) => `${item.label} (ads)`)
+  // "Your store (order) · Diwali sale ad"
+  const cameFrom = [
+    (storeOptInText(contact.optInSource) || "")
+      .replace(/^Added from your/, "Your")
+      .replace(/^Added /, ""),
+    ...adSources.map((item) => `${item.label} ad`)
   ]
     .filter(Boolean)
     .join(" · ");
@@ -236,7 +270,25 @@ export function ContactPanel({
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className="w-64">
+                  {contact.phoneNumber && !setAside.isSetAside && (
+                    <>
+                      <DropdownMenuItem
+                        className="items-start"
+                        disabled={setAside.isPending}
+                        onSelect={setAside.toggle}
+                      >
+                        <Archive className="mt-0.5 size-4" />
+                        <span>
+                          <span className="block">Set aside</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {SET_ASIDE_HINT}
+                          </span>
+                        </span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem
                     variant="destructive"
                     onSelect={() => onDelete(contact)}
@@ -250,7 +302,7 @@ export function ContactPanel({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto bg-background p-4">
           <ContactSummary
             note={note}
             canEditNote={canManage}
@@ -260,108 +312,102 @@ export function ContactPanel({
             canManage={canManage}
             canSeeDrips={can("broadcasts:manage")}
             tags={
-              <div className="flex flex-wrap items-center gap-1.5">
-                {contactTags.map((name) => (
-                  <span
-                    key={name}
-                    className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pl-2 text-xs"
-                    title={tagByName.get(name.toLowerCase())?.about}
-                  >
-                    {name}
-                    {tagByName.get(name.toLowerCase())?.addedByWhatching && (
-                      <WhatchingTagLabel className="bg-white" />
-                    )}
-                    {canManage ? (
-                      <button
-                        type="button"
-                        aria-label={`Remove ${name}`}
+              <ContactCard
+                title="Tags"
+                action={
+                  canManage ? (
+                    <TagPicker
+                      tags={tags}
+                      value={contactTags}
+                      onChange={setTags}
+                      onCreate={onCreateTag}
+                      isCreating={isCreatingTag}
+                      hint={tagHint}
+                      align="end"
+                      trigger={
+                        <button type="button" className={cardActionClass}>
+                          <Plus aria-hidden className="size-3" />
+                          Add
+                        </button>
+                      }
+                    />
+                  ) : null
+                }
+              >
+                {contactTags.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {contactTags.map((name) => (
+                      <TagChip
+                        key={name}
+                        name={name}
+                        isWhatching={Boolean(
+                          tagByName.get(name.toLowerCase())?.addedByWhatching
+                        )}
+                        about={tagByName.get(name.toLowerCase())?.about}
                         disabled={isSavingTags}
-                        onClick={() =>
-                          setTags(contactTags.filter((item) => item !== name))
+                        onRemove={
+                          canManage
+                            ? () =>
+                                setTags(
+                                  contactTags.filter((item) => item !== name)
+                                )
+                            : undefined
                         }
-                        className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-white hover:text-foreground"
-                      >
-                        <X className="size-3" />
-                      </button>
-                    ) : (
-                      <span className="pr-2" />
-                    )}
-                  </span>
-                ))}
-                {!contactTags.length && !canManage && (
-                  <span className="text-muted-foreground">No tags</span>
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No tags yet.</p>
                 )}
-                {canManage && (
-                  <TagPicker
-                    tags={tags}
-                    value={contactTags}
-                    onChange={setTags}
-                    onCreate={onCreateTag}
-                    isCreating={isCreatingTag}
-                    hint={tagHint}
-                    trigger={
-                      <button
-                        type="button"
-                        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm border border-dashed px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-                      >
-                        <Plus className="size-3" />
-                        Add tag
-                      </button>
-                    }
-                  />
-                )}
-              </div>
+              </ContactCard>
             }
           >
-            <ContactSection title="Details">
-              <div className="space-y-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Last message</p>
-
+            <ContactCard title="Details" rows>
+              <dl>
+                <DetailRow label="Last message">
                   {isChatsLoading ? (
-                    <p className="text-muted-foreground">Loading…</p>
+                    <span className="text-muted-foreground">Loading…</span>
                   ) : latestChat ? (
-                    <div>
-                      <p className="line-clamp-2">
+                    <>
+                      <span className="block truncate">
                         {latestChat.lastMessage || "No messages yet"}
-                      </p>
-                      <p
-                        className="text-xs text-muted-foreground"
+                      </span>
+                      <span
+                        className="block text-xs text-muted-foreground"
                         title={formatDateTime(latestChat.lastMessageAt)}
                       >
-                        {latestChat.lastMessageAt
-                          ? formatRelative(latestChat.lastMessageAt)
-                          : ""}
-                        {latestChat.channel === "whatsapp" &&
-                        latestChat.whatsappSender?.displayPhoneNumber
-                          ? ` · On ${formatPhoneNumber(latestChat.whatsappSender.displayPhoneNumber)}`
-                          : latestChat.channel === "instagram"
-                            ? " · Instagram"
-                            : ""}
-                      </p>
-                    </div>
+                        {[
+                          latestChat.lastMessageAt
+                            ? formatRelative(latestChat.lastMessageAt)
+                            : "",
+                          latestChat.channel === "whatsapp" &&
+                          latestChat.whatsappSender?.displayPhoneNumber
+                            ? `on ${formatPhoneNumber(latestChat.whatsappSender.displayPhoneNumber)}`
+                            : latestChat.channel === "instagram"
+                              ? "on Instagram"
+                              : ""
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </>
                   ) : (
-                    <p className="text-muted-foreground">No chat yet.</p>
+                    <span className="text-muted-foreground">No chat yet</span>
                   )}
-                </div>
-                {customFields.length > 0 && (
-                  <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1">
-                    {customFields.map(([key, value]) => (
-                      <Fragment key={key}>
-                        <dt
-                          className="truncate text-muted-foreground"
-                          title={key}
-                        >
-                          {key}
-                        </dt>
-                        <dd className="break-words">{value}</dd>
-                      </Fragment>
-                    ))}
-                  </dl>
+                </DetailRow>
+                {customFields.map(([key, value]) => (
+                  <DetailRow key={key} label={key}>
+                    <span className="break-words">{value}</span>
+                  </DetailRow>
+                ))}
+                {cameFrom && (
+                  <DetailRow label="Came from">{cameFrom}</DetailRow>
                 )}
-                <p className="text-xs text-muted-foreground">{addedLine}</p>
-              </div>
-            </ContactSection>
+                <DetailRow label="Added">
+                  {formatDate(contact.createdAt)}
+                </DetailRow>
+              </dl>
+            </ContactCard>
           </ContactSummary>
         </div>
       </SheetContent>

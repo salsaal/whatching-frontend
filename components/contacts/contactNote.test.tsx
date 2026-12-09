@@ -41,8 +41,8 @@ describe("the team's note on a contact", () => {
   it("is edited in place and saved", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ContactNoteBox note={null} canEdit onSave={onSave} />);
-    fireEvent.click(screen.getByText("Add a note"));
-    fireEvent.change(screen.getByLabelText("Note"), {
+    fireEvent.click(screen.getByText("Add"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
       target: { value: "  Prefers calls after 6 pm  " }
     });
     expect(screen.getByText("Only your team sees this.")).toBeTruthy();
@@ -50,13 +50,15 @@ describe("the team's note on a contact", () => {
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith("Prefers calls after 6 pm")
     );
-    await waitFor(() => expect(screen.queryByLabelText("Note")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull()
+    );
   });
 
   it("won't save past 2,000 characters", () => {
     render(<ContactNoteBox note={{ text: "Old" }} canEdit onSave={vi.fn()} />);
     fireEvent.click(screen.getByText("Edit"));
-    fireEvent.change(screen.getByLabelText("Note"), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
       target: { value: "x".repeat(2001) }
     });
     expect(screen.getByText("2,001 / 2,000")).toBeTruthy();

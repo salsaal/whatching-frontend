@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,67 +11,78 @@ import {
 import { ContactDripRow } from "@/client-api/types/drips.type";
 import { ConfirmDialog } from "@/components/drips/ConfirmDialog";
 import { REMOVE_FROM_DRIP_TEXT } from "@/components/drips/DripPeople";
-import { Separator } from "@/components/ui/separator";
+import { CardRow } from "@/components/contacts/ContactCard";
 import { formatWhen } from "@/lib/displayFormat";
 import {
   DRIP_WAITING_TEXT,
   dripErrorMessage,
   formatDripTime
 } from "@/lib/drips";
+import { cn } from "@/lib/utils";
 
-const FINISHED_SHOWN = 3;
+const ENDED_SHOWN = 10;
 
 const endedTime = (row: ContactDripRow) =>
   Date.parse(row.endedAt || row.enrolledAt || "") || 0;
 
-/** "message 2 of 3, Thu 10 Dec 10:00", or "paused" while the drip is. */
-const progressText = (row: ContactDripRow) => {
+/** "Message 2 of 3 · Thu 10 Dec 10:00", or "… · Paused" while it is. */
+export const dripProgressText = (row: ContactDripRow) => {
   const next = row.nextStep
-    ? `message ${row.nextStep} of ${row.drip.steps}`
-    : "next message";
-  if (row.paused || row.drip.status === "paused") return `${next}, paused`;
+    ? `Message ${row.nextStep} of ${row.drip.steps}`
+    : "Next message";
+  if (row.paused || row.drip.status === "paused") return `${next} · Paused`;
   if (!row.nextRunAt) return next;
   // In the drip's sending-hours zone; very old drips have none.
-  return `${next}, ${
+  return `${next} · ${
     row.drip.timezone
       ? formatDripTime(row.nextRunAt, row.drip.timezone)
       : formatWhen(row.nextRunAt)
   }`;
 };
 
-/** "left early: replied on WhatsApp" with no stray colon or full stop. */
-const stoppedText = (row: ContactDripRow) => {
-  const reason = (row.stopReasonText || "").trim().replace(/\.$/, "");
-  return reason
-    ? `stopped early (${reason.charAt(0).toLowerCase()}${reason.slice(1)})`
-    : "stopped early";
+const shortDay = (value?: string | null) => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+    : "";
 };
 
 /**
- * The inbox contact panel's "Drips": the drips they're in now (with
- * Remove), then the last few they finished or left. Hidden when there are
- * none.
+ * How an ended drip ended, short: "Finished · 20 Nov", "Goal reached ·
+ * 1 Dec", "Stopped · 3 Dec". The full reason goes on hover.
  */
-export function ContactDrips({
-  subscriberId,
-  bare = false
-}: {
-  subscriberId: string;
-  /** Just the list, inside a section that has its own heading. */
-  bare?: boolean;
-}) {
+export const dripEndedText = (
+  row: Pick<ContactDripRow, "status" | "stopReasonText" | "endedAt">
+) => {
+  const how =
+    row.status === "completed"
+      ? "Finished"
+      : /goal/i.test(row.stopReasonText || "")
+        ? "Goal reached"
+        : "Stopped";
+  const day = shortDay(row.endedAt);
+  return day ? `${how} · ${day}` : how;
+};
+
+/**
+ * The drips a contact is in, as rows of a contact panel's "Broadcasts and
+ * drips" card: each one in progress (with Remove), then the ones that
+ * ended folded into "3 earlier drips". Nothing when there are none.
+ */
+export function ContactDrips({ subscriberId }: { subscriberId: string }) {
   const queryClient = useQueryClient();
   const [removeTarget, setRemoveTarget] = useState<ContactDripRow | null>(null);
+  const [showEnded, setShowEnded] = useState(false);
   const { data } = useQuery({
     queryKey: ["contact-drips", subscriberId],
     queryFn: () => listContactDrips(subscriberId)
   });
   const rows = data || [];
   const inProgress = rows.filter((row) => row.status === "active");
-  const ended = rows
+  const allEnded = rows
     .filter((row) => row.status !== "active")
-    .sort((a, b) => endedTime(b) - endedTime(a))
-    .slice(0, FINISHED_SHOWN);
+    .sort((a, b) => endedTime(b) - endedTime(a));
+  const ended = allEnded.slice(0, ENDED_SHOWN);
 
   const { mutate: remove, isPending } = useMutation({
     mutationFn: (row: ContactDripRow) =>
@@ -95,53 +107,81 @@ export function ContactDrips({
 
   if (!inProgress.length && !ended.length) return null;
 
-  const dripLink = (row: ContactDripRow) => (
-    <Link
-      href={`/drips/${row.drip.id}`}
-      className="font-medium text-foreground hover:underline"
-    >
-      {row.drip.name}
-    </Link>
-  );
-
   return (
     <>
-      {!bare && <Separator className="my-4" />}
-      <div>
-        {!bare && <p className="mb-2 text-sm font-semibold">Drips</p>}
-        <ul className="space-y-1.5 text-sm">
-          {inProgress.map((row) => (
-            <li key={row.id} className="flex items-start justify-between gap-3">
-              <span className="min-w-0 text-muted-foreground">
-                {dripLink(row)} · {progressText(row)}
-                {!row.paused &&
-                  (row.waitingReasonText ||
-                    (row.waitingReason &&
-                      DRIP_WAITING_TEXT[row.waitingReason])) && (
-                    <span className="block text-xs">
-                      {row.waitingReasonText ||
-                        (row.waitingReason &&
-                          DRIP_WAITING_TEXT[row.waitingReason])}
-                    </span>
-                  )}
-              </span>
-              <button
-                type="button"
-                className="shrink-0 cursor-pointer text-xs font-medium text-muted-foreground hover:text-destructive hover:underline"
-                onClick={() => setRemoveTarget(row)}
+      {inProgress.map((row) => {
+        const waiting =
+          !row.paused &&
+          (row.waitingReasonText ||
+            (row.waitingReason && DRIP_WAITING_TEXT[row.waitingReason]));
+        return (
+          <CardRow
+            key={row.id}
+            className="flex items-center justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <Link
+                href={`/drips/${row.drip.id}`}
+                className="block truncate text-sm font-medium hover:underline"
               >
-                Remove
-              </button>
-            </li>
-          ))}
-          {ended.map((row) => (
-            <li key={row.id} className="text-muted-foreground">
-              {dripLink(row)} ·{" "}
-              {row.status === "completed" ? "finished" : stoppedText(row)}
-            </li>
-          ))}
-        </ul>
-      </div>
+                {row.drip.name}
+              </Link>
+              <p className="text-xs text-muted-foreground">
+                {dripProgressText(row)}
+              </p>
+              {waiting && (
+                <p className="text-xs text-muted-foreground">{waiting}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="h-7 shrink-0 cursor-pointer rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-destructive"
+              onClick={() => setRemoveTarget(row)}
+            >
+              Remove
+            </button>
+          </CardRow>
+        );
+      })}
+      {ended.length > 0 && (
+        <div className="border-t border-border/70">
+          <button
+            type="button"
+            aria-expanded={showEnded}
+            onClick={() => setShowEnded((value) => !value)}
+            className="flex w-full cursor-pointer items-center justify-between py-3 text-left text-sm text-muted-foreground hover:text-foreground"
+          >
+            {allEnded.length === 1
+              ? "1 earlier drip"
+              : `${allEnded.length} earlier drips`}
+            <ChevronDown
+              aria-hidden
+              className={cn("size-4 transition", showEnded && "rotate-180")}
+            />
+          </button>
+          {showEnded && (
+            <ul className="pb-2">
+              {ended.map((row) => (
+                <li
+                  key={row.id}
+                  title={row.stopReasonText || undefined}
+                  className="flex justify-between gap-3 py-1.5 text-[13px]"
+                >
+                  <Link
+                    href={`/drips/${row.drip.id}`}
+                    className="truncate hover:underline"
+                  >
+                    {row.drip.name}
+                  </Link>
+                  <span className="shrink-0 text-muted-foreground">
+                    {dripEndedText(row)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <ConfirmDialog
         open={Boolean(removeTarget)}
         onOpenChange={(open) => !open && setRemoveTarget(null)}

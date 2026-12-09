@@ -63,7 +63,7 @@ const show = (item: Subscriber, canManage = true) =>
   );
 
 describe("broadcasts and drips on a contact", () => {
-  it("says it in one line, with Set aside and the offers switch", async () => {
+  it("says it in one line, with the offers switch (Set aside is in the menu)", () => {
     show(
       contact({
         broadcastStatus: {
@@ -73,22 +73,14 @@ describe("broadcasts and drips on a contact", () => {
       })
     );
     expect(screen.getByText("Gets broadcasts and drips.")).toBeTruthy();
-    expect(
-      screen.getByText(
-        /Keeps the chat\. Stops broadcasts and drips, and frees a place in your plan\./
-      )
-    ).toBeTruthy();
     expect(screen.getByRole("switch")).toBeTruthy();
-    fireEvent.click(screen.getByText("Set aside"));
-    await waitFor(() =>
-      expect(setEligibility).toHaveBeenCalledWith({
-        subscriberId: "s1",
-        mode: "excluded"
-      })
-    );
+    expect(
+      screen.getByText("Marketing messages. Order updates still go.")
+    ).toBeTruthy();
+    expect(screen.queryByText("Set aside")).toBeNull();
   });
 
-  it("says when a set-aside contact can come back, with Bring back", () => {
+  it("says when a set-aside contact can come back, with Bring back", async () => {
     show(
       contact({
         broadcastEligibilityMode: "excluded",
@@ -100,11 +92,16 @@ describe("broadcasts and drips on a contact", () => {
       })
     );
     expect(
-      screen.getByText(
-        /^Set aside: doesn't get broadcasts or drips\. Can come back from /
-      )
+      screen.getByText("Set aside: doesn't get broadcasts or drips.")
     ).toBeTruthy();
-    expect(screen.getByText("Bring back")).toBeTruthy();
+    expect(screen.getByText(/^Can come back from /)).toBeTruthy();
+    fireEvent.click(screen.getByText("Bring back"));
+    await waitFor(() =>
+      expect(setEligibility).toHaveBeenCalledWith({
+        subscriberId: "s1",
+        mode: "auto"
+      })
+    );
   });
 
   it("links to plans when broadcasts need a paid plan", () => {
@@ -138,7 +135,7 @@ describe("broadcasts and drips on a contact", () => {
     expect(screen.queryByText("Set aside")).toBeNull();
     expect(
       screen.getByText(
-        "Stopped · Tapped Stop promotions. They still get order updates and replies."
+        "Stopped · Tapped Stop promotions. Order updates still go."
       )
     ).toBeTruthy();
   });

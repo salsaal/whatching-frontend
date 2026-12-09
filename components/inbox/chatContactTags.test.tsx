@@ -87,7 +87,7 @@ describe("tags from the chat", () => {
       answer(["General", "VIP"], [{ id: "d1", name: "Welcome series" }])
     );
     renderTags(["General"]);
-    fireEvent.click(screen.getByText("Add tag"));
+    fireEvent.click(screen.getByText("Add"));
     await waitFor(() =>
       expect(screen.getByText("Starts the drip “Welcome series”")).toBeTruthy()
     );
@@ -135,7 +135,7 @@ describe("tags from the chat", () => {
   it("is read-only for people who can't reply", () => {
     renderTags(["VIP"], false);
     expect(screen.getByText("VIP")).toBeTruthy();
-    expect(screen.queryByText("Add tag")).toBeNull();
+    expect(screen.queryByText("Add")).toBeNull();
     expect(screen.queryByLabelText("Remove VIP")).toBeNull();
   });
 });

@@ -3,32 +3,13 @@ import type { ReactNode } from "react";
 import type { ContactNote } from "@/client-api/types/chat.type";
 import type { Subscriber } from "@/client-api/types/subscribers.type";
 import { PlansLink } from "@/components/billing/PlansLink";
+import { CardRow, ContactCard } from "@/components/contacts/ContactCard";
 import { ContactNoteBox } from "@/components/contacts/ContactNote";
 import { SetAsideControl } from "@/components/contacts/SetAsideControl";
 import { ContactDrips } from "@/components/drips/ContactDrips";
 import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
 import { broadcastStatusOf } from "@/lib/contacts";
 import { cn } from "@/lib/utils";
-
-/** A section of a contact panel, under a small grey heading. */
-export function ContactSection({
-  title,
-  children,
-  className
-}: {
-  title: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section aria-label={title} className={cn("space-y-1.5", className)}>
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
 
 const STATUS_DOT: Record<string, string> = {
   included: "bg-emerald-500",
@@ -44,8 +25,9 @@ const shortDate = (value?: string | null) => {
 };
 
 /**
- * Whether broadcasts and drips reach them (the server's one line), then
- * Set aside or Bring back, the offers switch, and the drips they're in.
+ * The "Broadcasts and drips" card: whether they reach this contact (the
+ * server's one line, with See plans or Bring back where it fits), the
+ * offers switch, and the drips they're in.
  */
 export function BroadcastsAndDrips({
   contact,
@@ -53,7 +35,7 @@ export function BroadcastsAndDrips({
   canSeeDrips
 }: {
   contact: Subscriber;
-  /** Manage contacts: the offers switch, set aside and bring back. */
+  /** Manage contacts: the offers switch and Bring back. */
   canManage: boolean;
   /** Broadcasts access: which drips they're in, with Remove. */
   canSeeDrips: boolean;
@@ -62,31 +44,38 @@ export function BroadcastsAndDrips({
   const comeBack =
     status.state === "set_aside" ? shortDate(status.canComeBackAt) : "";
   return (
-    <ContactSection title="Broadcasts and drips">
-      <div className="space-y-3">
-        <p className="flex items-start gap-2 text-sm">
-          <span
-            aria-hidden
-            className={cn(
-              "mt-1.5 size-2 shrink-0 rounded-full",
-              STATUS_DOT[status.state] || "bg-muted-foreground/40"
-            )}
-          />
-          <span>
-            {status.text}
-            {comeBack && ` Can come back from ${comeBack}.`}
-            {status.state === "no_plan" && (
-              <>
-                {" "}
-                <PlansLink className="font-medium text-primary hover:underline">
-                  See plans
-                </PlansLink>
-              </>
-            )}
-          </span>
-        </p>
-        <SetAsideControl contact={contact} canManage={canManage} compact />
-        {contact.phoneNumber && (
+    <ContactCard title="Broadcasts and drips" rows>
+      <CardRow className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className={cn(
+            "size-2 shrink-0 self-start rounded-full",
+            "mt-1.5",
+            STATUS_DOT[status.state] || "bg-muted-foreground/40"
+          )}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm">{status.text}</p>
+          {comeBack && (
+            <p className="text-xs text-muted-foreground">
+              Can come back from {comeBack}
+            </p>
+          )}
+          {status.state === "no_plan" && (
+            <PlansLink className="text-[13px] font-semibold text-primary hover:underline">
+              See plans
+            </PlansLink>
+          )}
+        </div>
+        <SetAsideControl
+          contact={contact}
+          canManage={canManage}
+          compact
+          className="shrink-0"
+        />
+      </CardRow>
+      {contact.phoneNumber && (
+        <CardRow>
           <OffersStoppedControl
             key={`${contact._id}-${contact.offersStopped ? 1 : 0}`}
             subscriberId={contact._id}
@@ -97,17 +86,17 @@ export function BroadcastsAndDrips({
             canManage={canManage}
             compact
           />
-        )}
-        {canSeeDrips && <ContactDrips subscriberId={contact._id} bare />}
-      </div>
-    </ContactSection>
+        </CardRow>
+      )}
+      {canSeeDrips && <ContactDrips subscriberId={contact._id} />}
+    </ContactCard>
   );
 }
 
 /**
- * The same contact sections in the chat details and on Contacts, in the
- * same order: Note, Tags, Broadcasts and drips, then anything the panel
- * adds (Contacts: Details). Each panel brings its own tag editor.
+ * The same contact cards in the chat details and on Contacts, in the same
+ * order: Note, Tags, Broadcasts and drips, then anything the panel adds
+ * (Contacts: Details). Each panel brings its own Tags card.
  */
 export function ContactSummary({
   note,
@@ -124,6 +113,7 @@ export function ContactSummary({
   canEditNote: boolean;
   onSaveNote: (text: string) => Promise<unknown>;
   isSavingNote: boolean;
+  /** The panel's Tags card. */
   tags: ReactNode;
   /** The whole contact, for Broadcasts and drips; left out when unknown. */
   contact?: Subscriber | null;
@@ -132,16 +122,14 @@ export function ContactSummary({
   children?: ReactNode;
 }) {
   return (
-    <div className="space-y-5 text-sm">
-      <ContactSection title="Note">
-        <ContactNoteBox
-          note={note}
-          canEdit={canEditNote}
-          onSave={onSaveNote}
-          isSaving={isSavingNote}
-        />
-      </ContactSection>
-      <ContactSection title="Tags">{tags}</ContactSection>
+    <div className="space-y-3">
+      <ContactNoteBox
+        note={note}
+        canEdit={canEditNote}
+        onSave={onSaveNote}
+        isSaving={isSavingNote}
+      />
+      {tags}
       {contact && (
         <BroadcastsAndDrips
           contact={contact}

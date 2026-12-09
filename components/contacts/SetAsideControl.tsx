@@ -26,25 +26,16 @@ export const refreshAfterSetAside = (
  * Set aside one contact, or bring it back (contact limit). The server says
  * what happened, or why not yet ("This contact can come back on 24 Dec…").
  */
-/** The one-line hint by "Set aside" in the contact panels. */
-export const SET_ASIDE_HINT =
-  "Keeps the chat. Stops broadcasts and drips, and frees a place in your plan.";
+/** The one-line hint under "Set aside" in the contact menu. */
+export const SET_ASIDE_HINT = "Stops broadcasts and drips. Keeps the chat.";
 
-export function SetAsideControl({
-  contact,
-  canManage,
-  compact = false,
-  className
-}: {
-  contact: Pick<
-    Subscriber,
-    "_id" | "phoneNumber" | "broadcastEligibilityMode" | "setAside"
-  >;
-  canManage: boolean;
-  /** Just the button and a one-line hint (the status line says the rest). */
-  compact?: boolean;
-  className?: string;
-}) {
+/**
+ * Sets a contact aside, or brings it back. The server says what happened,
+ * or why not yet ("This contact can come back on 24 Dec…").
+ */
+export function useSetAside(
+  contact: Pick<Subscriber, "_id" | "broadcastEligibilityMode">
+) {
   const queryClient = useQueryClient();
   const isSetAside = contact.broadcastEligibilityMode === "excluded";
   const { mutate, isPending } = useMutation({
@@ -60,6 +51,7 @@ export function SetAsideControl({
           (isSetAside ? "Brought back." : "Set aside.")
       );
       refreshAfterSetAside(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["subscriber", contact._id] });
     },
     onError: (error) =>
       toast.error(
@@ -67,13 +59,32 @@ export function SetAsideControl({
           "That didn't work. Please try again."
       )
   });
+  return { isSetAside, toggle: () => mutate(), isPending };
+}
+
+export function SetAsideControl({
+  contact,
+  canManage,
+  compact = false,
+  className
+}: {
+  contact: Pick<
+    Subscriber,
+    "_id" | "phoneNumber" | "broadcastEligibilityMode" | "setAside"
+  >;
+  canManage: boolean;
+  /** Just "Bring back" for a set-aside contact (Set aside is in the menu). */
+  compact?: boolean;
+  className?: string;
+}) {
+  const { isSetAside, toggle: mutate, isPending } = useSetAside(contact);
 
   // Only WhatsApp contacts count toward the plan.
   if (!contact.phoneNumber && !isSetAside) return null;
 
   if (compact) {
-    if (!canManage) return null;
-    return isSetAside ? (
+    if (!canManage || !isSetAside) return null;
+    return (
       <Button
         type="button"
         size="sm"
@@ -85,19 +96,6 @@ export function SetAsideControl({
         <ArchiveRestore className="size-4" />
         Bring back
       </Button>
-    ) : (
-      <p className={cn("text-xs text-muted-foreground", className)}>
-        <button
-          type="button"
-          disabled={isPending}
-          onClick={() => mutate()}
-          className="cursor-pointer font-medium text-foreground hover:underline disabled:opacity-60"
-        >
-          Set aside
-        </button>
-        {" · "}
-        {SET_ASIDE_HINT}
-      </p>
     );
   }
 

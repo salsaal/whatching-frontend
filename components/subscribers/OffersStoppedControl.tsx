@@ -101,17 +101,17 @@ export function OffersStoppedControl({
     return (
       <div className={cn("flex items-start justify-between gap-3", className)}>
         <div className="min-w-0">
-          <p className="text-sm">Offers (marketing messages)</p>
+          <p className="text-sm">Offers</p>
           <p className="text-xs text-muted-foreground">
             {stopped
-              ? `Stopped${reason ? ` · ${reason}` : ""}. They still get order updates and replies.`
-              : "They'll still get order updates and replies."}
+              ? `Stopped${reason ? ` · ${reason}` : ""}. Order updates still go.`
+              : "Marketing messages. Order updates still go."}
           </p>
         </div>
         {canManage ? (
           <Switch
             aria-label="Offers (marketing messages)"
-            className="mt-0.5 shrink-0"
+            className="shrink-0"
             checked={!stopped}
             disabled={isPending}
             onCheckedChange={(checked) => mutate(!checked)}

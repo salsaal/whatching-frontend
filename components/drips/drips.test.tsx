@@ -877,16 +877,20 @@ describe("ContactDrips", () => {
     removeDripContact.mockResolvedValue(undefined);
     wrap(<ContactDrips subscriberId="sub-1" />);
 
-    expect(await screen.findByText("Drips")).toBeTruthy();
-    expect(screen.getByText(/message 2 of 3/)).toBeTruthy();
+    expect(await screen.findByText(/Message 2 of 3/)).toBeTruthy();
+    // Ended drips fold into one line, opened on a tap.
+    const earlier = screen.getByRole("button", { name: /2 earlier drips/ });
+    expect(earlier.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(earlier);
     const items = screen
       .getAllByRole("listitem")
       .map((item) => item.textContent);
-    // The most recent ending first, whatever its kind.
-    expect(items[1]).toContain(
-      "Lead nurture · stopped early (replied on WhatsApp)"
+    // The most recent ending first, whatever its kind; the reason on hover.
+    expect(items[0]).toBe("Lead nurtureStopped · 22 Nov");
+    expect(items[1]).toBe("Old offerFinished · 10 Nov");
+    expect(screen.getAllByRole("listitem")[0].getAttribute("title")).toBe(
+      "Replied on WhatsApp."
     );
-    expect(items[2]).toContain("Old offer · finished");
 
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(
@@ -1428,7 +1432,7 @@ describe("drips page redesign (8 Dec)", () => {
       }
     ]);
     wrap(<ContactDrips subscriberId="sub-1" />);
-    expect(await screen.findByText(/message 2 of 3, paused/)).toBeTruthy();
+    expect(await screen.findByText(/Message 2 of 3 · Paused/)).toBeTruthy();
   });
 
   it("starts a new drip from the server's defaults, with plain blanks", async () => {
@@ -1505,7 +1509,7 @@ describe("drip people search and the contact panel's zone", () => {
     ]);
     wrap(<ContactDrips subscriberId="sub-1" />);
     expect(
-      await screen.findByText(/message 2 of 3, Thu 10 Dec, 10 am/)
+      await screen.findByText(/Message 2 of 3 · Thu 10 Dec, 10 am/)
     ).toBeTruthy();
   });
 });

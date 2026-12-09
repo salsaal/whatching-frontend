@@ -1,11 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { updateConversationContact } from "@/client-api/functions/chat";
 import { getTags } from "@/client-api/functions/subscribers";
+import {
+  ContactCard,
+  TagChip,
+  cardActionClass
+} from "@/components/contacts/ContactCard";
 import { TagPicker } from "@/components/contacts/TagPicker";
 import { useTagEffectHint } from "@/hooks/useTagEffects";
 import { dripChangeLines } from "@/lib/tagEffects";
@@ -31,10 +36,10 @@ export function ChatContactTags({
     setCurrent(tagsKey ? tagsKey.split("\u0000") : []);
   }, [tagsKey]);
 
+  // The workspace's tags: for the picker, and to mark Whatching's own.
   const { data: tagsData } = useQuery({
     queryKey: ["subscriber-tags"],
-    queryFn: () => getTags(),
-    enabled: canEdit
+    queryFn: () => getTags()
   });
   const hint = useTagEffectHint(canEdit);
 
@@ -90,50 +95,56 @@ export function ChatContactTags({
     changeTags({ addTags, removeTags });
   };
 
+  const tagList = tagsData?.data.tags || [];
+  const byName = new Map(tagList.map((tag) => [tag.name.toLowerCase(), tag]));
+
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      {current.map((name) => (
-        <span
-          key={name}
-          className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pl-2 text-xs"
-        >
-          {name}
-          {canEdit ? (
-            <button
-              type="button"
-              aria-label={`Remove ${name}`}
+    <ContactCard
+      title="Tags"
+      action={
+        canEdit ? (
+          <TagPicker
+            tags={tagList}
+            value={current}
+            onChange={setTags}
+            hint={hint}
+            align="end"
+            trigger={
+              <button
+                type="button"
+                disabled={isPending}
+                className={cardActionClass}
+              >
+                <Plus aria-hidden className="size-3" />
+                Add
+              </button>
+            }
+          />
+        ) : null
+      }
+    >
+      {current.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {current.map((name) => (
+            <TagChip
+              key={name}
+              name={name}
+              isWhatching={Boolean(
+                byName.get(name.toLowerCase())?.addedByWhatching
+              )}
+              about={byName.get(name.toLowerCase())?.about}
               disabled={isPending}
-              onClick={() => setTags(current.filter((item) => item !== name))}
-              className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-white hover:text-foreground"
-            >
-              <X className="size-3" />
-            </button>
-          ) : (
-            <span className="pr-2" />
-          )}
-        </span>
-      ))}
-      {!current.length && !canEdit && (
-        <span className="text-xs text-muted-foreground">No tags</span>
+              onRemove={
+                canEdit
+                  ? () => setTags(current.filter((item) => item !== name))
+                  : undefined
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No tags yet.</p>
       )}
-      {canEdit && (
-        <TagPicker
-          tags={tagsData?.data.tags || []}
-          value={current}
-          onChange={setTags}
-          hint={hint}
-          trigger={
-            <button
-              type="button"
-              disabled={isPending}
-              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm border border-dashed px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Plus className="size-3" />
-              Add tag
-            </button>
-          }
-        />
-      )}
-    </div>
+    </ContactCard>
   );
 }
