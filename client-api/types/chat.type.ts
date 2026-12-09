@@ -37,6 +37,40 @@ export interface ChatUser {
   phoneNumber?: string;
 }
 
+/**
+ * The team's note on a contact (up to 2,000 characters). Never sent to the
+ * customer or given to the AI.
+ */
+export interface ContactNote {
+  text: string;
+  /** Who saved it last: their name once looked up, else their id. */
+  updatedBy?: { _id?: string; name?: string } | string | null;
+  updatedAt?: string | null;
+}
+
+/** A drip a tag puts someone in, or takes them out of (its goal). */
+export interface TagDripEffect {
+  id: string;
+  name: string;
+  paused?: boolean;
+}
+
+export interface UpdateConversationContactPayload {
+  /** "" or null removes it. */
+  note?: string | null;
+  addTags?: string[];
+  removeTags?: string[];
+}
+
+export interface UpdateConversationContactResponse {
+  status: string;
+  data: {
+    conversation: Conversation;
+    startsDrips: TagDripEffect[];
+    endsDrips: TagDripEffect[];
+  };
+}
+
 export interface ConversationSubscriber {
   _id: string;
   phoneNumber?: string;
@@ -57,6 +91,7 @@ export interface ConversationSubscriber {
   lastOutboundAt?: string;
   spamMutedUntil?: string;
   spamMutedReason?: string;
+  note?: ContactNote | null;
 }
 
 export interface ReplyWindow {

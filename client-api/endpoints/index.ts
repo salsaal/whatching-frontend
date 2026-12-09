@@ -279,6 +279,9 @@ export const CONVERSATION_ENDPOINTS = {
     `${CONVERSATIONS_BASE}/${conversationId}/messages`,
   CONTEXT: (conversationId: string) =>
     `${CONVERSATIONS_BASE}/${conversationId}/context`,
+  /** The contact's note and tags, by anyone who can reply in the chat. */
+  CONTACT: (conversationId: string) =>
+    `${CONVERSATIONS_BASE}/${conversationId}/contact`,
   ASSIGN: (conversationId: string) =>
     `${CONVERSATIONS_BASE}/${conversationId}/assign`,
   STATUS: (conversationId: string) =>

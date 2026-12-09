@@ -1,3 +1,5 @@
+import type { ContactNote } from "./chat.type";
+
 export type OffersStoppedReason =
   | "stop_button"
   | "whatsapp_setting"
@@ -89,6 +91,8 @@ export interface Subscriber {
    * whole set, so always send every field.
    */
   metadata?: Record<string, unknown>;
+  /** The team's note; on the contact itself, not on list rows. */
+  note?: ContactNote | null;
   createdAt: string;
   updatedAt: string;
   __v?: number;
@@ -146,6 +150,8 @@ export interface SubscriberResponse {
 
 export interface UpdateSubscriberPayload extends Partial<SubscriberPayload> {
   offersStopped?: boolean;
+  /** The team's note (Manage contacts); "" or null removes it. */
+  note?: string | null;
 }
 
 export interface SubscriberPayload {

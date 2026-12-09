@@ -15,7 +15,9 @@ import {
   SendConversationReplyPayload,
   SendConversationReplyResponse,
   SendTemplateMessagePayload,
-  SendTemplateMessageResponse
+  SendTemplateMessageResponse,
+  UpdateConversationContactPayload,
+  UpdateConversationContactResponse
 } from "../types/chat.type";
 import { ApiResponse } from "../types/api";
 
@@ -115,6 +117,23 @@ export const updateConversationStatus = async ({
   const res = await api.patch<ConversationResponse>(
     CONVERSATION_ENDPOINTS.STATUS(conversationId),
     { status }
+  );
+  return res.data;
+};
+
+// The contact's note and tags from the chat (anyone who can reply). Tags
+// are added first, then removed, then the note saved; the reply says which
+// drips the added tags start or end.
+export const updateConversationContact = async ({
+  conversationId,
+  payload
+}: {
+  conversationId: string;
+  payload: UpdateConversationContactPayload;
+}): Promise<UpdateConversationContactResponse> => {
+  const res = await api.patch<UpdateConversationContactResponse>(
+    CONVERSATION_ENDPOINTS.CONTACT(conversationId),
+    payload
   );
   return res.data;
 };

@@ -7,11 +7,17 @@ import {
   Video
 } from "lucide-react";
 import type { ElementType } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { AxiosError } from "axios";
+import { toast } from "sonner";
+
+import { updateConversationContact } from "@/client-api/functions/chat";
 
 import type {
   Conversation,
   ConversationContextResponse
 } from "@/client-api/types/chat.type";
+import { ContactNoteBox } from "@/components/contacts/ContactNote";
 import { ContactDrips } from "@/components/drips/ContactDrips";
 import { ContactAvatar } from "@/components/inbox/ContactAvatar";
 import {
@@ -79,6 +85,30 @@ export function ConversationDetails({
   contactName: ContactNameFields;
 }) {
   const { can } = useCurrentMembership();
+  const queryClient = useQueryClient();
+  const note = context?.subscriber?.note ?? conversation.subscriberId?.note;
+  // Anyone who can reply in the chat can keep its contact's note.
+  const { mutateAsync: saveNote, isPending: isSavingNote } = useMutation({
+    mutationFn: (text: string) =>
+      updateConversationContact({
+        conversationId: conversation._id,
+        payload: { note: text || null }
+      }),
+    meta: { showToast: false },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["conversation-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+        queryClient.invalidateQueries({ queryKey: ["subscriber"] })
+      ]);
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(
+        error.response?.data?.message ||
+          "The note couldn't be saved. Please try again."
+      );
+    }
+  });
   const replyWindow = conversation.replyWindow;
   const isInstagramConversation = conversation.channel === "instagram";
   const mediaCounts = new Map(
@@ -105,6 +135,18 @@ export function ConversationDetails({
           </p>
         )}
       </div>
+
+      <Separator className="my-4" />
+
+      <section aria-label="Note" className="space-y-2">
+        <p className="text-sm font-semibold">Note</p>
+        <ContactNoteBox
+          note={note}
+          canEdit={can("conversations:reply")}
+          onSave={saveNote}
+          isSaving={isSavingNote}
+        />
+      </section>
 
       {can("contacts:manage") && (
         <>

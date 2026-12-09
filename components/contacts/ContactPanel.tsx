@@ -9,10 +9,13 @@ import { getSubscriberCampaignTouches } from "@/client-api/functions/campaigns";
 import { getConversations } from "@/client-api/functions/chat";
 import {
   addSubscriberTags,
-  removeSubscriberTag
+  getSubscriberById,
+  removeSubscriberTag,
+  updateSubscriber
 } from "@/client-api/functions/subscribers";
 import type { Subscriber } from "@/client-api/types/subscribers.type";
 import type { Tag } from "@/client-api/types/tags.type";
+import { ContactNoteBox } from "@/components/contacts/ContactNote";
 import { BroadcastStatusPill } from "@/components/contacts/ContactsList";
 import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
 import { OFFERS_STOPPED_REASON_TEXT } from "@/components/subscribers/OffersStoppedControl";
@@ -97,6 +100,36 @@ export function ContactPanel({
   });
   const chats = chatsData?.data.conversations || [];
   const latestChat = chats[0];
+
+  // The contact itself, for the team's note (list rows don't carry it).
+  const { data: contactData } = useQuery({
+    queryKey: ["subscriber", subscriberId],
+    queryFn: () => getSubscriberById(subscriberId as string),
+    enabled: open && Boolean(subscriberId)
+  });
+  const note = contactData?.data.subscriber.note;
+  const { mutateAsync: saveNote, isPending: isSavingNote } = useMutation({
+    mutationFn: (text: string) =>
+      updateSubscriber({
+        subscriberId: subscriberId as string,
+        payload: { note: text || null }
+      }),
+    meta: { showToast: false },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["subscriber", subscriberId]
+        }),
+        queryClient.invalidateQueries({ queryKey: ["conversation-context"] })
+      ]);
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(
+        error.response?.data?.message ||
+          "The note couldn't be saved. Please try again."
+      );
+    }
+  });
 
   const { data: touchesData } = useQuery({
     queryKey: ["subscriber-campaign-touches", subscriberId],
@@ -226,6 +259,15 @@ export function ContactPanel({
             ) : (
               <p className="text-muted-foreground">No chat yet.</p>
             )}
+          </Section>
+
+          <Section title="Note">
+            <ContactNoteBox
+              note={note}
+              canEdit={canManage}
+              onSave={saveNote}
+              isSaving={isSavingNote}
+            />
           </Section>
 
           <Section title="Tags">
