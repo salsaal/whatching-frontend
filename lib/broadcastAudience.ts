@@ -1,4 +1,13 @@
-import { BroadcastAudience } from "@/client-api/types/broadcasts.type";
+import {
+  AudienceLeftOut,
+  BroadcastAudience
+} from "@/client-api/types/broadcasts.type";
+import {
+  hasRules,
+  ruleChips,
+  rulesFromAudienceFilter
+} from "@/lib/contactFilters";
+import { formatCount } from "@/lib/displayFormat";
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -19,6 +28,12 @@ export const describeAudience = (audience?: BroadcastAudience | null) => {
       return plural(audience.subscriberIds?.length || 0, "selected contact");
     case "campaign":
       return plural(audience.campaignSourceIds?.length || 0, "campaign");
+    case "filter":
+      return (
+        ruleChips(rulesFromAudienceFilter(audience.filter))
+          .map((chip) => chip.label)
+          .join(" · ") || "Filtered"
+      );
     default:
       return "All contacts";
   }
@@ -26,6 +41,8 @@ export const describeAudience = (audience?: BroadcastAudience | null) => {
 
 export const hasAudienceSelection = (audience: BroadcastAudience) =>
   audience.mode === "all" ||
+  (audience.mode === "filter" &&
+    hasRules(rulesFromAudienceFilter(audience.filter))) ||
   (audience.mode === "tags" && Boolean(audience.tags?.length)) ||
   (audience.mode === "specific" && Boolean(audience.subscriberIds?.length)) ||
   (audience.mode === "campaign" && Boolean(audience.campaignSourceIds?.length));
@@ -37,3 +54,88 @@ export const warningText = (warning: unknown) =>
     : warning && typeof warning === "object" && "message" in warning
       ? String((warning as { message?: unknown }).message || "")
       : "";
+
+export const EMPTY_AUDIENCE: BroadcastAudience = {
+  mode: "all",
+  tags: [],
+  tagMatch: "any",
+  subscriberIds: [],
+  campaignSourceIds: []
+};
+
+/**
+ * A saved audience as the picker edits it: older "By tags" and "From an ad"
+ * audiences open as Filtered with the same tags or ads. "Send with another
+ * template" and "send to the rest" add their own exclusions when sending.
+ */
+export const editableAudience = (
+  from?: BroadcastAudience | null
+): BroadcastAudience => {
+  if (!from) return EMPTY_AUDIENCE;
+  const part = from.limit
+    ? { limit: from.limit, order: from.order || "active_first" }
+    : {};
+  const tags = from.tags || [];
+  const ads = from.campaignSourceIds || [];
+  switch (from.mode) {
+    case "tags":
+      return tags.length
+        ? {
+            ...EMPTY_AUDIENCE,
+            ...part,
+            mode: "filter",
+            filter:
+              from.tagMatch === "all" ? { tagsAll: tags } : { tagsAny: tags }
+          }
+        : { ...EMPTY_AUDIENCE, ...part };
+    case "campaign":
+      return ads.length
+        ? {
+            ...EMPTY_AUDIENCE,
+            ...part,
+            mode: "filter",
+            filter: { adSourceIds: ads }
+          }
+        : { ...EMPTY_AUDIENCE, ...part };
+    case "filter":
+      return {
+        ...EMPTY_AUDIENCE,
+        ...part,
+        mode: "filter",
+        filter: from.filter || {}
+      };
+    case "specific":
+      return {
+        ...EMPTY_AUDIENCE,
+        ...part,
+        mode: "specific",
+        subscriberIds: (from.subscriberIds || []).map(String)
+      };
+    default:
+      return { ...EMPTY_AUDIENCE, ...part };
+  }
+};
+
+const LEFT_OUT_WORDS: Array<[keyof AudienceLeftOut, string]> = [
+  ["notAgreed", "haven't agreed"],
+  ["setAside", "set aside"],
+  ["offersOff", "turned offers off"],
+  ["noNumber", "no number"],
+  ["notOnWhatsApp", "not on WhatsApp"],
+  ["noPlan", "not in your sending list"]
+];
+
+/**
+ * "188 left out: 120 haven't agreed · 50 set aside · 18 turned offers off",
+ * or "" when nobody is left out.
+ */
+export const leftOutLine = (leftOut?: AudienceLeftOut | null) => {
+  const parts = LEFT_OUT_WORDS.map(
+    ([key, words]) => [leftOut?.[key] || 0, words] as const
+  ).filter(([count]) => count > 0);
+  const total = parts.reduce((sum, [count]) => sum + count, 0);
+  if (!total) return "";
+  return `${formatCount(total)} left out: ${parts
+    .map(([count, words]) => `${formatCount(count)} ${words}`)
+    .join(" · ")}`;
+};

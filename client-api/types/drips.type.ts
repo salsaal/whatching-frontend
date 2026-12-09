@@ -139,7 +139,12 @@ export interface DripPayload {
 
 export type DripAudience = Pick<
   BroadcastAudience,
-  "mode" | "tags" | "tagMatch" | "subscriberIds" | "campaignSourceIds"
+  | "mode"
+  | "tags"
+  | "tagMatch"
+  | "subscriberIds"
+  | "campaignSourceIds"
+  | "filter"
 >;
 
 export interface DripAudiencePreview {

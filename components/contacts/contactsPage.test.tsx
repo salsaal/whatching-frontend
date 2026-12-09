@@ -327,7 +327,9 @@ describe("the Contacts page", () => {
         expect.objectContaining({ activity: "never" })
       )
     );
-    fireEvent.click(within(panel).getByRole("button", { name: /^Show/ }));
+    fireEvent.click(
+      within(panel).getByRole("button", { name: /^(Show \d|Done$)/ })
+    );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("button", { name: "Filter, 1 on" })).toBeTruthy();
     fireEvent.click(

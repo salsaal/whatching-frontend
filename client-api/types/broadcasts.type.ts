@@ -1,3 +1,5 @@
+import type { AudienceFilter } from "./subscribers.type";
+
 export type BroadcastStatus =
   | "draft"
   | "scheduled"
@@ -45,7 +47,15 @@ export interface BroadcastTemplateSummary {
 }
 
 export interface BroadcastAudience {
-  mode: "all" | "tags" | "specific" | "campaign";
+  /** New audiences use "filter"; "tags" and "campaign" are older ones. */
+  mode: "all" | "tags" | "specific" | "campaign" | "filter";
+  /** Mode "filter": every rule must hold. */
+  filter?: AudienceFilter;
+  /** "Only the first N", picked when the broadcast starts. */
+  limit?: number;
+  order?: "active_first" | "random";
+  /** "Send to the rest": leave out everyone that broadcast included. */
+  excludeIncludedInBroadcastId?: string;
   tags?: string[];
   tagMatch?: "any" | "all";
   subscriberIds?: string[];
@@ -56,6 +66,29 @@ export interface BroadcastAudience {
    * paused broadcast already reached (sent, delivered or read).
    */
   excludeReachedByBroadcastId?: string;
+}
+
+/** Why people the audience matches won't get it; each person counted once. */
+export interface AudienceLeftOut {
+  setAside?: number;
+  notAgreed?: number;
+  noNumber?: number;
+  notOnWhatsApp?: number;
+  offersOff?: number;
+  noPlan?: number;
+}
+
+/** POST /broadcasts/audience/count. */
+export interface AudiencePreview {
+  /** Will get it. */
+  count: number;
+  /** The audience before the protections. */
+  matched?: number;
+  /** The count, or "only the first N" when that's smaller. */
+  sendingNow?: number;
+  leftOut?: AudienceLeftOut;
+  /** Messaging-limit and safe-sending lines, as at draft creation. */
+  warnings?: Array<string | { code?: string; message?: string }>;
 }
 
 export interface BroadcastStats {

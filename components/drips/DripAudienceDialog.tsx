@@ -232,8 +232,12 @@ function AudienceDialog({
     }
   });
 
+  const notReadyText =
+    audience.mode === "filter"
+      ? "Choose at least one filter, or add everyone."
+      : "Choose who should join.";
   const problem = !isReady
-    ? "Choose who should join."
+    ? notReadyText
     : shown && shown.willJoin === 0
       ? "Nobody here can join this drip."
       : !consent
@@ -269,8 +273,7 @@ function AudienceDialog({
               audience={audience}
               onChange={setAudience}
               sources={sources}
-              campaignLabel="People from an ad"
-              campaignEmptyText="No ads have brought in contacts yet."
+              count={shown?.willJoin}
             />
 
             <div className="flex items-start gap-3 rounded-lg border bg-white p-4">
@@ -279,9 +282,7 @@ function AudienceDialog({
               </span>
               <div className="min-w-0 space-y-1 text-sm">
                 {!isReady ? (
-                  <p className="text-muted-foreground">
-                    Choose who should join.
-                  </p>
+                  <p className="text-muted-foreground">{notReadyText}</p>
                 ) : isPreviewError && !shown ? (
                   <p className="text-muted-foreground">
                     The count couldn&apos;t be loaded. You can still continue.

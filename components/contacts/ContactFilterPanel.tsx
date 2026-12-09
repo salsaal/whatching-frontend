@@ -276,7 +276,11 @@ function TagRow({
           onPick: () => onChange(toggleTagIn(rules, list, tag.name))
         }))}
         trigger={
-          <button type="button" className={addButtonClass}>
+          <button
+            type="button"
+            aria-label={`Add a tag to ${label}`}
+            className={addButtonClass}
+          >
             <Plus className="size-3" />
             Tag
           </button>
@@ -684,7 +688,7 @@ export function FilterPanel({
           <Button className="h-11 w-full" onClick={() => onOpenChange(false)}>
             {typeof count === "number"
               ? `Show ${formatCount(count)} ${count === 1 ? noun.one : noun.many}`
-              : `Show ${noun.many}`}
+              : "Done"}
           </Button>
         </div>
       </SheetContent>

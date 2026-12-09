@@ -1,30 +1,37 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { listCampaigns } from "@/client-api/functions/campaigns";
-import { getAllSubscribers, getTags } from "@/client-api/functions/subscribers";
+import { getAllSubscribers } from "@/client-api/functions/subscribers";
 import { BroadcastAudience } from "@/client-api/types/broadcasts.type";
 import { Subscriber } from "@/client-api/types/subscribers.type";
+import {
+  FilterChip,
+  FilterFields,
+  FilterPanel,
+  useFilterSources
+} from "@/components/contacts/ContactFilterPanel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
-import { formatCount } from "@/lib/displayFormat";
+import {
+  clearRule,
+  emptyRules,
+  type FilterRules,
+  hasRules,
+  ruleChips,
+  rulesFromAudienceFilter,
+  rulesToAudienceFilter
+} from "@/lib/contactFilters";
 import { whatsappContactLine, whatsappContactName } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
 
-export const EMPTY_AUDIENCE: BroadcastAudience = {
-  mode: "all",
-  tags: [],
-  tagMatch: "any",
-  subscriberIds: [],
-  campaignSourceIds: []
-};
+export { EMPTY_AUDIENCE } from "@/lib/broadcastAudience";
 
 /**
- * What the audience picker lists: tags, ad campaigns and a searchable page
- * of contacts. Loaded only for the mode in use.
+ * The Specific people list: a searchable page of contacts, loaded only in
+ * that mode. Filtered loads what it needs when its panel opens.
  */
 export function useAudienceSources(
   audience: BroadcastAudience,
@@ -33,16 +40,6 @@ export function useAudienceSources(
   const { can } = useCurrentMembership();
   const [contactSearch, setContactSearch] = useState("");
 
-  const { data: tagsData } = useQuery({
-    queryKey: ["subscriber-tags"],
-    queryFn: () => getTags(),
-    enabled: enabled && audience.mode === "tags"
-  });
-  const { data: campaignsData } = useQuery({
-    queryKey: ["campaigns", "broadcast-audience"],
-    queryFn: () => listCampaigns({ sort: "recent", limit: 100 }),
-    enabled: enabled && audience.mode === "campaign" && can("contacts:view")
-  });
   const {
     data: contactsData,
     fetchNextPage,
@@ -78,8 +75,6 @@ export function useAudienceSources(
   );
 
   return {
-    tags: tagsData?.data.tags || [],
-    campaigns: campaignsData?.data.campaigns || [],
     contacts,
     contactSearch,
     setContactSearch,
@@ -99,25 +94,23 @@ const toggleInList = (list: string[] = [], value: string) =>
 const contactName = (contact: Subscriber) => whatsappContactName(contact);
 
 /**
- * All contacts / By tags / Specific contacts / Campaign. Shared by the
- * broadcast wizard and the drip start and add-people dialogs.
+ * Everyone / Filtered / Specific people. Filtered is the same Filter panel
+ * as Contacts. Shared by the broadcast wizard and the drip start and
+ * add-people dialogs.
  */
 export function AudiencePicker({
   audience,
   onChange,
   sources,
-  campaignLabel = "Campaign",
-  campaignEmptyText = "No campaigns found."
+  count
 }: {
   audience: BroadcastAudience;
   onChange: (update: (current: BroadcastAudience) => BroadcastAudience) => void;
   sources: AudienceSources;
-  campaignLabel?: string;
-  campaignEmptyText?: string;
+  /** How many the audience reaches now, for the phone sheet's button. */
+  count?: number;
 }) {
   const {
-    tags,
-    campaigns,
     contacts,
     contactSearch,
     setContactSearch,
@@ -125,20 +118,37 @@ export function AudiencePicker({
     hasMoreContacts,
     isFetchingMoreContacts
   } = sources;
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const rules = useMemo(
+    () => rulesFromAudienceFilter(audience.filter),
+    [audience.filter]
+  );
+  const setRules = (next: FilterRules) =>
+    onChange((current) => ({
+      ...current,
+      filter: rulesToAudienceFilter(next)
+    }));
+  const filterSources = useFilterSources(
+    rules,
+    isFilterOpen && audience.mode === "filter"
+  );
+  const chips = ruleChips(rules, {
+    adName: filterSources.adName,
+    broadcastName: filterSources.broadcastName
+  });
 
   return (
     <>
       <div
         role="radiogroup"
-        aria-label="Audience"
-        className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1 sm:grid-cols-4"
+        aria-label="Who gets it"
+        className="flex gap-1 rounded-md bg-muted p-1"
       >
         {(
           [
-            ["all", "All contacts"],
-            ["tags", "By tags"],
-            ["specific", "Specific contacts"],
-            ["campaign", campaignLabel]
+            ["all", "Everyone"],
+            ["filter", "Filtered"],
+            ["specific", "Specific people"]
           ] as const
         ).map(([mode, label]) => (
           <button
@@ -146,9 +156,13 @@ export function AudiencePicker({
             type="button"
             role="radio"
             aria-checked={audience.mode === mode}
-            onClick={() => onChange((current) => ({ ...current, mode }))}
+            onClick={() => {
+              onChange((current) => ({ ...current, mode }));
+              // Filtered with nothing chosen yet: straight to the filters.
+              if (mode === "filter" && !hasRules(rules)) setIsFilterOpen(true);
+            }}
             className={cn(
-              "cursor-pointer rounded-sm px-2 py-2 text-sm font-medium transition",
+              "flex-auto cursor-pointer rounded-sm px-2 py-2 text-sm font-medium whitespace-nowrap transition",
               audience.mode === mode
                 ? "bg-white text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -159,63 +173,37 @@ export function AudiencePicker({
         ))}
       </div>
 
-      {audience.mode === "tags" && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-1.5">
-            {tags.map((tag) => {
-              const isOn = audience.tags?.includes(tag.name);
-              return (
-                <button
-                  key={tag.name}
-                  type="button"
-                  aria-pressed={isOn}
-                  onClick={() =>
-                    onChange((current) => ({
-                      ...current,
-                      tags: toggleInList(current.tags, tag.name)
-                    }))
-                  }
-                  className={cn(
-                    "cursor-pointer rounded-full border px-3 py-1 text-sm transition",
-                    isOn
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "bg-white hover:border-primary/40"
-                  )}
-                >
-                  {tag.name}
-                  {tag.addedByWhatching && (
-                    <span className="ml-1.5 text-[10px] text-muted-foreground">
-                      Added by Whatching
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-            {!tags.length && (
-              <p className="text-sm text-muted-foreground">No tags yet.</p>
-            )}
-          </div>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Match</span>
-            {(["any", "all"] as const).map((match) => (
-              <button
-                key={match}
-                type="button"
-                aria-pressed={audience.tagMatch === match}
-                onClick={() =>
-                  onChange((current) => ({ ...current, tagMatch: match }))
-                }
-                className={cn(
-                  "cursor-pointer rounded-sm px-2.5 py-1 font-medium",
-                  audience.tagMatch === match
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {match === "any" ? "Any tag" : "All tags"}
-              </button>
-            ))}
-          </div>
+      {audience.mode === "filter" && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {chips.map((chip) => (
+            <FilterChip
+              key={chip.key}
+              label={chip.label}
+              onRemove={() => setRules(clearRule(rules, chip.key))}
+            />
+          ))}
+          <FilterPanel
+            open={isFilterOpen}
+            onOpenChange={setIsFilterOpen}
+            count={chips.length ? count : undefined}
+            noun={{ one: "person", many: "people" }}
+            onClearAll={() => setRules(emptyRules())}
+            canClear={chips.length > 0}
+            trigger={
+              <Button variant="outline" size="sm" className="h-7 bg-white">
+                <SlidersHorizontal className="size-3.5" />
+                {chips.length ? "Edit filters" : "Choose filters"}
+              </Button>
+            }
+          >
+            <FilterFields
+              rules={rules}
+              onChange={setRules}
+              tags={filterSources.tags}
+              ads={filterSources.ads}
+              broadcasts={filterSources.broadcasts}
+            />
+          </FilterPanel>
         </div>
       )}
 
@@ -283,43 +271,6 @@ export function AudiencePicker({
               </Button>
             )}
           </div>
-        </div>
-      )}
-
-      {audience.mode === "campaign" && (
-        <div className="max-h-64 space-y-1 overflow-y-auto rounded-lg border p-1">
-          {campaigns.map((campaign) => (
-            <label
-              key={campaign.sourceId}
-              className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted/60"
-            >
-              <span className="flex items-center gap-2">
-                <Checkbox
-                  checked={audience.campaignSourceIds?.includes(
-                    campaign.sourceId
-                  )}
-                  onCheckedChange={() =>
-                    onChange((current) => ({
-                      ...current,
-                      campaignSourceIds: toggleInList(
-                        current.campaignSourceIds,
-                        campaign.sourceId
-                      )
-                    }))
-                  }
-                />
-                {campaign.label}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {formatCount(campaign.subscriberCount)} contacts
-              </span>
-            </label>
-          ))}
-          {!campaigns.length && (
-            <p className="p-4 text-center text-sm text-muted-foreground">
-              {campaignEmptyText}
-            </p>
-          )}
         </div>
       )}
     </>

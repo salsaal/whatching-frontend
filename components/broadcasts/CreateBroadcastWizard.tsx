@@ -6,8 +6,7 @@ import {
   ArrowRight,
   Check,
   Eye,
-  Info,
-  Users
+  Info
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -77,9 +76,15 @@ import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useLiveFlows } from "@/hooks/useLiveFlows";
 import {
   describeAudience,
+  editableAudience,
   hasAudienceSelection,
+  leftOutLine,
   warningText
 } from "@/lib/broadcastAudience";
+import {
+  rulesFromAudienceFilter,
+  rulesToListParams
+} from "@/lib/contactFilters";
 import { anotherTemplateNote, withReachedLeftOut } from "@/lib/broadcastSafety";
 import {
   isContactLimitError,
@@ -162,24 +167,9 @@ export function CreateBroadcastWizard({
   // one already reached, and sending it cancels that one (backend 65a5879).
   const pausedBroadcastId =
     chooseNewTemplate && duplicateFrom ? duplicateFrom._id : null;
-  const [audience, setAudience] = useState<BroadcastAudience>(
-    duplicateFrom?.audience
-      ? {
-          mode: duplicateFrom.audience.mode,
-          tags: duplicateFrom.audience.tags || [],
-          tagMatch: duplicateFrom.audience.tagMatch || "any",
-          subscriberIds: (duplicateFrom.audience.subscriberIds || []).map(
-            String
-          ),
-          campaignSourceIds: duplicateFrom.audience.campaignSourceIds || []
-        }
-      : {
-          mode: "all",
-          tags: [],
-          tagMatch: "any",
-          subscriberIds: [],
-          campaignSourceIds: []
-        }
+  // Older tag and ad audiences open as Filtered with the same tags or ads.
+  const [audience, setAudience] = useState<BroadcastAudience>(() =>
+    editableAudience(duplicateFrom?.audience)
   );
   const [mappings, setMappings] = useState<Record<string, VariableMapping>>({});
   const [routePicks, setRoutePicks] = useState<Record<number, string>>({});
@@ -301,17 +291,25 @@ export function CreateBroadcastWizard({
     placeholderData: (previous) => previous
   });
   const audienceCount = isAudienceReady ? countData?.data?.count : undefined;
+  const audienceMatched = isAudienceReady
+    ? countData?.data?.matched
+    : undefined;
+  const audienceLeftOut = isAudienceReady
+    ? leftOutLine(countData?.data?.leftOut)
+    : "";
 
   // A few real contacts to preview personalised values with.
+  const previewFilter =
+    debouncedAudience.mode === "filter" ? debouncedAudience.filter : undefined;
   const { data: previewContactsData } = useQuery({
-    queryKey: ["broadcast-preview-contacts", audience.mode, audience.tags?.[0]],
+    queryKey: ["broadcast-preview-contacts", previewFilter],
     queryFn: () =>
       getAllSubscribers({
         channel: "whatsapp",
         limit: 5,
         broadcastEligibility: "eligible",
-        ...(audience.mode === "tags" && audience.tags?.[0]
-          ? { tag: audience.tags[0] }
+        ...(previewFilter
+          ? rulesToListParams(rulesFromAudienceFilter(previewFilter))
           : {})
       }),
     enabled: open && can("contacts:view") && audience.mode !== "specific"
@@ -414,7 +412,10 @@ export function CreateBroadcastWizard({
       return "";
     }
     if (index === 1) {
-      if (!isAudienceReady) return "Choose who receives this.";
+      if (!isAudienceReady)
+        return audience.mode === "filter"
+          ? "Choose at least one filter, or send to everyone."
+          : "Choose who receives this.";
       if (audienceCount === 0) return "No contacts match this audience.";
       return "";
     }
@@ -678,49 +679,48 @@ export function CreateBroadcastWizard({
 
             {step === 1 && (
               <>
-                <AudiencePicker
-                  audience={audience}
-                  onChange={setAudience}
-                  sources={audienceSources}
-                />
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold">Who gets it</h3>
+                  <AudiencePicker
+                    audience={audience}
+                    onChange={setAudience}
+                    sources={audienceSources}
+                    count={audienceCount}
+                  />
 
-                <div className="flex items-center gap-3 rounded-lg border bg-white p-4">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <Users className="size-5" />
-                  </span>
-                  <div className="space-y-0.5 text-sm">
-                    <p>
-                      {!isAudienceReady ? (
-                        <span className="text-muted-foreground">
-                          Choose who receives this.
-                        </span>
-                      ) : audienceCount === undefined ? (
-                        "Counting contacts…"
-                      ) : (
-                        <>
-                          <span className="font-heading text-lg font-semibold">
-                            {formatCount(audienceCount)}
-                          </span>{" "}
-                          contact{audienceCount === 1 ? "" : "s"} will receive
-                          this
-                          {isCounting && (
-                            <span className="text-muted-foreground">
-                              {" "}
-                              (updating…)
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Only contacts who agreed to get messages are counted,
-                      without numbers that aren&apos;t on WhatsApp
-                      {isMarketing &&
-                        " or people who turned off your offers. Contacts who turned off your marketing in WhatsApp are skipped too"}
-                      .
-                    </p>
+                  <div
+                    aria-live="polite"
+                    className="space-y-0.5 rounded-lg bg-muted/60 px-4 py-3"
+                  >
+                    {!isAudienceReady ? (
+                      <p className="text-sm text-muted-foreground">
+                        {audience.mode === "filter"
+                          ? "Choose at least one filter, or send to everyone."
+                          : "Choose who gets it."}
+                      </p>
+                    ) : audienceCount === undefined ? (
+                      <p className="text-sm text-muted-foreground">Counting…</p>
+                    ) : (
+                      <p className="text-sm font-semibold">
+                        {typeof audienceMatched === "number" &&
+                          audienceMatched !== audienceCount &&
+                          `${formatCount(audienceMatched)} match · `}
+                        {formatCount(audienceCount)} will get it
+                        {isCounting && (
+                          <span className="font-normal text-muted-foreground">
+                            {" "}
+                            (updating…)
+                          </span>
+                        )}
+                      </p>
+                    )}
+                    {audienceLeftOut && (
+                      <p className="text-xs text-muted-foreground">
+                        {audienceLeftOut}
+                      </p>
+                    )}
                   </div>
-                </div>
+                </section>
 
                 {audienceWarnings.map((warning) => (
                   <div

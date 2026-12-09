@@ -1,6 +1,7 @@
 import api from "../axiosInstance";
 import { BROADCAST_ENDPOINTS } from "../endpoints";
 import {
+  AudiencePreview,
   BroadcastAudience,
   BroadcastResponse,
   BroadcastResumeResponse,
@@ -49,23 +50,15 @@ export const previewBroadcastAudienceCount = async (
   /** With it, offers leave out people who turned offers off, and the safe
    * sending lines come back (TEMPLATE_HEALTH, SENT_IN_WAVES…). */
   templateId?: string
-): Promise<
-  ApiResponse<{
-    count: number;
-    /** Messaging-limit warnings for this sender, as at draft creation. */
-    warnings?: Array<string | { code?: string; message?: string }>;
-  }>
-> => {
-  const res = await api.post<
-    ApiResponse<{
-      count: number;
-      warnings?: Array<string | { code?: string; message?: string }>;
-    }>
-  >(BROADCAST_ENDPOINTS.AUDIENCE_COUNT, {
-    audience,
-    ...(phoneNumberId ? { phoneNumberId } : {}),
-    ...(templateId ? { templateId } : {})
-  });
+): Promise<ApiResponse<AudiencePreview>> => {
+  const res = await api.post<ApiResponse<AudiencePreview>>(
+    BROADCAST_ENDPOINTS.AUDIENCE_COUNT,
+    {
+      audience,
+      ...(phoneNumberId ? { phoneNumberId } : {}),
+      ...(templateId ? { templateId } : {})
+    }
+  );
   return res.data;
 };
 
