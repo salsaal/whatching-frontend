@@ -16,6 +16,7 @@ import type { Tag } from "@/client-api/types/tags.type";
 import { BroadcastStatusPill } from "@/components/contacts/ContactsList";
 import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
 import { OFFERS_STOPPED_REASON_TEXT } from "@/components/subscribers/OffersStoppedControl";
+import { SetAsideControl } from "@/components/contacts/SetAsideControl";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -281,20 +282,22 @@ export function ContactPanel({
           </Section>
 
           <Section title="Broadcasts and drips">
-            <div className="space-y-1">
+            <div className="space-y-2">
               <BroadcastStatusPill contact={contact} />
-              {status.key !== "included" && status.key !== "offers_stopped" && (
-                <p className="text-muted-foreground">
-                  {status.key === "no_number"
-                    ? "Broadcasts go to WhatsApp numbers; this contact doesn't have one."
-                    : status.key === "excluded"
-                      ? "You excluded this contact. Change it with Edit."
+              {status.key !== "included" &&
+                status.key !== "offers_stopped" &&
+                status.key !== "excluded" && (
+                  <p className="text-muted-foreground">
+                    {status.key === "no_number"
+                      ? "Broadcasts go to WhatsApp numbers; this contact doesn't have one."
                       : broadcastRestrictionText(
                           contact.broadcastEligibilityReason ||
                             (!contact.isOptedIn ? "opted_out" : null)
                         )}
-                </p>
-              )}
+                  </p>
+                )}
+              {/* Set aside or bring back (contact limit). */}
+              <SetAsideControl contact={contact} canManage={canManage} />
             </div>
           </Section>
 

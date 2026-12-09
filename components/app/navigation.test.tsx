@@ -217,6 +217,23 @@ describe("one banner at a time", () => {
     expect(pickAppBanner({ ...none, cancelled: true, freeEnding: true })).toBe(
       "cancelled"
     );
+    // The contact limit: stopped and over come before the plan notices,
+    // "almost full" last.
+    expect(
+      pickAppBanner({ ...none, contactLimit: "stopped", cancelled: true })
+    ).toBe("contactStopped");
+    expect(pickAppBanner({ ...none, contactLimit: "over", noPlan: true })).toBe(
+      "contactOver"
+    );
+    expect(pickAppBanner({ ...none, contactLimit: "near", noPlan: true })).toBe(
+      "noPlan"
+    );
+    expect(pickAppBanner({ ...none, contactLimit: "near" })).toBe(
+      "contactNear"
+    );
+    expect(
+      pickAppBanner({ ...none, contactLimit: "stopped", paymentFailed: true })
+    ).toBe("paymentFailed");
     expect(pickAppBanner({ ...none, freeEnding: true, noPlan: true })).toBe(
       "freeEnding"
     );

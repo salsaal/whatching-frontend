@@ -9,7 +9,7 @@ import {
 } from "@/client-api/types/subscribers.type";
 import type { Tag } from "@/client-api/types/tags.type";
 import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
-import { BroadcastsControl } from "@/components/subscribers/BroadcastsControl";
+import { SetAsideControl } from "@/components/contacts/SetAsideControl";
 import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
 import { Button } from "@/components/ui/button";
 import {
@@ -224,15 +224,10 @@ export default function SubscriberModal({
 
           {subscriber && subscriber.phoneNumber && (
             <div className="space-y-2">
-              <BroadcastsControl
-                subscriberId={subscriber._id}
-                initial={{
-                  broadcastEligibility: subscriber.broadcastEligibility,
-                  broadcastEligibilityReason:
-                    subscriber.broadcastEligibilityReason,
-                  broadcastEligibilityMode: subscriber.broadcastEligibilityMode
-                }}
-              />
+              <div className="rounded-sm border p-3 text-sm">
+                <p className="mb-1 font-medium">Set aside</p>
+                <SetAsideControl contact={subscriber} canManage />
+              </div>
               <OffersStoppedControl
                 subscriberId={subscriber._id}
                 initial={{

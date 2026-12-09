@@ -2,9 +2,19 @@
 
 This document reflects the frontend and verified sibling-backend contracts on 2026-08-27.
 
+## 2026-12-09 — Contact limit
+
+- For backend 3209dcc + 5c40565 + 5426d0d (committed, not deployed when written). From `docs/CONTACT_LIMIT_FRONTEND_SPEC.md` on the backend. Not pushed when written; it goes live with the backend, on the owner's yes.
+- What changed:
+  - The banner in three states.
+  - Contacts: meter, Set aside tab, Set aside / Bring back (panel, Edit, bulk), Make room with ready-made lists.
+  - Sends: refused or disabled when stopped, with Make room.
+  - Plans' two lines, import, downgrade and phone notes, and the Plan & billing row.
+- Checked in the preview against the dev backend, read-only. The meter reads real data. Banner states and Make room used preview samples. Nothing was set aside on the dev backend.
+
 ## 2026-12-08 — Safe sending, steps 3–4
 
-- For backend 61e6b81 + 131ac8e (live 8 Dec ~18:07 UTC). Not pushed when written.
+- For backend 61e6b81 + 131ac8e (live 8 Dec ~18:07 UTC). Pushed as 88b77a3 on 8 Dec.
 - What changed:
   - Cold waves line.
   - The wizard sends `templateId` with the count and shows the safety lines on Audience and above Send.

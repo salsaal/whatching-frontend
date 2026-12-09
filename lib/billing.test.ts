@@ -352,12 +352,12 @@ describe("getDowngradeSeatCheck", () => {
 });
 
 describe("plans", () => {
-  it("sells unlimited contacts and a broadcast list size", () => {
+  it("sells unlimited contacts and a number of active contacts", () => {
     const basic = plans.find((plan) => plan.id === "basic")!.features;
     const pro = plans.find((plan) => plan.id === "pro")!.features;
-    expect(basic).toContain("Unlimited WhatsApp contacts");
-    expect(basic).toContain("Broadcasts & drips to 10k contacts");
-    expect(pro).toContain("Broadcasts & drips to 25k contacts");
+    expect(basic).toContain("Unlimited contacts");
+    expect(basic).toContain("10,000 active contacts");
+    expect(pro).toContain("25,000 active contacts");
     expect([...basic, ...pro].join(" ")).not.toMatch(/WhatsApp Contacts/);
   });
 

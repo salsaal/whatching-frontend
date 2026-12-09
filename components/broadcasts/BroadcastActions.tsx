@@ -18,6 +18,10 @@ import {
   scheduleProblem,
   ScheduleValue
 } from "@/components/broadcasts/ScheduleFields";
+import {
+  ContactLimitNotice,
+  useContactLimitStopped
+} from "@/components/contacts/ContactLimitNotice";
 import { TemplateCategoryBadge } from "@/components/shared/StatusBadges";
 import {
   AlertDialog,
@@ -41,6 +45,7 @@ import {
 import { describeAudience, warningText } from "@/lib/broadcastAudience";
 import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
 import { localizeUtcTimes } from "@/lib/broadcastSafety";
+import { isContactLimitRefusal } from "@/lib/contactLimit";
 import { formatCount, formatDateTime } from "@/lib/displayFormat";
 import { isBroadcastSending } from "@/lib/statusPresentation";
 import { cn } from "@/lib/utils";
@@ -144,6 +149,10 @@ export function StartBroadcastDialog({
   const timezone = useOrgTimezone();
   const [schedule, setSchedule] = useState<ScheduleValue>(DEFAULT_SCHEDULE);
   const [error, setError] = useState("");
+  const contactLimitStatus = useOrganizationStore(
+    (state) => state.activeOrganization?.contactLimitStatus
+  );
+  const contactLimitStopped = useContactLimitStopped();
 
   useEffect(() => {
     if (open) {
@@ -224,20 +233,27 @@ export function StartBroadcastDialog({
           timezone={timezone}
           disabled={isPending}
         />
-        {error && (
-          <p
-            role="alert"
-            className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-          >
-            {error}
-          </p>
+        {/* Over the contact limit: the server's words, with Make room. */}
+        {isContactLimitRefusal(error, contactLimitStatus) ? (
+          <ContactLimitNotice message={error} />
+        ) : (
+          error && (
+            <p
+              role="alert"
+              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          )
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
           <Button
-            disabled={!broadcast || Boolean(problem) || isPaused}
+            disabled={
+              !broadcast || Boolean(problem) || isPaused || contactLimitStopped
+            }
             isLoading={isPending}
             onClick={() =>
               broadcast &&

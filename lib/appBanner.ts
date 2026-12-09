@@ -5,10 +5,13 @@
 export type AppBannerKind =
   | "whatsapp"
   | "paymentFailed"
+  | "contactStopped"
+  | "contactOver"
   | "cancelled"
   | "trialEnding"
   | "freeEnding"
-  | "noPlan";
+  | "noPlan"
+  | "contactNear";
 
 export const pickAppBanner = (state: {
   isPaused: boolean;
@@ -21,13 +24,19 @@ export const pickAppBanner = (state: {
   trialEnding?: boolean;
   freeEnding: boolean;
   noPlan: boolean;
+  /** The contact limit: near, over (7 days to fix) or stopped. */
+  contactLimit?: "near" | "over" | "stopped" | null;
 }): AppBannerKind | null => {
   if (state.isPaused || state.hideHeader) return null;
   if (state.whatsappNeedsConnecting) return "whatsapp";
   if (state.paymentFailed) return "paymentFailed";
+  // Over the contact limit stops new broadcasts: before the plan notices.
+  if (state.contactLimit === "stopped") return "contactStopped";
+  if (state.contactLimit === "over") return "contactOver";
   if (state.cancelled) return "cancelled";
   if (state.trialEnding) return "trialEnding";
   if (state.freeEnding) return "freeEnding";
   if (state.noPlan) return "noPlan";
+  if (state.contactLimit === "near") return "contactNear";
   return null;
 };

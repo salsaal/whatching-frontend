@@ -90,15 +90,17 @@ export const contactBroadcastStatus = (
   if (!contact.phoneNumber) {
     return { key: "no_number", label: "No WhatsApp number", tone: "grey" };
   }
+  // Set aside (contact limit): kept, doesn't count, no broadcasts or drips.
   if (contact.broadcastEligibilityMode === "excluded") {
-    return { key: "excluded", label: "Excluded by you", tone: "grey" };
+    return { key: "excluded", label: "Set aside", tone: "grey" };
   }
   if (!contact.isOptedIn || reason === "opted_out") {
     return { key: "opted_out", label: "Opted out", tone: "grey" };
   }
   if (contact.broadcastEligibility === "retained_only") {
+    // No longer sent (9 Dec): kept so an old answer still reads plainly.
     if (LIST_FULL_REASONS.has(reason)) {
-      return { key: "list_full", label: "List full", tone: "amber" };
+      return { key: "list_full", label: "Left out", tone: "grey" };
     }
     if (reason === "not_whatsapp_reachable") {
       return { key: "not_on_whatsapp", label: "Not on WhatsApp", tone: "grey" };
@@ -146,6 +148,7 @@ export const bulkFilterFrom = (filter: ContactFilter) => {
     tags?: string[];
     q?: string;
     broadcastEligibility?: "eligible" | "retained_only";
+    broadcastEligibilityMode?: "auto" | "excluded";
   } = {};
   if (filter.channel && filter.channel !== "all") out.channel = filter.channel;
   if (filter.tags?.length) out.tags = filter.tags;
@@ -153,11 +156,20 @@ export const bulkFilterFrom = (filter: ContactFilter) => {
   if (filter.broadcastEligibility && filter.broadcastEligibility !== "all") {
     out.broadcastEligibility = filter.broadcastEligibility;
   }
+  if (
+    filter.broadcastEligibilityMode &&
+    filter.broadcastEligibilityMode !== "all"
+  ) {
+    out.broadcastEligibilityMode = filter.broadcastEligibilityMode;
+  }
   return out;
 };
 
+/** Search, channel, tags or the Broadcasts filter (not the tab). */
 export const isFiltering = (filter: ContactFilter) =>
-  Object.keys(bulkFilterFrom(filter)).length > 0;
+  Object.keys(bulkFilterFrom(filter)).some(
+    (key) => key !== "broadcastEligibilityMode"
+  );
 
 // ---- Import ---------------------------------------------------------------
 

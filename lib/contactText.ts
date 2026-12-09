@@ -9,9 +9,10 @@ export const storeOptInText = (optInSource?: string | null) => {
   return null;
 };
 
-// The plan's number is the size of the broadcast list (the contacts that
-// broadcasts and drips go to), not a cap on contacts.
-const PLAN_LIMIT_WAIT = "Waiting for a place on your broadcast list.";
+// Since 9 Dec the plan's number counts contacts (set-aside ones don't), and
+// everyone counted gets broadcasts. These older reasons are no longer sent;
+// an old answer still reads plainly, without "over your plan's limit".
+const PLAN_LIMIT_WAIT = "Can't get broadcasts or drips right now.";
 
 // Every reason the backend sets in broadcastEligibilityReason for a
 // restricted contact. (recent_engagement is why one is included, so it
@@ -19,13 +20,15 @@ const PLAN_LIMIT_WAIT = "Waiting for a place on your broadcast list.";
 const RESTRICTION_REASONS: Record<string, string> = {
   opted_out: "Opted out of marketing messages.",
   not_whatsapp_reachable: "Can't be reached on WhatsApp.",
-  manual_exclusion: "You excluded this contact from broadcasts.",
+  set_aside:
+    "Set aside: doesn't count toward your plan and gets no broadcasts or drips.",
+  manual_exclusion:
+    "Set aside: doesn't count toward your plan and gets no broadcasts or drips.",
   archived: "Archived.",
   plan_subscriber_capacity: PLAN_LIMIT_WAIT,
   plan_subscriber_limit: PLAN_LIMIT_WAIT,
   awaiting_plan_capacity: PLAN_LIMIT_WAIT,
-  less_recent_than_plan_pool:
-    "Not on your broadcast list. The list is full, and your most recently active contacts come first."
+  less_recent_than_plan_pool: PLAN_LIMIT_WAIT
 };
 
 export const RESTRICTED_FALLBACK = "Currently restricted from broadcasts.";
@@ -35,21 +38,6 @@ export const broadcastRestrictionText = (reason?: string | null) =>
   (reason && Object.hasOwn(RESTRICTION_REASONS, reason)
     ? RESTRICTION_REASONS[reason]
     : null) || RESTRICTED_FALLBACK;
-
-/**
- * The import preview's note when the file takes the workspace past its
- * broadcast list size; null otherwise. Not an error: the import still runs.
- */
-export const importBroadcastListNote = (summary?: {
-  contactsAfterImport?: number;
-  subscriberLimit?: number | null;
-}) => {
-  const after = summary?.contactsAfterImport;
-  const limit = summary?.subscriberLimit;
-  if (typeof after !== "number" || typeof limit !== "number") return null;
-  if (limit <= 0 || after <= limit) return null;
-  return `After this import you'll have ${formatCount(after)} contacts. Broadcasts and drips go to your ${formatCount(limit)} most recently active contacts.`;
-};
 
 /** "N of M contacts get broadcasts", or null without WhatsApp contacts. */
 export const broadcastListLine = (summary?: {

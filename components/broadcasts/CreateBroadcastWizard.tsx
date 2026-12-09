@@ -29,6 +29,10 @@ import {
   AudiencePicker,
   useAudienceSources
 } from "@/components/broadcasts/AudiencePicker";
+import {
+  ContactLimitNotice,
+  useContactLimitStopped
+} from "@/components/contacts/ContactLimitNotice";
 import { BroadcastSenderSelect } from "@/components/broadcasts/BroadcastSenderSelect";
 import { useOrgTimezone } from "@/components/broadcasts/BroadcastActions";
 import {
@@ -77,6 +81,7 @@ import {
   warningText
 } from "@/lib/broadcastAudience";
 import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
+import { isContactLimitRefusal } from "@/lib/contactLimit";
 import { isStopPromotionsLabel } from "@/lib/drips";
 import { formatCount, humanizeTemplateName } from "@/lib/displayFormat";
 import {
@@ -188,6 +193,10 @@ export function CreateBroadcastWizard({
   const [showMissing, setShowMissing] = useState(false);
   const [personaliseError, setPersonaliseError] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const contactLimitStatus = useOrganizationStore(
+    (state) => state.activeOrganization?.contactLimitStatus
+  );
+  const contactLimitStopped = useContactLimitStopped();
 
   // ---------- data ----------
   const { data: templatesData, isLoading: isTemplatesLoading } = useQuery({
@@ -910,13 +919,18 @@ export function CreateBroadcastWizard({
                   </p>
                 )}
 
-                {submitError && (
-                  <p
-                    role="alert"
-                    className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-                  >
-                    {submitError}
-                  </p>
+                {/* Over the contact limit: say why, with Make room. */}
+                {isContactLimitRefusal(submitError, contactLimitStatus) ? (
+                  <ContactLimitNotice message={submitError} />
+                ) : (
+                  submitError && (
+                    <p
+                      role="alert"
+                      className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+                    >
+                      {submitError}
+                    </p>
+                  )
                 )}
               </>
             )}
@@ -968,7 +982,7 @@ export function CreateBroadcastWizard({
                   Save as draft
                 </Button>
                 <Button
-                  disabled={!canSubmit}
+                  disabled={!canSubmit || contactLimitStopped}
                   isLoading={isSubmitting}
                   onClick={() => {
                     setSubmitError("");

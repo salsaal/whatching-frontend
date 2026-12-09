@@ -38,16 +38,14 @@ describe("the Broadcasts column", () => {
     expect(label({ phoneNumber: undefined, instagramUserId: "1" })).toBe(
       "No WhatsApp number"
     );
-    expect(label({ broadcastEligibilityMode: "excluded" })).toBe(
-      "Excluded by you"
-    );
+    expect(label({ broadcastEligibilityMode: "excluded" })).toBe("Set aside");
     expect(label({ isOptedIn: false })).toBe("Opted out");
     expect(
       label({
         broadcastEligibility: "retained_only",
         broadcastEligibilityReason: "less_recent_than_plan_pool"
       })
-    ).toBe("List full");
+    ).toBe("Left out");
     expect(label({ offersStopped: true })).toBe("Offers stopped");
   });
 });

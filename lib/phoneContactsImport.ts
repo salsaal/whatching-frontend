@@ -6,7 +6,7 @@ import type { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type"
 export const PHONE_CONTACTS_IMPORT_LABEL =
   "Import contacts saved on your phone";
 export const PHONE_CONTACTS_IMPORT_HELP =
-  "Contacts you save in the WhatsApp Business app are added to Whatching. Turn this off to stop. Messages you send from the phone still show in your inbox.";
+  "Contacts from your phone are added and count toward your plan. You can turn this off for each number. Messages you send from the phone still show in your inbox.";
 export const PHONE_CONTACTS_STOP_TITLE = "Stop importing phone contacts?";
 export const PHONE_CONTACTS_STOP_TEXT =
   "New contacts you save on your phone won't be added to Whatching. Contacts already here stay. If you turn it back on later, only new changes come in.";

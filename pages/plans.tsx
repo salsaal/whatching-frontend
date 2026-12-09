@@ -27,6 +27,7 @@ import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { storeAddonPriceLabel } from "@/lib/storeAddon";
 import { cn, formatTokenCount } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
+import { ACTIVE_CONTACTS_HINT } from "@/lib/contactLimit";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type PlanButton =
@@ -40,12 +41,19 @@ const ROWS: Array<{
   label: string;
   value: (plan: BillingPlan) => React.ReactNode;
 }> = [
+  // Owner, 9 Dec: two lines; active = not set aside.
   {
-    label: "Broadcast list",
-    value: (plan) =>
-      plan.byRequest || plan.limits.broadcastContacts === null
-        ? "Any size"
-        : `${formatCount(plan.limits.broadcastContacts)} contacts`
+    label: "Contacts",
+    value: (plan) => (
+      <span className="inline-flex flex-col items-end md:items-start">
+        <span>Unlimited contacts</span>
+        <span className="text-xs text-muted-foreground">
+          {plan.byRequest || plan.limits.broadcastContacts === null
+            ? "No limit on active contacts"
+            : `${formatCount(plan.limits.broadcastContacts)} active contacts`}
+        </span>
+      </span>
+    )
   },
   {
     label: "WhatsApp numbers",
@@ -433,6 +441,9 @@ export default function PlansPage() {
                   ))}
                 </tbody>
               </table>
+              <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+                {ACTIVE_CONTACTS_HINT}
+              </p>
             </section>
 
             {/* Phone: Basic | Pro tabs, one plan at a time. */}
@@ -483,6 +494,9 @@ export default function PlansPage() {
                       </div>
                     ))}
                   </dl>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {ACTIVE_CONTACTS_HINT}
+                  </p>
                   <PlanButtonView
                     className="mt-3 w-full"
                     button={buttonFor(phonePlan)}

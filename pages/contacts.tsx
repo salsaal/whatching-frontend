@@ -20,6 +20,7 @@ import {
   Users
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { ElementType, useEffect, useMemo, useRef, useState } from "react";
 import { FaWhatsapp } from "react-icons/fa";
 import { toast } from "sonner";
@@ -56,6 +57,11 @@ import {
   BulkTagMode
 } from "@/components/contacts/BulkBar";
 import { ContactPanel } from "@/components/contacts/ContactPanel";
+import {
+  ContactLimitMeter,
+  MakeRoomDialog,
+  useContactLimit
+} from "@/components/contacts/MakeRoom";
 import { ContactsList } from "@/components/contacts/ContactsList";
 import { TagStrip } from "@/components/contacts/TagStrip";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
@@ -106,6 +112,7 @@ import {
   IMPORT_SAMPLE_CSV,
   isFiltering
 } from "@/lib/contacts";
+import { SET_ASIDE_EXPLAINER } from "@/lib/contactLimit";
 import { formatCount } from "@/lib/displayFormat";
 import { describePermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -180,14 +187,17 @@ function ContactsPageContent() {
     useState<BroadcastFilter>("all");
   const [sort, setSort] = useState<ContactSort>("recent");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  // Contacts (counted) or Set aside (contact limit, 9 Dec).
+  const [tab, setTab] = useState<"auto" | "excluded">("auto");
   const filter: ContactFilter = useMemo(
     () => ({
       channel,
       q,
       tags: selectedTags,
-      broadcastEligibility: broadcastFilter
+      broadcastEligibility: tab === "excluded" ? "all" : broadcastFilter,
+      broadcastEligibilityMode: tab
     }),
-    [broadcastFilter, channel, q, selectedTags]
+    [broadcastFilter, channel, q, selectedTags, tab]
   );
   const filtering = isFiltering(filter);
   const clearFilters = () => {
@@ -226,7 +236,8 @@ function ContactsPageContent() {
         channel,
         q,
         tags: selectedTags,
-        broadcastEligibility: broadcastFilter,
+        broadcastEligibility: filter.broadcastEligibility,
+        broadcastEligibilityMode: tab,
         sort,
         page: pageParam,
         limit: PAGE_SIZE
@@ -270,7 +281,25 @@ function ContactsPageContent() {
     queryClient.invalidateQueries({ queryKey: ["subscribers", orgId] });
     queryClient.invalidateQueries({ queryKey: ["contact-tags", orgId] });
     queryClient.invalidateQueries({ queryKey: ["subscriber-tags"] });
+    // The meter and the banner count contacts too.
+    queryClient.invalidateQueries({ queryKey: ["contact-limit"] });
+    queryClient.invalidateQueries({ queryKey: ["organization"] });
   };
+
+  // ---------- contact limit: the meter, Make room ----------
+  const router = useRouter();
+  const { data: contactLimitData } = useContactLimit();
+  const contactLimit = contactLimitData?.data.contactLimit;
+  const [isMakeRoomOpen, setIsMakeRoomOpen] = useState(false);
+  // From the banner or a refused send: /contacts?makeRoom=1.
+  useEffect(() => {
+    if (router.query.makeRoom !== "1" || !canManageContacts) return;
+    setIsMakeRoomOpen(true);
+    void router.replace("/contacts", undefined, { shallow: true });
+  }, [canManageContacts, router]);
+  const [setAsideAction, setSetAsideAction] = useState<
+    "set_aside" | "bring_back" | null
+  >(null);
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -409,10 +438,15 @@ function ContactsPageContent() {
       toast.success(response.message);
       setBulkTagMode(null);
       setDeleteTarget(null);
-      if (payload.action === "delete") {
+      setSetAsideAction(null);
+      if (
+        payload.action === "delete" ||
+        payload.action === "set_aside" ||
+        payload.action === "bring_back"
+      ) {
         clearSelection();
-        setPanelId(null);
       }
+      if (payload.action === "delete") setPanelId(null);
       refreshContacts();
     },
     onError: (error) => {
@@ -463,7 +497,8 @@ function ContactsPageContent() {
         channel,
         q,
         tags: selectedTags,
-        broadcastEligibility: broadcastFilter,
+        broadcastEligibility: filter.broadcastEligibility,
+        broadcastEligibilityMode: tab,
         sort
       });
       downloadBlob(file.blob, file.filename);
@@ -630,6 +665,54 @@ function ContactsPageContent() {
           </section>
         ) : (
           <>
+            {/* ---------- contact limit ---------- */}
+            {contactLimit && (
+              <ContactLimitMeter
+                limit={contactLimit}
+                canManage={canManageContacts}
+                onMakeRoom={() => setIsMakeRoomOpen(true)}
+              />
+            )}
+            <div
+              role="tablist"
+              aria-label="Contacts or set aside"
+              className="flex gap-1"
+            >
+              {(
+                [
+                  { value: "auto", label: "Contacts" },
+                  {
+                    value: "excluded",
+                    label:
+                      typeof contactLimit?.setAside === "number"
+                        ? `Set aside (${formatCount(contactLimit.setAside)})`
+                        : "Set aside"
+                  }
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.value}
+                  onClick={() => setTab(item.value)}
+                  className={cn(
+                    "cursor-pointer rounded-full px-3 py-1.5 text-sm font-medium transition",
+                    tab === item.value
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {tab === "excluded" && (
+              <p className="text-xs text-muted-foreground">
+                {SET_ASIDE_EXPLAINER}
+              </p>
+            )}
+
             {/* ---------- search, filters, sort, tags ---------- */}
             <section className="space-y-3 rounded-lg bg-white p-3 shadow-xs sm:p-4">
               <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
@@ -675,27 +758,31 @@ function ContactsPageContent() {
                       );
                     })}
                   </div>
-                  <Select
-                    value={broadcastFilter}
-                    onValueChange={(value) =>
-                      setBroadcastFilter(value as BroadcastFilter)
-                    }
-                  >
-                    <SelectTrigger
-                      aria-label="Broadcasts"
-                      className="h-9 w-auto bg-white"
+                  {tab === "auto" && (
+                    <Select
+                      value={broadcastFilter}
+                      onValueChange={(value) =>
+                        setBroadcastFilter(value as BroadcastFilter)
+                      }
                     >
-                      <span className="text-muted-foreground">Broadcasts:</span>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {BROADCAST_FILTERS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                      <SelectTrigger
+                        aria-label="Broadcasts"
+                        className="h-9 w-auto bg-white"
+                      >
+                        <span className="text-muted-foreground">
+                          Broadcasts:
+                        </span>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BROADCAST_FILTERS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                   <Select
                     value={sort}
                     onValueChange={(value) => setSort(value as ContactSort)}
@@ -753,12 +840,18 @@ function ContactsPageContent() {
             {/* ---------- the list ---------- */}
             <section className="overflow-hidden rounded-lg bg-white shadow-xs">
               {!isLoading && contacts.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-                  <p className="font-medium">No contacts match</p>
-                  <Button variant="outline" onClick={clearFilters}>
-                    Clear filters
-                  </Button>
-                </div>
+                tab === "excluded" && !filtering ? (
+                  <p className="px-6 py-14 text-center text-sm text-muted-foreground">
+                    Nobody is set aside.
+                  </p>
+                ) : (
+                  <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+                    <p className="font-medium">No contacts match</p>
+                    <Button variant="outline" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  </div>
+                )
               ) : (
                 <>
                   <ContactsList
@@ -800,6 +893,14 @@ function ContactsPageContent() {
           onAddTags={() => setBulkTagMode("add_tags")}
           onRemoveTags={() => setBulkTagMode("remove_tags")}
           onDelete={() => setDeleteTarget({ kind: "selected" })}
+          onSetAside={
+            tab === "auto" ? () => setSetAsideAction("set_aside") : undefined
+          }
+          onBringBack={
+            tab === "excluded"
+              ? () => setSetAsideAction("bring_back")
+              : undefined
+          }
           onClear={clearSelection}
         />
       )}
@@ -942,6 +1043,41 @@ function ContactsPageContent() {
             >
               {isDeletingTag && <Loader2 className="size-4 animate-spin" />}
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <MakeRoomDialog open={isMakeRoomOpen} onOpenChange={setIsMakeRoomOpen} />
+
+      <AlertDialog
+        open={Boolean(setAsideAction)}
+        onOpenChange={(open) => !open && setSetAsideAction(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {setAsideAction === "bring_back" ? "Bring back" : "Set aside"}{" "}
+              {formatCount(selectedCount)} contact
+              {selectedCount === 1 ? "" : "s"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {setAsideAction === "bring_back"
+                ? "They count toward your plan again and get broadcasts and drips. Contacts set aside less than 15 days ago can't come back yet."
+                : SET_ASIDE_EXPLAINER}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isBulkRunning}
+              onClick={(event) => {
+                event.preventDefault();
+                if (setAsideAction) runBulk(bulkPayload(setAsideAction));
+              }}
+            >
+              {isBulkRunning && <Loader2 className="size-4 animate-spin" />}
+              {setAsideAction === "bring_back" ? "Bring back" : "Set aside"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

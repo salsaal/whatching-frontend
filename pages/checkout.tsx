@@ -14,6 +14,7 @@ import {
   purchaseSubscription,
   startFreeTrial
 } from "@/client-api/functions/organizations";
+import { getContactLimit } from "@/client-api/functions/subscribers";
 import type { ChangePlanOutcome } from "@/client-api/types/organizations.type";
 import BillingProfileForm from "@/components/billing/BillingProfileForm";
 import {
@@ -53,6 +54,7 @@ import {
   PaidPlanTier,
   resolveChangePlanOutcome
 } from "@/lib/billing";
+import { downgradeContactsNote } from "@/lib/contactLimit";
 import { getPlanStatus } from "@/lib/planStatus";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
 import { isShopifyLinked } from "@/lib/shopifyBilling";
@@ -194,6 +196,21 @@ export default function CheckoutPage() {
       : { excess: 0, message: "" };
   const [downgradeBlockedMessage, setDowngradeBlockedMessage] = useState("");
   const seatMessage = seatCheck.message || downgradeBlockedMessage;
+  // Contact limit: more contacts than Basic includes is a warning, not a
+  // block (7 days to set some aside after the change).
+  const { data: contactLimitData } = useQuery({
+    queryKey: ["contact-limit", activeOrganization?._id],
+    queryFn: getContactLimit,
+    enabled: Boolean(activeOrganization?._id && isDowngrade && !isGranted)
+  });
+  const contactsNote =
+    isDowngrade && !isGranted
+      ? downgradeContactsNote(
+          contactLimitData?.data.contactLimit.counted,
+          billingPlans.planFor("basic")?.limits.broadcastContacts,
+          "Basic"
+        )
+      : "";
 
   // The invoice details are saved on their own (one line, or the form when
   // they're missing); paying waits for them.
@@ -676,6 +693,12 @@ export default function CheckoutPage() {
           </p>
         )}
 
+        {contactsNote && (
+          <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <p>{contactsNote}</p>
+          </div>
+        )}
         {isDowngrade && !isGranted && seatMessage && (
           <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />

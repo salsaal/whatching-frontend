@@ -91,6 +91,13 @@ export interface OrganizationShopifyBilling {
 
 export interface Organization {
   _id: string;
+  /** The contact limit banner (backend 5c40565). */
+  contactLimitStatus?: {
+    state: "ok" | "near" | "over_warning" | "over_stopped" | "none";
+    overSince: string | null;
+    /** When new broadcasts and drip joins stop (7 days after going over). */
+    stopsAt: string | null;
+  };
   name: string;
   slug: string;
   timezone?: string;

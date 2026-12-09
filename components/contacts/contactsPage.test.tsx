@@ -25,7 +25,12 @@ globalThis.IntersectionObserver ??= class {
 Element.prototype.scrollIntoView ??= () => undefined;
 
 vi.mock("next/router", () => ({
-  useRouter: () => ({ pathname: "/contacts", query: {}, push: vi.fn() })
+  useRouter: () => ({
+    pathname: "/contacts",
+    query: {},
+    push: vi.fn(),
+    replace: vi.fn()
+  })
 }));
 vi.mock("@/layouts/AppLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>
@@ -54,6 +59,7 @@ vi.mock("@/client-api/functions/campaigns", () => ({
 }));
 
 const api = {
+  getContactLimit: vi.fn(),
   getAllSubscribers: vi.fn(),
   getTags: vi.fn(),
   bulkContactAction: vi.fn(),
@@ -71,7 +77,8 @@ vi.mock("@/client-api/functions/subscribers", () => ({
   updateTag: vi.fn(),
   updateSubscriber: vi.fn(),
   importSubscribers: vi.fn(),
-  updateSubscriberBroadcastEligibility: vi.fn()
+  updateSubscriberBroadcastEligibility: vi.fn(),
+  getContactLimit: () => api.getContactLimit()
 }));
 
 const { default: ContactsPage } = await import("@/pages/contacts");
@@ -127,6 +134,28 @@ const renderPage = () =>
 
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
+  api.getContactLimit.mockResolvedValue({
+    data: {
+      contactLimit: {
+        limit: 10000,
+        counted: 2310,
+        roomLeft: 7690,
+        over: 0,
+        setAside: 40,
+        setAsideReady: 40,
+        setAsideWaitDays: 15,
+        lists: {
+          make_room: 0,
+          offers_off: 3,
+          not_on_whatsapp: 5,
+          inactive: 12
+        },
+        state: "ok",
+        overSince: null,
+        stopsAt: null
+      }
+    }
+  });
   api.getTags.mockResolvedValue({
     data: {
       tags: [
@@ -229,7 +258,8 @@ describe("the Contacts page", () => {
     await waitFor(() =>
       expect(api.bulkContactAction).toHaveBeenCalledWith({
         action: "delete",
-        filter: {},
+        // The Contacts tab, never the set-aside ones.
+        filter: { broadcastEligibilityMode: "auto" },
         expectedCount: 3066
       })
     );
@@ -305,7 +335,121 @@ describe("the Contacts page", () => {
         q: "",
         tags: [],
         broadcastEligibility: "all",
+        broadcastEligibilityMode: "auto",
         sort: "recent"
+      })
+    );
+  });
+});
+
+describe("the contact limit on Contacts", () => {
+  const over = {
+    limit: 10000,
+    counted: 10240,
+    roomLeft: 0,
+    over: 240,
+    setAside: 2400,
+    setAsideReady: 1200,
+    setAsideWaitDays: 15,
+    lists: {
+      make_room: 240,
+      offers_off: 31,
+      not_on_whatsapp: 0,
+      inactive: 1200
+    },
+    state: "over_warning",
+    overSince: "2026-12-09T00:00:00.000Z",
+    stopsAt: "2026-12-16T06:00:00.000Z"
+  };
+
+  it("shows the meter and the set-aside tab, and asks for set-aside contacts", async () => {
+    api.getContactLimit.mockResolvedValue({ data: { contactLimit: over } });
+    api.getAllSubscribers.mockResolvedValue(
+      listReply([
+        person("1", {
+          firstName: "Emma",
+          broadcastEligibilityMode: "excluded",
+          setAside: {
+            at: "2026-12-09T00:00:00.000Z",
+            reason: "manual",
+            canComeBackAt: "2099-12-24T00:00:00.000Z"
+          }
+        })
+      ])
+    );
+    renderPage();
+    expect(
+      await screen.findByText(
+        "10,240 of 10,000 active contacts · 2,400 set aside"
+      )
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Set aside (2,400)" }));
+    await waitFor(() =>
+      expect(api.getAllSubscribers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ broadcastEligibilityMode: "excluded" })
+      )
+    );
+    expect((await screen.findAllByText("Set aside")).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Can come back from 24 Dec").length
+    ).toBeGreaterThan(0);
+  });
+
+  it("sets ticked contacts aside, after saying what it means", async () => {
+    api.getAllSubscribers.mockResolvedValue(
+      listReply([person("1", { firstName: "Emma" })])
+    );
+    api.bulkContactAction.mockResolvedValue({
+      message: "Set aside 1 contact. You can bring it back from 24 Dec.",
+      data: { matched: 1, changed: 1 }
+    });
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Select everyone shown" })
+    );
+    fireEvent.click(
+      within(
+        screen.getByRole("region", { name: "Selected contacts" })
+      ).getByRole("button", { name: /Set aside/ })
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Set aside 1 contact?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set aside" }));
+    await waitFor(() =>
+      expect(api.bulkContactAction).toHaveBeenCalledWith({
+        action: "set_aside",
+        subscriberIds: [person("1")._id]
+      })
+    );
+  });
+
+  it("makes room with a ready-made list, confirming the count", async () => {
+    api.getContactLimit.mockResolvedValue({ data: { contactLimit: over } });
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")]));
+    api.bulkContactAction.mockResolvedValue({
+      message: "Set aside 31 contacts.",
+      data: { matched: 31, changed: 31 }
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Make room" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Set aside your 240 least active contacts")
+    ).toBeTruthy();
+    fireEvent.click(
+      within(dialog).getByRole("radio", {
+        name: "People who turned off offers or opted out (31)"
+      })
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Set aside 31" })
+    );
+    await waitFor(() =>
+      expect(api.bulkContactAction).toHaveBeenCalledWith({
+        action: "set_aside",
+        list: "offers_off",
+        expectedCount: 31
       })
     );
   });

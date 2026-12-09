@@ -303,6 +303,39 @@ Preview is intentionally not shown for control blocks such as the follower check
 - **Template builder:** a new English MARKETING template (not carousel or limited-time offer) already starts with a removable "Stop promotions" quick reply (`suitsStopPromotionsButton`).
 - **CSV import:** the check step has the tick "These contacts agreed to get WhatsApp messages from you", unticked at first, with "Without this, new contacts won't get broadcasts." The import sends `consentConfirmed`. The broadcast-list note shows only when ticked.
 
+## Contact limit
+
+Backend 3209dcc + 5c40565 + 5426d0d; owner's wording 9 Dec. The plan's number counts **active contacts**: WhatsApp contacts that aren't deleted or set aside. Helpers are in `lib/contactLimit.ts`.
+
+- **Banner** (`organization.contactLimitStatus.state`):
+  - near: amber, can be dismissed for the day, with "Open contacts".
+  - over_warning: amber, with the stop date, Make room and See plans.
+  - over_stopped: red, with the same buttons.
+  - Stopped and over come right after a payment problem; near comes last.
+- **Contacts:**
+  - The meter (`GET /subscribers/contact-limit`) reads "10,240 of 10,000 active contacts · 2,400 set aside", with an amber bar from 90% and red when over. No limit (null) or no plan (0) shows just the count. Make room shows only when near or over.
+  - The **Contacts / Set aside (N)** tabs send `broadcastEligibilityMode=auto|excluded`, to the list, the export and "all matching".
+  - Set-aside rows show "Set aside" and "Can come back from 24 Dec" (or any time).
+- **Set aside / Bring back:**
+  - In the contact panel and in Edit (`PATCH …/broadcast-eligibility`), with the server's message. This replaces the "Broadcasts and drips" switch.
+  - In bulk (`bulk-actions` with `set_aside` or `bring_back`), after a confirm.
+- **Make room** (also opened from `/contacts?makeRoom=1`):
+  - Choices: the least active (when over, no expectedCount), offers off, not on WhatsApp, and no messages in 6 months. Lists with 0 are hidden.
+  - It confirms the count first. A 409 refreshes the counts.
+- **Sends:**
+  - Broadcast Send/Schedule (the start dialog and the wizard) and drip Start/Add show the server's 409 with Make room. When stopped, they show the stopped line and Send/Start/Add are disabled.
+  - The 409 has no code, so it's recognised by its words or by the stopped state.
+- **Other screens:**
+  - Import preview: "This import takes you to 12,400 active contacts; your plan includes 10,000…". It shows ticked or not.
+  - Checkout downgrade: "You have 18,000 active contacts and Basic includes 10,000…".
+  - The phone-contacts switch says contacts from the phone count toward the plan.
+  - Plan & billing shows "Active contacts" (`contacts.used`, plus `setAside`).
+  - Plans: "Unlimited contacts" with "10,000 active contacts" (Pro 25,000), and the hint "Active contacts get your broadcasts and drips. Set aside the rest: they keep their chats and don't count."
+- **Older reasons:**
+  - The older list-full reasons now read "Can't get broadcasts or drips right now." (pill "Left out").
+  - `set_aside` and `manual_exclusion` read "Set aside: doesn't count toward your plan and gets no broadcasts or drips."
+  - Drip stop reasons come from the server.
+
 ## Store (WooCommerce order messages)
 
 - `/store` and `/store/woocommerce/return`, backed by `/organizations/stores` (`client-api/functions/stores.ts`). Spec: the backend's `docs/STORE_FRONTEND_SPEC.md`.

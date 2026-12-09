@@ -8,6 +8,7 @@ import {
   contactTitle
 } from "@/lib/contacts";
 import { formatDateTime, formatRelative } from "@/lib/displayFormat";
+import { canComeBackText } from "@/lib/contactLimit";
 import { cn } from "@/lib/utils";
 
 const toneClass: Record<BroadcastStatus["tone"], string> = {
@@ -186,6 +187,11 @@ export function ContactsList({
                 </td>
                 <td className="px-2 py-3">
                   <BroadcastStatusPill contact={contact} />
+                  {contact.setAside && (
+                    <span className="mt-1 block text-[11px] text-muted-foreground">
+                      {canComeBackText(contact.setAside)}
+                    </span>
+                  )}
                 </td>
                 <td
                   className="px-4 py-3 text-right whitespace-nowrap text-muted-foreground"
@@ -245,6 +251,11 @@ export function ContactsList({
                 )}
                 <span className="mt-1.5 flex flex-wrap items-center gap-1">
                   <BroadcastStatusPill contact={contact} />
+                  {contact.setAside && (
+                    <span className="text-[11px] text-muted-foreground">
+                      {canComeBackText(contact.setAside)}
+                    </span>
+                  )}
                   {(contact.tags || []).length > 0 && (
                     <TagList tags={contact.tags} max={2} />
                   )}

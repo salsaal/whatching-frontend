@@ -4,9 +4,9 @@ import {
   broadcastListLine,
   broadcastRestrictionText,
   contactDeleteNote,
-  customFieldRows,
-  importBroadcastListNote
+  customFieldRows
 } from "./contactText";
+import { importContactLimitNote as importBroadcastListNote } from "./contactLimit";
 
 describe("customFieldRows", () => {
   it("lists saved custom fields as text, skipping empty ones", () => {
@@ -32,14 +32,14 @@ describe("customFieldRows", () => {
 });
 
 describe("broadcast list wording", () => {
-  it("notes an import that goes past the broadcast list size", () => {
+  it("notes an import that goes past the contact limit", () => {
     expect(
       importBroadcastListNote({
-        contactsAfterImport: 10250,
+        contactsAfterImport: 12400,
         subscriberLimit: 10000
       })
     ).toBe(
-      "After this import you'll have 10,250 contacts. Broadcasts and drips go to your 10,000 most recently active contacts."
+      "This import takes you to 12,400 active contacts; your plan includes 10,000. You'll have 7 days to set aside 2,400 or move to a bigger plan before new broadcasts stop."
     );
   });
 
@@ -70,10 +70,10 @@ describe("broadcast list wording", () => {
 
   it("explains a contact left off the list", () => {
     expect(broadcastRestrictionText("awaiting_plan_capacity")).toBe(
-      "Waiting for a place on your broadcast list."
+      "Can't get broadcasts or drips right now."
     );
     expect(broadcastRestrictionText("less_recent_than_plan_pool")).toBe(
-      "Not on your broadcast list. The list is full, and your most recently active contacts come first."
+      "Can't get broadcasts or drips right now."
     );
   });
 });

@@ -56,8 +56,8 @@ export const plans: PlanDefinition[] = [
     description: "Ideal for small businesses",
     features: [
       "Bulk WhatsApp Messaging",
-      "Unlimited WhatsApp contacts",
-      "Broadcasts & drips to 10k contacts",
+      "Unlimited contacts",
+      "10,000 active contacts",
       "Automatic Lead Qualification",
       "0% Markup Fees",
       "Drag & Drop Chatbot Builder",
@@ -82,7 +82,7 @@ export const plans: PlanDefinition[] = [
     highlighted: true,
     features: [
       "Includes all Basic features",
-      "Broadcasts & drips to 25k contacts",
+      "25,000 active contacts",
       "Up to 2 Phone Numbers per Workspace",
       "Owner + 5 Team Members",
       "3M AI Message Tokens"

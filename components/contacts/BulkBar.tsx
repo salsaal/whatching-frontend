@@ -1,4 +1,4 @@
-import { Minus, Plus, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, Minus, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { Tag } from "@/client-api/types/tags.type";
@@ -130,6 +130,8 @@ export function BulkBar({
   onAddTags,
   onRemoveTags,
   onDelete,
+  onSetAside,
+  onBringBack,
   onClear
 }: {
   count: number;
@@ -140,6 +142,10 @@ export function BulkBar({
   onAddTags: () => void;
   onRemoveTags: () => void;
   onDelete: () => void;
+  /** The Contacts tab: set the ticked contacts aside (contact limit). */
+  onSetAside?: () => void;
+  /** The Set aside tab: bring the ticked contacts back. */
+  onBringBack?: () => void;
   onClear: () => void;
 }) {
   if (count === 0) return null;
@@ -175,6 +181,18 @@ export function BulkBar({
             <Minus className="size-4" />
             Remove tag
           </Button>
+          {onSetAside && (
+            <Button size="sm" variant="outline" onClick={onSetAside}>
+              <Archive className="size-4" />
+              Set aside
+            </Button>
+          )}
+          {onBringBack && (
+            <Button size="sm" variant="outline" onClick={onBringBack}>
+              <ArchiveRestore className="size-4" />
+              Bring back
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"

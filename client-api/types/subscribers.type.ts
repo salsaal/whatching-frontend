@@ -4,6 +4,40 @@ export type OffersStoppedReason =
   | "meta_error"
   | "manual";
 
+export interface ContactSetAside {
+  at: string | null;
+  reason: string;
+  canComeBackAt: string | null;
+}
+
+export type ContactLimitState =
+  | "ok"
+  | "near"
+  | "over_warning"
+  | "over_stopped"
+  | "none";
+
+/** GET /subscribers/contact-limit: the Contacts meter and Make room lists. */
+export interface ContactLimit {
+  /** Null: no limit (Enterprise). */
+  limit: number | null;
+  counted: number;
+  roomLeft: number;
+  over: number;
+  setAside: number;
+  setAsideReady: number;
+  setAsideWaitDays: number;
+  lists: Record<ContactLimitList, number>;
+  state: ContactLimitState;
+  overSince: string | null;
+  stopsAt: string | null;
+}
+
+export interface ContactLimitResponse {
+  status: string;
+  data: { contactLimit: ContactLimit };
+}
+
 export interface Subscriber {
   _id: string;
   orgId: string;
@@ -16,7 +50,13 @@ export interface Subscriber {
   tags: string[];
   broadcastEligibility?: "eligible" | "retained_only";
   broadcastEligibilityReason?: string;
+  /** "excluded" = set aside (contact limit, backend 3209dcc). */
   broadcastEligibilityMode?: "auto" | "excluded";
+  /**
+   * Set aside: kept with its chats, doesn't count toward the plan, gets no
+   * broadcasts or drips. canComeBackAt null = can be brought back any time.
+   */
+  setAside?: ContactSetAside | null;
   isOptedIn: boolean;
   /** Offers (marketing messages) are stopped; order updates still go. */
   offersStopped?: boolean;
@@ -134,12 +174,28 @@ export interface ContactFilter {
   tags?: string[];
   q?: string;
   broadcastEligibility?: "all" | "eligible" | "retained_only";
+  /** The Contacts tab ("auto") or the Set aside tab ("excluded"). */
+  broadcastEligibilityMode?: "all" | "auto" | "excluded";
 }
 
-export type BulkContactAction = "add_tags" | "remove_tags" | "delete";
+export type BulkContactAction =
+  | "add_tags"
+  | "remove_tags"
+  | "delete"
+  | "set_aside"
+  | "bring_back";
+
+/** The Make room dialog's ready-made lists. */
+export type ContactLimitList =
+  | "make_room"
+  | "offers_off"
+  | "not_on_whatsapp"
+  | "inactive";
 
 export interface BulkContactActionPayload {
   action: BulkContactAction;
+  /** Set aside a ready-made list instead of ticked or filtered contacts. */
+  list?: ContactLimitList;
   tags?: string[];
   /** The ticked contacts (up to 1,000)... */
   subscriberIds?: string[];

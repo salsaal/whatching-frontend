@@ -480,12 +480,12 @@ describe("contact wording", () => {
     ).toEqual([
       "Opted out of marketing messages.",
       "Can't be reached on WhatsApp.",
-      "You excluded this contact from broadcasts.",
+      "Set aside: doesn't count toward your plan and gets no broadcasts or drips.",
       "Archived.",
-      "Waiting for a place on your broadcast list.",
-      "Waiting for a place on your broadcast list.",
-      "Waiting for a place on your broadcast list.",
-      "Not on your broadcast list. The list is full, and your most recently active contacts come first."
+      "Can't get broadcasts or drips right now.",
+      "Can't get broadcasts or drips right now.",
+      "Can't get broadcasts or drips right now.",
+      "Can't get broadcasts or drips right now."
     ]);
     // A reason to include a contact, an unknown code, or none.
     for (const reason of [

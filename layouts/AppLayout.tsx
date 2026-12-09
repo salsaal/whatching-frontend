@@ -23,6 +23,7 @@ import {
   getPaymentState
 } from "@/lib/billing";
 import { AppBannerKind, pickAppBanner } from "@/lib/appBanner";
+import { contactLimitBanner, MAKE_ROOM_HREF } from "@/lib/contactLimit";
 import { getTrialEndingNotice, planMenuLabel } from "@/lib/planStatus";
 import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { toggleSidebar, useSidebarCollapsed } from "@/lib/sidebarState";
@@ -174,6 +175,35 @@ export default function AppLayout({
     }
   };
 
+  // "Almost full" can be dismissed for the day; over and stopped can't.
+  const contactBanner = contactLimitBanner(
+    activeOrganization?.contactLimitStatus
+  );
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const contactNearKey = activeOrgId
+    ? `whatching:dismissed-contact-near:${activeOrgId}:${todayKey}`
+    : null;
+  const [contactNearDismissed, setContactNearDismissed] = useState(false);
+  useEffect(() => {
+    if (!contactNearKey || typeof window === "undefined") return;
+    try {
+      setContactNearDismissed(
+        window.localStorage.getItem(contactNearKey) === "1"
+      );
+    } catch {
+      // Ignore storage access errors (private browsing, etc).
+    }
+  }, [contactNearKey]);
+  const dismissContactNear = () => {
+    setContactNearDismissed(true);
+    if (!contactNearKey) return;
+    try {
+      window.localStorage.setItem(contactNearKey, "1");
+    } catch {
+      // Ignore storage access errors (private browsing, etc).
+    }
+  };
+
   const dismissPlanBanner = () => {
     setPlanBannerDismissed(true);
     if (!planBannerKey) return;
@@ -314,8 +344,33 @@ export default function AppLayout({
     cancelled: showCancelledBanner,
     trialEnding: Boolean(trialEnding),
     freeEnding: Boolean(freeEnding),
-    noPlan: showNoPlanBanner
+    noPlan: showNoPlanBanner,
+    contactLimit:
+      contactBanner?.kind === "near" && contactNearDismissed
+        ? null
+        : contactBanner?.kind || null
   });
+  // Make room is on the Contacts page; See plans is the plan prompt.
+  const contactLimitButtons = (
+    <>
+      {can("contacts:manage") && (
+        <Button asChild size="sm" className="h-8 shrink-0">
+          <Link href={MAKE_ROOM_HREF}>Make room</Link>
+        </Button>
+      )}
+      {isOwner && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-8 shrink-0"
+          onClick={planPrompt.open}
+        >
+          {planPrompt.label("See plans")}
+        </Button>
+      )}
+    </>
+  );
   const banners: Record<AppBannerKind, () => React.ReactNode> = {
     whatsapp: () => (
       <div className="mx-auto flex max-w-7xl flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:flex-row sm:items-center">
@@ -341,6 +396,39 @@ export default function AppLayout({
     paymentFailed: () => (
       <div className="mx-auto max-w-7xl">
         <PaymentFailedNotice variant="banner" />
+      </div>
+    ),
+    contactStopped: () => (
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-950 sm:flex-row sm:items-center">
+        <AlertCircle className="hidden size-4 shrink-0 text-red-600 sm:block" />
+        <p className="min-w-0 flex-1">{contactBanner?.text}</p>
+        <div className="flex shrink-0 gap-2">{contactLimitButtons}</div>
+      </div>
+    ),
+    contactOver: () => (
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:flex-row sm:items-center">
+        <AlertCircle className="hidden size-4 shrink-0 text-amber-600 sm:block" />
+        <p className="min-w-0 flex-1">{contactBanner?.text}</p>
+        <div className="flex shrink-0 gap-2">{contactLimitButtons}</div>
+      </div>
+    ),
+    contactNear: () => (
+      <div className="mx-auto flex max-w-7xl items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <AlertCircle className="size-4 shrink-0 text-amber-600" />
+        <p className="min-w-0 flex-1">{contactBanner?.text}</p>
+        <Button asChild size="sm" variant="outline" className="h-8 shrink-0">
+          <Link href="/contacts">Open contacts</Link>
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="size-8 shrink-0 text-amber-900"
+          tooltip="Dismiss for today"
+          onClick={dismissContactNear}
+        >
+          <X className="size-4" />
+        </Button>
       </div>
     ),
     cancelled: () => (

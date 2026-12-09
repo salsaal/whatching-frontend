@@ -37,7 +37,7 @@ import {
   readImportRows,
   skippedByReason
 } from "@/lib/contacts";
-import { importBroadcastListNote } from "@/lib/contactText";
+import { importContactLimitNote } from "@/lib/contactLimit";
 import { formatCount } from "@/lib/displayFormat";
 import { cn } from "@/lib/utils";
 
@@ -249,7 +249,7 @@ export default function ImportSubscribersModal({
   };
 
   const listNote = check
-    ? importBroadcastListNote({
+    ? importContactLimitNote({
         contactsAfterImport: check.contactsAfterImport,
         subscriberLimit: check.subscriberLimit ?? undefined
       })
@@ -395,8 +395,8 @@ export default function ImportSubscribersModal({
               )}
             </div>
 
-            {/* Only contacts who agreed join the broadcast list. */}
-            {listNote && consentConfirmed && (
+            {/* Every new WhatsApp contact counts toward the plan. */}
+            {listNote && (
               <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
                 <Info className="mt-0.5 size-4 shrink-0 text-amber-600" />
                 {listNote}

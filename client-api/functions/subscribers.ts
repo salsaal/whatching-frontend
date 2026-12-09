@@ -4,6 +4,7 @@ import {
   BulkContactActionPayload,
   BulkContactActionResponse,
   BulkDeleteSubscribersResponse,
+  ContactLimitResponse,
   ContactSort,
   ImportSubscribersPayload,
   ImportSubscribersResponse,
@@ -28,6 +29,8 @@ export interface ContactListParams {
   /** Contacts with every one of these tags. */
   tags?: string[];
   broadcastEligibility?: "all" | "eligible" | "retained_only";
+  /** The Contacts tab ("auto") or the Set aside tab ("excluded"). */
+  broadcastEligibilityMode?: "all" | "auto" | "excluded";
   sort?: ContactSort;
 }
 
@@ -43,6 +46,10 @@ const contactListQuery = (params: ContactListParams) => ({
   ...(params.tags?.length ? { tags: params.tags.join(",") } : {}),
   ...(params.broadcastEligibility && params.broadcastEligibility !== "all"
     ? { broadcastEligibility: params.broadcastEligibility }
+    : {}),
+  ...(params.broadcastEligibilityMode &&
+  params.broadcastEligibilityMode !== "all"
+    ? { broadcastEligibilityMode: params.broadcastEligibilityMode }
     : {}),
   ...(params.sort && params.sort !== "recent" ? { sort: params.sort } : {})
 });
@@ -86,6 +93,14 @@ export const bulkContactAction = async (
   const res = await api.post<BulkContactActionResponse>(
     SUBSCRIBER_ENDPOINTS.BULK_ACTIONS,
     payload
+  );
+  return res.data;
+};
+
+/** The Contacts meter and the Make room lists (contact limit). */
+export const getContactLimit = async (): Promise<ContactLimitResponse> => {
+  const res = await api.get<ContactLimitResponse>(
+    SUBSCRIBER_ENDPOINTS.CONTACT_LIMIT
   );
   return res.data;
 };

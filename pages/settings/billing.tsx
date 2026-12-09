@@ -320,13 +320,14 @@ function WhatsIncluded() {
   }
   return (
     <div className="divide-y">
+      {/* Contact limit (9 Dec): the counted contacts; set-aside ones don't count. */}
       <UsageRow
-        label="Broadcast list"
-        value={ofLimit(
-          usage.contacts.broadcastEligible,
-          usage.contacts.limit,
-          " contacts"
-        )}
+        label="Active contacts"
+        value={`${ofLimit(usage.contacts.used, usage.contacts.limit, " contacts")}${
+          usage.contacts.setAside
+            ? ` · ${formatCount(usage.contacts.setAside)} set aside`
+            : ""
+        }`}
       />
       <UsageRow
         label="Team members"

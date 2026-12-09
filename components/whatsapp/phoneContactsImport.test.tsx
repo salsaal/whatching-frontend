@@ -174,7 +174,7 @@ describe("importing contacts saved on the phone", () => {
     expect(switches[0].getAttribute("aria-checked")).toBe("true");
     expect(
       screen.getByText(
-        "Contacts you save in the WhatsApp Business app are added to Whatching. Turn this off to stop. Messages you send from the phone still show in your inbox."
+        "Contacts from your phone are added and count toward your plan. You can turn this off for each number. Messages you send from the phone still show in your inbox."
       )
     ).toBeTruthy();
   });

@@ -19,6 +19,8 @@ export interface PlanUsage {
     limit: number | null;
     /** On the broadcast list: who broadcasts and drips reach. */
     broadcastEligible: number;
+    /** Set aside: kept, but don't count (contact limit). */
+    setAside?: number;
   };
   agents: { used: number; limit: number | null };
   aiTokens: {

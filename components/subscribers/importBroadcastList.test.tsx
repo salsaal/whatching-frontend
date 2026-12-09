@@ -74,7 +74,7 @@ const summary = (extra: Record<string, unknown> = {}) => ({
 });
 
 const NOTE =
-  "After this import you'll have 10,001 contacts. Broadcasts and drips go to your 10,000 most recently active contacts.";
+  "This import takes you to 10,001 active contacts; your plan includes 10,000. You'll have 7 days to set aside 1 or move to a bigger plan before new broadcasts stop.";
 
 beforeEach(() => {
   importSubscribers.mockReset();
@@ -89,18 +89,20 @@ describe("importing contacts", () => {
     renderDialog();
     chooseFile();
 
-    // The list note matters only for contacts who agreed: tick first.
-    await screen.findByText("Without this, new contacts won't get broadcasts.");
-    expect(screen.queryByText(NOTE)).toBeNull();
+    // Every new WhatsApp contact counts, ticked or not.
+    await waitFor(() => expect(screen.getByText(NOTE)).toBeTruthy());
+    expect(
+      screen.getByText("Without this, new contacts won't get broadcasts.")
+    ).toBeTruthy();
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: "These contacts agreed to get WhatsApp messages from you"
       })
     );
-    await waitFor(() => expect(screen.getByText(NOTE)).toBeTruthy());
     expect(
       screen.queryByText("Without this, new contacts won't get broadcasts.")
     ).toBeNull();
+    expect(screen.getByText(NOTE)).toBeTruthy();
     expect(importSubscribers).toHaveBeenCalledWith({
       dryRun: true,
       countryIso: "IN",

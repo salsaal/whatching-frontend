@@ -23,6 +23,10 @@ import {
   ScheduleValue
 } from "@/components/broadcasts/ScheduleFields";
 import { rememberDrip } from "@/components/drips/dripCache";
+import {
+  ContactLimitNotice,
+  useContactLimitStopped
+} from "@/components/contacts/ContactLimitNotice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -44,6 +48,7 @@ import {
   spanWords,
   timeZoneWords
 } from "@/lib/drips";
+import { isContactLimitRefusal } from "@/lib/contactLimit";
 import { hasAudienceSelection, warningText } from "@/lib/broadcastAudience";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -139,6 +144,10 @@ function AudienceDialog({
   const [consent, setConsent] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleValue>(DEFAULT_SCHEDULE);
   const [error, setError] = useState("");
+  const contactLimitStatus = useOrganizationStore(
+    (state) => state.activeOrganization?.contactLimitStatus
+  );
+  const contactLimitStopped = useContactLimitStopped();
   const [showLeftOut, setShowLeftOut] = useState(false);
   const sources = useAudienceSources(audience, open);
   const timezone = drip.sendWindow?.timezone || "Asia/Kolkata";
@@ -363,13 +372,18 @@ function AudienceDialog({
             </section>
           )}
 
-          {error && (
-            <p
-              role="alert"
-              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {error}
-            </p>
+          {/* Over the contact limit: say why, with Make room. */}
+          {isContactLimitRefusal(error, contactLimitStatus) ? (
+            <ContactLimitNotice message={error} />
+          ) : (
+            error && (
+              <p
+                role="alert"
+                className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )
           )}
         </div>
 
@@ -384,7 +398,7 @@ function AudienceDialog({
               Cancel
             </Button>
             <Button
-              disabled={Boolean(problem)}
+              disabled={Boolean(problem) || contactLimitStopped}
               isLoading={isPending}
               onClick={() => {
                 setError("");
@@ -440,6 +454,10 @@ function StartAutomaticDripDialog({
   const [includeExisting, setIncludeExisting] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
+  const contactLimitStatus = useOrganizationStore(
+    (state) => state.activeOrganization?.contactLimitStatus
+  );
+  const contactLimitStopped = useContactLimitStopped();
 
   useEffect(() => {
     if (!open) return;
@@ -523,13 +541,18 @@ function StartAutomaticDripDialog({
               from {business}.
             </span>
           </label>
-          {error && (
-            <p
-              role="alert"
-              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {error}
-            </p>
+          {/* Over the contact limit: say why, with Make room. */}
+          {isContactLimitRefusal(error, contactLimitStatus) ? (
+            <ContactLimitNotice message={error} />
+          ) : (
+            error && (
+              <p
+                role="alert"
+                className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )
           )}
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -541,7 +564,7 @@ function StartAutomaticDripDialog({
             Cancel
           </Button>
           <Button
-            disabled={!consent}
+            disabled={!consent || contactLimitStopped}
             isLoading={isPending}
             onClick={() => {
               setError("");
