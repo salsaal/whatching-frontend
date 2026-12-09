@@ -315,6 +315,24 @@ export const describeUnsupportedMessage = (
   return byType || WHATSAPP_UNSUPPORTED_FALLBACK;
 };
 
+/**
+ * A customer's deletion stored as its own row, as it was before backend
+ * 43e7479 (8 Dec): Meta's "revoke" kept as an unknown message. Since then a
+ * deletion clears the original message instead. The old rows don't say
+ * which message they removed, so the chat shows them as a small line.
+ */
+export const isOldDeletionNote = (message: {
+  direction?: string;
+  type?: string;
+  displayType?: string;
+  payload?: { unsupported?: Partial<UnsupportedMessageDetails> | null };
+}) =>
+  message.direction !== "outbound" &&
+  (message.displayType || message.type) === "unknown" &&
+  message.payload?.unsupported?.metaType === "revoke";
+
+export const OLD_DELETION_TEXT = "The customer deleted a message.";
+
 // ---------------------------------------------------------------------------
 // Reactions. Each one arrives as its own message pointing at the message it
 // reacts to; WhatsApp keeps one reaction per person, so the latest wins and a

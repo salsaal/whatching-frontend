@@ -24,9 +24,11 @@ import {
   RemovedFileKind,
   describeReaction,
   describeUnsupportedMessage,
+  OLD_DELETION_TEXT,
   formatClockTime,
   getCarouselCards,
   getString,
+  isOldDeletionNote,
   isReactionMessage,
   isUnsupportedMessageText,
   messageTimestamp,
@@ -200,6 +202,21 @@ export function MessageBubble({
       <div className="flex justify-center">
         <div className="max-w-md rounded-full bg-muted px-3 py-1 text-center text-xs text-muted-foreground">
           {describeReaction(message)}
+          <span className="ml-1.5 opacity-70">
+            {formatClockTime(messageTimestamp(message))}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // A deletion from before 8 Dec, kept as its own row (it can't be tied
+  // back to the message it removed): a small line, not a bubble.
+  if (isOldDeletionNote(message)) {
+    return (
+      <div className="flex justify-center">
+        <div className="max-w-md rounded-full bg-muted px-3 py-1 text-center text-xs text-muted-foreground">
+          {OLD_DELETION_TEXT}
           <span className="ml-1.5 opacity-70">
             {formatClockTime(messageTimestamp(message))}
           </span>

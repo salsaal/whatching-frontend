@@ -1,0 +1,78 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ChatMessage } from "@/client-api/types/chat.type";
+import { MessageBubble } from "@/components/inbox/MessageBubble";
+import { isOldDeletionNote } from "@/lib/inbox";
+
+afterEach(cleanup);
+
+const message = (overrides: Partial<ChatMessage>): ChatMessage =>
+  ({
+    _id: "m1",
+    direction: "inbound",
+    type: "text",
+    displayType: "text",
+    senderRole: "customer",
+    status: "received",
+    payload: {},
+    sentAt: "2026-12-09T10:00:00.000Z",
+    createdAt: "2026-12-09T10:00:00.000Z",
+    ...overrides
+  }) as ChatMessage;
+
+const show = (item: ChatMessage) =>
+  render(
+    <MessageBubble message={item} onPreview={vi.fn()} onReplyTo={vi.fn()} />
+  );
+
+describe("deleted messages in the chat", () => {
+  it("shows a message deleted since 8 Dec as one bubble", () => {
+    show(
+      message({
+        payload: { revoked: true, revokedAt: "2026-12-09T10:05:00.000Z" }
+      })
+    );
+    expect(screen.getByText("This message was deleted")).toBeTruthy();
+  });
+
+  it("shows an older deletion row as a small line, not a bubble", () => {
+    const row = message({
+      type: "unknown",
+      displayType: "unknown",
+      payload: {
+        text: "Unsupported message",
+        unsupported: {
+          metaType: "revoke",
+          originalType: null,
+          errorCode: null,
+          errorTitle: null,
+          errorDetails: null
+        }
+      }
+    });
+    expect(isOldDeletionNote(row)).toBe(true);
+    const { container } = show(row);
+    expect(screen.getByText("The customer deleted a message.")).toBeTruthy();
+    expect(container.querySelector(".rounded-2xl")).toBeNull();
+    expect(container.querySelector(".rounded-full")).toBeTruthy();
+  });
+
+  it("leaves other messages it can't show as bubbles", () => {
+    const row = message({
+      type: "unknown",
+      displayType: "unknown",
+      payload: {
+        unsupported: {
+          metaType: "unsupported",
+          originalType: "poll_creation",
+          errorCode: "131051",
+          errorTitle: null,
+          errorDetails: null
+        }
+      }
+    });
+    expect(isOldDeletionNote(row)).toBe(false);
+    expect(isOldDeletionNote({ ...row, direction: "outbound" })).toBe(false);
+  });
+});
