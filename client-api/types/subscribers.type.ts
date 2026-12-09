@@ -31,6 +31,19 @@ export interface ContactLimit {
   state: ContactLimitState;
   overSince: string | null;
   stopsAt: string | null;
+  /** Contact packs, for "Add 5,000 contacts" next to Make room. */
+  packs?: ContactLimitPacks;
+}
+
+/** The contact packs part of the contact limit (backend 1cb3ddb). */
+export interface ContactLimitPacks {
+  packSize: number;
+  priceLabel: string;
+  max: number;
+  inForce: number;
+  renewing: number;
+  canBuy: boolean;
+  message: string | null;
 }
 
 export interface ContactLimitResponse {

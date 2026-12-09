@@ -12,7 +12,9 @@ import { UserAvatar, UserMenu } from "@/components/account/UserMenu";
 import { AppSidebar } from "@/components/app/AppSidebar";
 import { breadcrumbFor, isFullWidthPage } from "@/components/app/navigation";
 import { WorkspacePausedNotice } from "@/components/app/WorkspacePausedNotice";
+import { ContactPacksDialog } from "@/components/billing/ContactPacks";
 import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
+import { useContactLimit } from "@/components/contacts/MakeRoom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -24,11 +26,13 @@ import {
 } from "@/lib/billing";
 import { AppBannerKind, pickAppBanner } from "@/lib/appBanner";
 import { contactLimitBanner, MAKE_ROOM_HREF } from "@/lib/contactLimit";
+import { addContactsLabel } from "@/lib/contactPacks";
 import { getTrialEndingNotice, planMenuLabel } from "@/lib/planStatus";
 import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { toggleSidebar, useSidebarCollapsed } from "@/lib/sidebarState";
 import { cn } from "@/lib/utils";
 import { isWorkspacePaused } from "@/lib/workspacePause";
+import { useContactPacksPicker } from "@/hooks/useContactPacks";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import { useStore } from "@/hooks/useStore";
@@ -350,6 +354,14 @@ export default function AppLayout({
         ? null
         : contactBanner?.kind || null
   });
+  // Over the limit, owners can add contacts to the plan (contact packs).
+  const isContactOverBanner =
+    bannerKind === "contactOver" || bannerKind === "contactStopped";
+  const { data: contactLimitData } = useContactLimit({
+    enabled: isOwner && isContactOverBanner
+  });
+  const contactPacks = contactLimitData?.data.contactLimit.packs;
+  const openContactPacks = useContactPacksPicker((state) => state.open);
   // Make room is on the Contacts page; See plans is the plan prompt.
   const contactLimitButtons = (
     <>
@@ -367,6 +379,17 @@ export default function AppLayout({
           onClick={planPrompt.open}
         >
           {planPrompt.label("See plans")}
+        </Button>
+      )}
+      {isOwner && contactPacks?.canBuy && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-8 shrink-0"
+          onClick={openContactPacks}
+        >
+          {addContactsLabel(contactPacks)}
         </Button>
       )}
     </>
@@ -402,14 +425,18 @@ export default function AppLayout({
       <div className="mx-auto flex max-w-7xl flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-950 sm:flex-row sm:items-center">
         <AlertCircle className="hidden size-4 shrink-0 text-red-600 sm:block" />
         <p className="min-w-0 flex-1">{contactBanner?.text}</p>
-        <div className="flex shrink-0 gap-2">{contactLimitButtons}</div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {contactLimitButtons}
+        </div>
       </div>
     ),
     contactOver: () => (
       <div className="mx-auto flex max-w-7xl flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:flex-row sm:items-center">
         <AlertCircle className="hidden size-4 shrink-0 text-amber-600 sm:block" />
         <p className="min-w-0 flex-1">{contactBanner?.text}</p>
-        <div className="flex shrink-0 gap-2">{contactLimitButtons}</div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {contactLimitButtons}
+        </div>
       </div>
     ),
     contactNear: () => (
@@ -692,6 +719,7 @@ export default function AppLayout({
             />
           </DialogContent>
         </Dialog>
+        {isOwner && <ContactPacksDialog />}
       </div>
     </AppMenuProvider>
   );

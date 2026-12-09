@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useContactPacksPicker } from "@/hooks/useContactPacks";
+import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import {
   contactMeterLine,
@@ -32,17 +34,20 @@ import {
   sendingListTone,
   SET_ASIDE_EXPLAINER
 } from "@/lib/contactLimit";
+import { addContactsLabel } from "@/lib/contactPacks";
 import { formatCount } from "@/lib/displayFormat";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 /** The sending list's numbers, shared by the Contacts line and Make room. */
-export const useContactLimit = () => {
+export const useContactLimit = ({
+  enabled = true
+}: { enabled?: boolean } = {}) => {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   return useQuery({
     queryKey: ["contact-limit", orgId],
     queryFn: getContactLimit,
-    enabled: Boolean(orgId),
+    enabled: enabled && Boolean(orgId),
     refetchOnMount: "always"
   });
 };
@@ -143,6 +148,8 @@ export function MakeRoomDialog({
 }) {
   const queryClient = useQueryClient();
   const planPrompt = usePlanPrompt();
+  const { isOwner } = useCurrentMembership();
+  const openContactPacks = useContactPacksPicker((state) => state.open);
   const { data, isLoading, refetch } = useContactLimit();
   const limit = data?.data.contactLimit;
   const choices = useMemo(() => (limit ? makeRoomChoices(limit) : []), [limit]);
@@ -250,6 +257,24 @@ export function MakeRoomDialog({
                 </div>
               ))}
             </RadioGroup>
+          </div>
+        )}
+
+        {/* Or add room instead: contact packs (owners). */}
+        {!confirming && isOwner && limit?.packs?.canBuy && (
+          <div className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-muted-foreground">Or keep everyone:</p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-white"
+              onClick={() => {
+                onOpenChange(false);
+                openContactPacks();
+              }}
+            >
+              {addContactsLabel(limit.packs)}
+            </Button>
           </div>
         )}
 

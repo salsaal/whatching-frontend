@@ -393,6 +393,81 @@ export interface StartStoreAddonResponse {
   };
 }
 
+/**
+ * Contact packs (GET /billing/contact-packs, owners): +5,000 contacts in the
+ * sending list each, ₹499/month incl. GST, renewing with the plan.
+ */
+export interface ContactPackOffer {
+  packSize: number;
+  /** "₹499/month incl. GST" */
+  priceLabel: string;
+  pricePaise: number;
+  /** The most this plan can have (Basic 2, Pro 10; 0 on Enterprise). */
+  max: number;
+  /** Paid for (or given) and working now. */
+  inForce: number;
+  /** How many renew with the plan. */
+  renewing: number;
+  renewsAt: string | null;
+  /** Removed but still paid: when they stop. */
+  endsAt: string | null;
+  /** An unpaid checkout from earlier. */
+  pendingCheckout: { quantity: number; paymentUrl: string } | null;
+  /** Given by the Whatching team. */
+  granted: { quantity: number; until: string } | null;
+  canBuy: boolean;
+  /** Why they can't be bought now, in plain words; null when they can. */
+  message: string | null;
+  needsBillingProfile: boolean;
+  /** Only when a number was asked for and it's allowed. */
+  quote?: {
+    quantity: number;
+    currentPacks: number;
+    todayPaise: number;
+    monthlyPaise: number;
+    startsAt: string;
+    /** "₹249.50 today for the added packs until your plan renews on 9 Jan 2027, then ₹998 a month with your plan." */
+    summary: string;
+  };
+}
+
+export interface ContactPackOfferResponse {
+  status: string;
+  data: ContactPackOffer;
+}
+
+/** POST /billing/contact-packs with a number: a checkout to pay. */
+export interface StartContactPacksResponse {
+  status: string;
+  message?: string;
+  data: {
+    paymentUrl: string | null;
+    quantity: number;
+    summary: string;
+    todayPaise?: number;
+    monthlyPaise?: number;
+    startsAt?: string;
+    /** An unpaid checkout from earlier, handed back. */
+    reused: boolean;
+    key?: string;
+    /** Not sent yet; with it the payment window opens in the app. */
+    subscriptionId?: string;
+  };
+}
+
+/** POST /billing/contact-packs with 0: they stop renewing. */
+export interface RemoveContactPacksResponse {
+  status: string;
+  /** "Your contact packs won't renew. They keep working until 9 Jan 2027." */
+  message: string;
+  data: { contactPacks: unknown };
+}
+
+export interface SyncContactPacksResponse {
+  status: string;
+  data: { contactPacks: unknown; organization: Organization };
+}
+
 /** One plan from GET /billing/plans. Prices in paise; null limits: no limit. */
 export interface BillingPlan {
   tier: "basic" | "pro" | "enterprise";

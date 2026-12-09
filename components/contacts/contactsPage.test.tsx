@@ -87,6 +87,7 @@ vi.mock("@/client-api/functions/subscribers", () => ({
 const { default: ContactsPage } = await import("@/pages/contacts");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
 const { useAuthStore } = await import("@/stores/authStore");
+const { useContactPacksPicker } = await import("@/hooks/useContactPacks");
 
 const person = (id: string, extra: Partial<Subscriber> = {}): Subscriber =>
   ({
@@ -477,6 +478,37 @@ describe("the contact limit on Contacts", () => {
         subscriberIds: [person("1")._id]
       })
     );
+  });
+
+  it("offers contact packs next to Make room when they can be added", async () => {
+    api.getContactLimit.mockResolvedValue({
+      data: {
+        contactLimit: {
+          ...over,
+          packs: {
+            packSize: 5000,
+            priceLabel: "₹499/month incl. GST",
+            max: 2,
+            inForce: 0,
+            renewing: 0,
+            canBuy: true,
+            message: null
+          }
+        }
+      }
+    });
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")]));
+    useContactPacksPicker.setState({ isOpen: false });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Make room" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Add 5,000 contacts (₹499/month)"
+      })
+    );
+    expect(useContactPacksPicker.getState().isOpen).toBe(true);
+    useContactPacksPicker.setState({ isOpen: false });
   });
 
   it("makes room with a ready-made list, confirming the count", async () => {

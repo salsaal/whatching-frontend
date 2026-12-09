@@ -23,6 +23,10 @@ import {
   BillingProfileResponse,
   CancelStoreAddonResponse,
   CancelSubscriptionResponse,
+  ContactPackOfferResponse,
+  RemoveContactPacksResponse,
+  StartContactPacksResponse,
+  SyncContactPacksResponse,
   ChangePlanResponse,
   InvoicesResponse,
   OrganizationResponse,
@@ -463,6 +467,45 @@ export const cancelStoreAddon = async (): Promise<CancelStoreAddonResponse> => {
 export const syncStoreAddon = async (): Promise<SyncStoreAddonResponse> => {
   const res = await api.post<SyncStoreAddonResponse>(
     ORGANIZATION_ENDPOINTS.BILLING_STORE_ADDON_SYNC
+  );
+  return res.data;
+};
+
+// Contact packs: +5,000 contacts each, renewing with the plan (owners).
+export const getContactPackOffer = async (
+  quantity?: number
+): Promise<ContactPackOfferResponse> => {
+  const res = await api.get<ContactPackOfferResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_CONTACT_PACKS,
+    { params: typeof quantity === "number" ? { quantity } : undefined }
+  );
+  return res.data;
+};
+
+/** How many packs from now on: a checkout to pay. */
+export const startContactPacks = async (
+  quantity: number
+): Promise<StartContactPacksResponse> => {
+  const res = await api.post<StartContactPacksResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_CONTACT_PACKS,
+    { quantity }
+  );
+  return res.data;
+};
+
+/** Stop them renewing; they keep working until their paid days end. */
+export const removeContactPacks =
+  async (): Promise<RemoveContactPacksResponse> => {
+    const res = await api.post<RemoveContactPacksResponse>(
+      ORGANIZATION_ENDPOINTS.BILLING_CONTACT_PACKS,
+      { quantity: 0 }
+    );
+    return res.data;
+  };
+
+export const syncContactPacks = async (): Promise<SyncContactPacksResponse> => {
+  const res = await api.post<SyncContactPacksResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_CONTACT_PACKS_SYNC
   );
   return res.data;
 };

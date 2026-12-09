@@ -23,6 +23,7 @@ import type {
 } from "@/client-api/types/organizations.type";
 import { InvoiceDetailsLine } from "@/components/billing/InvoiceDetails";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
+import { ContactPacksRow } from "@/components/billing/ContactPacks";
 import { StoreAddonCard } from "@/components/billing/StoreAddonCard";
 import { SettingsBackLink } from "@/components/settings/SettingsBackLink";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
@@ -215,6 +216,7 @@ function YourPlan({
             Compare plans
           </Link>
         )}
+      <ContactPacksRow className="mt-4 border-t pt-4" />
     </Section>
   );
 }

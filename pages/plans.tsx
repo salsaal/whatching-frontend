@@ -28,6 +28,7 @@ import { storeAddonPriceLabel } from "@/lib/storeAddon";
 import { cn, formatTokenCount } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
 import { SENDING_LIST_HINT } from "@/lib/contactLimit";
+import { PLANS_CONTACT_PACKS_LINE } from "@/lib/contactPacks";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type PlanButton =
@@ -443,6 +444,7 @@ export default function PlansPage() {
               </table>
               <p className="border-t px-4 py-3 text-xs text-muted-foreground">
                 {SENDING_LIST_HINT}
+                <span className="mt-1 block">{PLANS_CONTACT_PACKS_LINE}</span>
               </p>
             </section>
 
@@ -496,6 +498,9 @@ export default function PlansPage() {
                   </dl>
                   <p className="mt-2 text-xs text-muted-foreground">
                     {SENDING_LIST_HINT}
+                    <span className="mt-1 block">
+                      {PLANS_CONTACT_PACKS_LINE}
+                    </span>
                   </p>
                   <PlanButtonView
                     className="mt-3 w-full"
