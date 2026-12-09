@@ -1,3 +1,6 @@
+import { MessageCircle } from "lucide-react";
+import Link from "next/link";
+
 import type { Subscriber } from "@/client-api/types/subscribers.type";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,6 +50,39 @@ const lastActive = (contact: Subscriber) => {
     title: formatDateTime(value)
   };
 };
+
+/**
+ * Open chat, from the row: their chats in the inbox (the newest opens), or
+ * "No chats with … yet" with Send a template when there's none.
+ */
+function OpenChatLink({
+  contact,
+  name,
+  className
+}: {
+  contact: Subscriber;
+  name: string;
+  className?: string;
+}) {
+  const hasChat = Boolean(contact.chat);
+  return (
+    <Link
+      href={`/conversations?contact=${contact._id}`}
+      onClick={(event) => event.stopPropagation()}
+      aria-label={
+        hasChat ? `Open chat with ${name}` : `No chat with ${name} yet`
+      }
+      title={hasChat ? "Open chat" : "No chat yet. Send a template"}
+      className={cn(
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        !hasChat && "opacity-50",
+        className
+      )}
+    >
+      <MessageCircle className="size-4" />
+    </Link>
+  );
+}
 
 function TagList({ tags, max }: { tags: string[]; max: number }) {
   if (!tags.length) return <span className="text-muted-foreground">–</span>;
@@ -132,7 +168,10 @@ export function ContactsList({
             <th className="px-2 py-3 font-medium">Name</th>
             <th className="px-2 py-3 font-medium">Tags</th>
             <th className="px-2 py-3 font-medium">Broadcasts</th>
-            <th className="px-4 py-3 text-right font-medium">Last message</th>
+            <th className="px-2 py-3 text-right font-medium">Last message</th>
+            <th className="w-12 px-2 py-3">
+              <span className="sr-only">Open chat</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -194,10 +233,16 @@ export function ContactsList({
                   )}
                 </td>
                 <td
-                  className="px-4 py-3 text-right whitespace-nowrap text-muted-foreground"
+                  className="px-2 py-3 text-right whitespace-nowrap text-muted-foreground"
                   title={active.title}
                 >
                   {active.text}
+                </td>
+                <td className="px-2 py-1.5 text-right">
+                  <OpenChatLink
+                    contact={contact}
+                    name={title || "this contact"}
+                  />
                 </td>
               </tr>
             );
@@ -261,6 +306,11 @@ export function ContactsList({
                   )}
                 </span>
               </button>
+              <OpenChatLink
+                contact={contact}
+                name={title || "this contact"}
+                className="-mr-2 self-center"
+              />
             </li>
           );
         })}

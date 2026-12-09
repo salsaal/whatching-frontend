@@ -91,6 +91,15 @@ export interface Subscriber {
    * whole set, so always send every field.
    */
   metadata?: Record<string, unknown>;
+  /**
+   * On list rows: their newest chat the inbox shows, or null without one
+   * (backend 04435a0).
+   */
+  chat?: {
+    conversationId: string;
+    channel: "whatsapp" | "instagram";
+    lastMessageAt?: string | null;
+  } | null;
   /** The team's note; on the contact itself, not on list rows. */
   note?: ContactNote | null;
   createdAt: string;
