@@ -5,12 +5,13 @@ import {
   ExternalLink,
   Loader2,
   MessageCircle,
+  Pencil,
   Smartphone,
   RefreshCw,
   ShieldAlert
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -46,7 +47,15 @@ import { useOrganizationStore } from "@/stores/organizationStore";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { describeHealthAlert } from "@/lib/analyticsFormat";
 import { businessAlertLines } from "@/lib/metaAlerts";
-import { numberHealthWarning } from "@/lib/numberHealth";
+import {
+  nameFinishText,
+  nameReviewText,
+  numberHealthWarning
+} from "@/lib/numberHealth";
+import {
+  ChangeDisplayNameDialog,
+  FinishDisplayNameDialog
+} from "@/components/whatsapp/DisplayName";
 import { showsPhoneContactsImport } from "@/lib/phoneContactsImport";
 
 // The backend's name for a flow nobody has named yet.
@@ -119,7 +128,14 @@ export default function WhatsAppNumbersPanel({
   onReconnect?: () => void;
   addingNumber?: boolean;
 }) {
-  const { can } = useCurrentMembership();
+  const { can, isOwnerOrAdmin } = useCurrentMembership();
+  // Owners and admins change and finish display names.
+  const canChangeNames =
+    Boolean(isOwnerOrAdmin) && can("whatsapp_numbers:manage");
+  const [nameDialog, setNameDialog] = useState<{
+    kind: "change" | "finish";
+    number: WhatsAppPhoneNumber;
+  } | null>(null);
   const canSeeFlows = can("flows:manage");
   const { effectiveCanvasFor } = useLiveFlows();
   const queryClient = useQueryClient();
@@ -229,6 +245,10 @@ export default function WhatsAppNumbersPanel({
     },
     onError: mutationOptions.onError
   });
+  const namesToFinish = (summary?.phoneNumbers || []).filter(
+    (number) => number.name?.finishBy
+  );
+
   const isMutating =
     defaultMutation.isPending ||
     activateMutation.isPending ||
@@ -290,6 +310,35 @@ export default function WhatsAppNumbersPanel({
           )}
         </div>
       </div>
+
+      {/* A new name WhatsApp approved, waiting for the PIN. */}
+      {!isLoading && canChangeNames && namesToFinish.length > 0 && (
+        <ul aria-label="Names to finish" className="mt-5 space-y-2">
+          {namesToFinish.map((number) => (
+            <li
+              key={number.id}
+              className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center"
+            >
+              <p className="min-w-0 flex-1 overflow-wrap-anywhere">
+                {nameFinishText(number.name)}
+                {summary && summary.phoneNumbers.length > 1 && (
+                  <span className="text-amber-800">
+                    {" "}
+                    ({number.displayPhoneNumber || number.phoneNumberId})
+                  </span>
+                )}
+              </p>
+              <Button
+                size="sm"
+                className="shrink-0 self-start sm:self-auto"
+                onClick={() => setNameDialog({ kind: "finish", number })}
+              >
+                Finish
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* Meta's warnings for the whole account, as on Analytics. */}
       {!isLoading && alertLines.length > 0 && (
@@ -353,6 +402,10 @@ export default function WhatsAppNumbersPanel({
               isAppNumber && number.coexistenceStatus === "disconnected";
             // WhatsApp limiting or stopping the number, in its words.
             const health = numberHealthWarning(number);
+            // A name change under review, turned down, or out of time.
+            const nameReview = number.name?.finishBy
+              ? ""
+              : nameReviewText(number.name);
             return (
               <article
                 key={number.id}
@@ -365,10 +418,41 @@ export default function WhatsAppNumbersPanel({
                       {number.displayPhoneNumber || number.phoneNumberId}
                     </p>
                     <p className="mt-1 truncate text-xs text-muted-foreground">
-                      {number.verifiedName ||
+                      {number.name?.current ||
+                        number.verifiedName ||
                         number.businessAccountName ||
                         number.phoneNumberId}
                     </p>
+                    {nameReview && (
+                      <p
+                        className={cn(
+                          "mt-1 text-xs",
+                          number.name?.requestedStatus === "PENDING_REVIEW"
+                            ? "text-muted-foreground"
+                            : "text-amber-800"
+                        )}
+                      >
+                        {nameReview}
+                        {canChangeNames &&
+                          number.name?.canChange &&
+                          number.name.requestedStatus !== "PENDING_REVIEW" && (
+                            <>
+                              {" "}
+                              <button
+                                type="button"
+                                className="cursor-pointer font-medium text-primary hover:underline"
+                                onClick={() =>
+                                  setNameDialog({ kind: "change", number })
+                                }
+                              >
+                                {number.name.finishExpired
+                                  ? "Ask again"
+                                  : "Try another name"}
+                              </button>
+                            </>
+                          )}
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {isUnlinked ? (
@@ -520,6 +604,29 @@ export default function WhatsAppNumbersPanel({
                 )}
 
                 <div className="flex flex-wrap gap-2 pt-4">
+                  {canChangeNames &&
+                    !nameReview &&
+                    !number.name?.finishBy &&
+                    number.name?.canChange && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setNameDialog({ kind: "change", number })
+                        }
+                      >
+                        <Pencil className="size-4" />
+                        Change name
+                      </Button>
+                    )}
+                  {canChangeNames &&
+                    number.name &&
+                    !number.name.canChange &&
+                    number.name.cannotChangeText && (
+                      <span className="w-full text-xs text-muted-foreground">
+                        {number.name.cannotChangeText}
+                      </span>
+                    )}
                   {!number.isDefault && number.status === "active" && (
                     <Button
                       size="sm"
@@ -580,6 +687,16 @@ export default function WhatsAppNumbersPanel({
           No WhatsApp numbers have been connected to this workspace yet.
         </div>
       )}
+      <ChangeDisplayNameDialog
+        number={nameDialog?.kind === "change" ? nameDialog.number : null}
+        open={nameDialog?.kind === "change"}
+        onOpenChange={(open) => !open && setNameDialog(null)}
+      />
+      <FinishDisplayNameDialog
+        number={nameDialog?.kind === "finish" ? nameDialog.number : null}
+        open={nameDialog?.kind === "finish"}
+        onOpenChange={(open) => !open && setNameDialog(null)}
+      />
     </section>
   );
 }

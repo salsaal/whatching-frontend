@@ -86,6 +86,7 @@ vi.mock("@/hooks/useCurrentMembership", () => ({
         : permission === "contacts:manage"
           ? access.contacts
           : true,
+    isOwnerOrAdmin: access.numbers,
     isLoading: false,
     permissionSchema: null
   })
@@ -380,5 +381,110 @@ describe("WhatsApp's health for each number", () => {
     ).toBeTruthy();
     await waitFor(() => expect(refreshHealth).toHaveBeenCalledWith("n1"));
     expect(refreshHealth).toHaveBeenCalledTimes(1);
+  });
+});
+
+const name = (extra: Partial<NonNullable<WhatsAppPhoneNumber["name"]>>) => ({
+  current: "Linen House",
+  status: "APPROVED",
+  statusText: "Approved",
+  requested: null,
+  requestedStatus: null,
+  finishBy: null,
+  finishExpired: false,
+  canChange: true,
+  cannotChangeText: null,
+  ...extra
+});
+
+describe("a number's display name", () => {
+  it("sends a new name for WhatsApp's review", async () => {
+    changeDisplayName.mockResolvedValue({ status: "success", data: {} });
+    numbers.list = [number({ name: name({}) })];
+    renderPanel();
+    fireEvent.click(await screen.findByText("Change name"));
+    const input = screen.getByLabelText("New name");
+    fireEvent.change(input, { target: { value: "Linen House India" } });
+    expect(
+      screen.getByText(
+        "WhatsApp reviews the new name. It must match your business. Up to 10 changes in 30 days."
+      )
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText("Send for review"));
+    await waitFor(() =>
+      expect(changeDisplayName).toHaveBeenCalledWith({
+        phoneNumberRecordId: "n1",
+        name: "Linen House India"
+      })
+    );
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Sent to WhatsApp for review.")
+    );
+  });
+
+  it("says a change is waiting for review, without the button", async () => {
+    numbers.list = [
+      number({
+        name: name({ requested: "Linen", requestedStatus: "PENDING_REVIEW" })
+      })
+    ];
+    renderPanel();
+    expect(
+      await screen.findByText("“Linen” is waiting for WhatsApp's review.")
+    ).toBeTruthy();
+    expect(screen.queryByText("Change name")).toBeNull();
+  });
+
+  it("finishes an approved name with the PIN", async () => {
+    finishDisplayName.mockResolvedValue({ status: "success", data: {} });
+    numbers.list = [
+      number({
+        name: name({
+          requested: "Linen House India",
+          requestedStatus: "APPROVED",
+          finishBy: "2026-12-12T10:00:00.000Z"
+        })
+      })
+    ];
+    renderPanel();
+    expect(
+      await screen.findByText(
+        "WhatsApp approved your new name “Linen House India”. Finish by 12 Dec."
+      )
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+    const pin = screen.getByLabelText(
+      "Your number's 6-digit PIN (two-step verification)"
+    );
+    fireEvent.change(pin, { target: { value: "12a34567" } });
+    expect((pin as HTMLInputElement).value).toBe("123456");
+    const dialogButtons = screen.getAllByRole("button", { name: "Finish" });
+    fireEvent.click(dialogButtons[dialogButtons.length - 1]);
+    await waitFor(() =>
+      expect(finishDisplayName).toHaveBeenCalledWith({
+        phoneNumberRecordId: "n1",
+        pin: "123456"
+      })
+    );
+  });
+
+  it("explains why an app number's name can't change here", async () => {
+    numbers.list = [
+      number({
+        coexistenceEnabled: true,
+        name: name({
+          canChange: false,
+          cannotChangeText:
+            "Change this name in the WhatsApp Business app on your phone."
+        })
+      })
+    ];
+    renderPanel();
+    expect(
+      await screen.findByText(
+        "Change this name in the WhatsApp Business app on your phone."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText("Change name")).toBeNull();
   });
 });
