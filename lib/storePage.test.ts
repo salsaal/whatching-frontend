@@ -480,7 +480,7 @@ describe("contact wording", () => {
     ).toEqual([
       "Opted out of marketing messages.",
       "Can't be reached on WhatsApp.",
-      "Set aside: doesn't count toward your plan and gets no broadcasts or drips.",
+      "Set aside: not in your sending list, so it gets no broadcasts or drips and doesn't count toward your plan.",
       "Archived.",
       "Can't get broadcasts or drips right now.",
       "Can't get broadcasts or drips right now.",

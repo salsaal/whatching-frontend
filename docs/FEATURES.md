@@ -305,7 +305,7 @@ Preview is intentionally not shown for control blocks such as the follower check
 
 ## Contact limit
 
-Backend 3209dcc + 5c40565 + 5426d0d; owner's wording 9 Dec. The plan's number counts **active contacts**: WhatsApp contacts that aren't deleted or set aside. Helpers are in `lib/contactLimit.ts`.
+Backend 3209dcc + 5c40565 + 776f6fe; owner's wording 9 Dec. The plan's number is the **sending list**: WhatsApp contacts that aren't deleted or set aside. Helpers are in `lib/contactLimit.ts`.
 
 - **Banner** (`organization.contactLimitStatus.state`):
   - near: amber, can be dismissed for the day, with "Open contacts".
@@ -313,7 +313,7 @@ Backend 3209dcc + 5c40565 + 5426d0d; owner's wording 9 Dec. The plan's number co
   - over_stopped: red, with the same buttons.
   - Stopped and over come right after a payment problem; near comes last.
 - **Contacts:**
-  - The meter (`GET /subscribers/contact-limit`) reads "10,240 of 10,000 active contacts · 2,400 set aside", with an amber bar from 90% and red when over. No limit (null) or no plan (0) shows just the count. Make room shows only when near or over.
+  - The meter (`GET /subscribers/contact-limit`) reads "10,240 of 10,000 in your sending list · 2,400 set aside", with an amber bar from 90% and red when over. No limit (null) or no plan (0) shows just the count. Make room shows only when near or over.
   - The **Contacts / Set aside (N)** tabs send `broadcastEligibilityMode=auto|excluded`, to the list, the export and "all matching".
   - Set-aside rows show "Set aside" and "Can come back from 24 Dec" (or any time).
 - **Set aside / Bring back:**
@@ -324,16 +324,16 @@ Backend 3209dcc + 5c40565 + 5426d0d; owner's wording 9 Dec. The plan's number co
   - It confirms the count first. A 409 refreshes the counts.
 - **Sends:**
   - Broadcast Send/Schedule (the start dialog and the wizard) and drip Start/Add show the server's 409 with Make room. When stopped, they show the stopped line and Send/Start/Add are disabled.
-  - The 409 has no code, so it's recognised by its words or by the stopped state.
+  - The 409 is recognised by `code: "CONTACT_LIMIT_STOPPED"` (backend 776f6fe), or the stopped state.
 - **Other screens:**
-  - Import preview: "This import takes you to 12,400 active contacts; your plan includes 10,000…". It shows ticked or not.
-  - Checkout downgrade: "You have 18,000 active contacts and Basic includes 10,000…".
+  - Import preview: "This import takes your sending list to 12,400; your plan includes 10,000…". It shows ticked or not.
+  - Checkout downgrade: "Your sending list has 18,000 contacts and Basic includes 10,000…".
   - The phone-contacts switch says contacts from the phone count toward the plan.
-  - Plan & billing shows "Active contacts" (`contacts.used`, plus `setAside`).
-  - Plans: "Unlimited contacts" with "10,000 active contacts" (Pro 25,000), and the hint "Active contacts get your broadcasts and drips. Set aside the rest: they keep their chats and don't count."
+  - Plan & billing shows "Sending list" (`contacts.used`, plus `setAside`).
+  - Plans: "Save unlimited contacts" with "10,000 in your sending list" (Pro 25,000; Enterprise "A bigger sending list"), and the hint "Your sending list gets your broadcasts and drips. Set aside contacts you no longer message: they keep their chats and don't count."
 - **Older reasons:**
   - The older list-full reasons now read "Can't get broadcasts or drips right now." (pill "Left out").
-  - `set_aside` and `manual_exclusion` read "Set aside: doesn't count toward your plan and gets no broadcasts or drips."
+  - `set_aside` and `manual_exclusion` read "Set aside: not in your sending list, so it gets no broadcasts or drips and doesn't count toward your plan."
   - Drip stop reasons come from the server.
 
 ## Store (WooCommerce order messages)

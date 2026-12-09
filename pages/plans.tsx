@@ -27,7 +27,7 @@ import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { storeAddonPriceLabel } from "@/lib/storeAddon";
 import { cn, formatTokenCount } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
-import { ACTIVE_CONTACTS_HINT } from "@/lib/contactLimit";
+import { SENDING_LIST_HINT } from "@/lib/contactLimit";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type PlanButton =
@@ -46,11 +46,11 @@ const ROWS: Array<{
     label: "Contacts",
     value: (plan) => (
       <span className="inline-flex flex-col items-end md:items-start">
-        <span>Unlimited contacts</span>
+        <span>Save unlimited contacts</span>
         <span className="text-xs text-muted-foreground">
           {plan.byRequest || plan.limits.broadcastContacts === null
-            ? "No limit on active contacts"
-            : `${formatCount(plan.limits.broadcastContacts)} active contacts`}
+            ? "A bigger sending list"
+            : `${formatCount(plan.limits.broadcastContacts)} in your sending list`}
         </span>
       </span>
     )
@@ -442,7 +442,7 @@ export default function PlansPage() {
                 </tbody>
               </table>
               <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-                {ACTIVE_CONTACTS_HINT}
+                {SENDING_LIST_HINT}
               </p>
             </section>
 
@@ -495,7 +495,7 @@ export default function PlansPage() {
                     ))}
                   </dl>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    {ACTIVE_CONTACTS_HINT}
+                    {SENDING_LIST_HINT}
                   </p>
                   <PlanButtonView
                     className="mt-3 w-full"

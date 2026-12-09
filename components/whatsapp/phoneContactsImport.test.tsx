@@ -174,7 +174,7 @@ describe("importing contacts saved on the phone", () => {
     expect(switches[0].getAttribute("aria-checked")).toBe("true");
     expect(
       screen.getByText(
-        "Contacts from your phone are added and count toward your plan. You can turn this off for each number. Messages you send from the phone still show in your inbox."
+        "Contacts from your phone join your sending list and count toward your plan. You can turn this off for each number. Messages you send from the phone still show in your inbox."
       )
     ).toBeTruthy();
   });

@@ -45,7 +45,10 @@ import {
 import { describeAudience, warningText } from "@/lib/broadcastAudience";
 import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
 import { localizeUtcTimes } from "@/lib/broadcastSafety";
-import { isContactLimitRefusal } from "@/lib/contactLimit";
+import {
+  isContactLimitError,
+  showsContactLimitNotice
+} from "@/lib/contactLimit";
 import { formatCount, formatDateTime } from "@/lib/displayFormat";
 import { isBroadcastSending } from "@/lib/statusPresentation";
 import { cn } from "@/lib/utils";
@@ -153,11 +156,13 @@ export function StartBroadcastDialog({
     (state) => state.activeOrganization?.contactLimitStatus
   );
   const contactLimitStopped = useContactLimitStopped();
+  const [limitRefused, setLimitRefused] = useState(false);
 
   useEffect(() => {
     if (open) {
       setSchedule(DEFAULT_SCHEDULE);
       setError("");
+      setLimitRefused(false);
     }
   }, [open]);
 
@@ -176,8 +181,10 @@ export function StartBroadcastDialog({
       onOpenChange(false);
       onStarted?.();
     },
-    onError: (failure) =>
-      setError(errorMessage(failure, "Couldn't start this broadcast."))
+    onError: (failure) => {
+      setError(errorMessage(failure, "Couldn't start this broadcast."));
+      setLimitRefused(isContactLimitError(failure));
+    }
   });
 
   const problem = scheduleProblem(schedule);
@@ -233,18 +240,17 @@ export function StartBroadcastDialog({
           timezone={timezone}
           disabled={isPending}
         />
-        {/* Over the contact limit: the server's words, with Make room. */}
-        {isContactLimitRefusal(error, contactLimitStatus) ? (
-          <ContactLimitNotice message={error} />
-        ) : (
-          error && (
-            <p
-              role="alert"
-              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {error}
-            </p>
-          )
+        {/* Over the contact limit: say why, with Make room. */}
+        {showsContactLimitNotice(limitRefused, contactLimitStatus) && (
+          <ContactLimitNotice message={limitRefused ? error : null} />
+        )}
+        {error && !limitRefused && (
+          <p
+            role="alert"
+            className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {error}
+          </p>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

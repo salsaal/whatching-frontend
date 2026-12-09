@@ -4,7 +4,7 @@ This document reflects the frontend and verified sibling-backend contracts on 20
 
 ## 2026-12-09 — Contact limit
 
-- For backend 3209dcc + 5c40565 + 5426d0d (committed, not deployed when written). From `docs/CONTACT_LIMIT_FRONTEND_SPEC.md` on the backend. Not pushed when written; it goes live with the backend, on the owner's yes.
+- For backend 3209dcc + 5c40565 + 776f6fe (committed, not deployed when written). The owner's wording is "sending list" (776f6fe replaced "active contacts"); the stopped 409 has `code: "CONTACT_LIMIT_STOPPED"`. From `docs/CONTACT_LIMIT_FRONTEND_SPEC.md` on the backend. Not pushed when written; it goes live with the backend, on the owner's yes.
 - What changed:
   - The banner in three states.
   - Contacts: meter, Set aside tab, Set aside / Bring back (panel, Edit, bulk), Make room with ready-made lists.

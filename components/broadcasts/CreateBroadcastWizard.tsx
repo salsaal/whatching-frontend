@@ -81,7 +81,10 @@ import {
   warningText
 } from "@/lib/broadcastAudience";
 import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
-import { isContactLimitRefusal } from "@/lib/contactLimit";
+import {
+  isContactLimitError,
+  showsContactLimitNotice
+} from "@/lib/contactLimit";
 import { isStopPromotionsLabel } from "@/lib/drips";
 import { formatCount, humanizeTemplateName } from "@/lib/displayFormat";
 import {
@@ -197,6 +200,8 @@ export function CreateBroadcastWizard({
     (state) => state.activeOrganization?.contactLimitStatus
   );
   const contactLimitStopped = useContactLimitStopped();
+  // The server refused for the contact limit (CONTACT_LIMIT_STOPPED).
+  const [limitRefused, setLimitRefused] = useState(false);
 
   // ---------- data ----------
   const { data: templatesData, isLoading: isTemplatesLoading } = useQuery({
@@ -507,6 +512,7 @@ export function CreateBroadcastWizard({
         setStep(2);
       } else {
         setSubmitError(message);
+        setLimitRefused(isContactLimitError(failure));
       }
     }
   });
@@ -920,17 +926,18 @@ export function CreateBroadcastWizard({
                 )}
 
                 {/* Over the contact limit: say why, with Make room. */}
-                {isContactLimitRefusal(submitError, contactLimitStatus) ? (
-                  <ContactLimitNotice message={submitError} />
-                ) : (
-                  submitError && (
-                    <p
-                      role="alert"
-                      className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-                    >
-                      {submitError}
-                    </p>
-                  )
+                {showsContactLimitNotice(limitRefused, contactLimitStatus) && (
+                  <ContactLimitNotice
+                    message={limitRefused ? submitError : null}
+                  />
+                )}
+                {submitError && !limitRefused && (
+                  <p
+                    role="alert"
+                    className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+                  >
+                    {submitError}
+                  </p>
                 )}
               </>
             )}
@@ -976,6 +983,7 @@ export function CreateBroadcastWizard({
                   disabled={!canSubmit || isSubmitting}
                   onClick={() => {
                     setSubmitError("");
+                    setLimitRefused(false);
                     submit("draft");
                   }}
                 >
@@ -986,6 +994,7 @@ export function CreateBroadcastWizard({
                   isLoading={isSubmitting}
                   onClick={() => {
                     setSubmitError("");
+                    setLimitRefused(false);
                     submit("send");
                   }}
                 >

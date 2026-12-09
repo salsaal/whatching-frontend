@@ -380,7 +380,7 @@ describe("the contact limit on Contacts", () => {
     renderPage();
     expect(
       await screen.findByText(
-        "10,240 of 10,000 active contacts · 2,400 set aside"
+        "10,240 of 10,000 in your sending list · 2,400 set aside"
       )
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Set aside (2,400)" }));

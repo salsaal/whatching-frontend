@@ -8,8 +8,9 @@ import {
   contactMeterTone,
   downgradeContactsNote,
   importContactLimitNote,
-  isContactLimitRefusal,
-  makeRoomChoices
+  isContactLimitError,
+  makeRoomChoices,
+  showsContactLimitNotice
 } from "@/lib/contactLimit";
 
 const limit = (overrides: Partial<ContactLimit> = {}): ContactLimit => ({
@@ -32,7 +33,7 @@ describe("the contact limit in plain words", () => {
     expect(contactLimitBanner({ state: "ok" })).toBeNull();
     expect(contactLimitBanner({ state: "none" })).toBeNull();
     expect(contactLimitBanner({ state: "near" })?.text).toBe(
-      "Your contacts are almost full. Set aside contacts you no longer message to keep room."
+      "Your sending list is almost full. Set aside contacts you no longer message to keep room."
     );
     expect(
       contactLimitBanner({
@@ -40,25 +41,25 @@ describe("the contact limit in plain words", () => {
         stopsAt: "2026-12-16T06:00:00.000Z"
       })?.text
     ).toBe(
-      "You're over your contact limit. On 16 Dec, new broadcasts stop and new people stop joining drips. Set aside some contacts or move to a bigger plan."
+      "Your sending list is over your plan. On 16 Dec, new broadcasts stop and new people stop joining drips. Set aside some contacts or move to a bigger plan."
     );
     expect(contactLimitBanner({ state: "over_stopped" })?.kind).toBe("stopped");
   });
 
   it("sums up the meter, amber from 90% and red when over", () => {
     expect(contactMeterLine(limit())).toBe(
-      "10,240 of 10,000 active contacts · 2,400 set aside"
+      "10,240 of 10,000 in your sending list · 2,400 set aside"
     );
     expect(contactMeterTone(limit())).toBe("over");
     expect(contactMeterTone(limit({ counted: 9000 }))).toBe("near");
     expect(contactMeterTone(limit({ counted: 8999 }))).toBe("ok");
     expect(
       contactMeterLine(limit({ limit: null, counted: 1, setAside: 0 }))
-    ).toBe("1 active contact");
+    ).toBe("1 in your sending list");
     expect(contactMeterTone(limit({ limit: null }))).toBeNull();
     // No plan: the server sends 0. Just the count, no bar.
     expect(contactMeterLine(limit({ limit: 0, counted: 1, setAside: 0 }))).toBe(
-      "1 active contact"
+      "1 in your sending list"
     );
     expect(contactMeterTone(limit({ limit: 0 }))).toBeNull();
   });
@@ -92,19 +93,29 @@ describe("the contact limit in plain words", () => {
     ).toEqual(["offers_off", "inactive"]);
   });
 
-  it("knows a send refused for the limit by its words, or the state", () => {
+  it("knows a send refused for the limit by its code, or the state", () => {
+    const refused = {
+      response: {
+        status: 409,
+        data: {
+          code: "CONTACT_LIMIT_STOPPED",
+          message:
+            "Your sending list has 10,240 contacts and your plan includes 10,000, so new broadcasts are stopped."
+        }
+      }
+    };
+    expect(isContactLimitError(refused)).toBe(true);
     expect(
-      isContactLimitRefusal(
-        "You have 10,240 active contacts and your plan includes 10,000, so new broadcasts are stopped. Set aside 240 contacts on the Contacts page, or move to a bigger plan, and it works again straight away."
-      )
-    ).toBe(true);
-    expect(
-      isContactLimitRefusal(
-        "You have 10,240 active contacts and your plan includes 10,000, so new people can’t join drips. Set aside 240 contacts on the Contacts page…"
-      )
-    ).toBe(true);
-    expect(isContactLimitRefusal("", { state: "over_stopped" })).toBe(true);
-    expect(isContactLimitRefusal("Choose a template first.")).toBe(false);
+      isContactLimitError({ response: { status: 409, data: { message: "x" } } })
+    ).toBe(false);
+    expect(isContactLimitError(new Error("Network Error"))).toBe(false);
+    expect(showsContactLimitNotice(false, { state: "over_stopped" })).toBe(
+      true
+    );
+    expect(showsContactLimitNotice(true, { state: "ok" })).toBe(true);
+    expect(showsContactLimitNotice(false, { state: "over_warning" })).toBe(
+      false
+    );
   });
 
   it("warns on an import or a downgrade that goes over", () => {
@@ -114,10 +125,10 @@ describe("the contact limit in plain words", () => {
         subscriberLimit: 10000
       })
     ).toBe(
-      "This import takes you to 12,400 active contacts; your plan includes 10,000. You'll have 7 days to set aside 2,400 or move to a bigger plan before new broadcasts stop."
+      "This import takes your sending list to 12,400; your plan includes 10,000. You'll have 7 days to set aside 2,400 or move to a bigger plan before new broadcasts stop."
     );
     expect(downgradeContactsNote(18000, 10000, "Basic")).toBe(
-      "You have 18,000 active contacts and Basic includes 10,000. After the change you'll have 7 days to set aside 8,000 before new broadcasts stop."
+      "Your sending list has 18,000 contacts and Basic includes 10,000. After the change you'll have 7 days to set aside 8,000 before new broadcasts stop."
     );
     expect(downgradeContactsNote(9000, 10000, "Basic")).toBe("");
     expect(downgradeContactsNote(undefined, 10000, "Basic")).toBe("");

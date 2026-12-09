@@ -21,9 +21,9 @@ const RESTRICTION_REASONS: Record<string, string> = {
   opted_out: "Opted out of marketing messages.",
   not_whatsapp_reachable: "Can't be reached on WhatsApp.",
   set_aside:
-    "Set aside: doesn't count toward your plan and gets no broadcasts or drips.",
+    "Set aside: not in your sending list, so it gets no broadcasts or drips and doesn't count toward your plan.",
   manual_exclusion:
-    "Set aside: doesn't count toward your plan and gets no broadcasts or drips.",
+    "Set aside: not in your sending list, so it gets no broadcasts or drips and doesn't count toward your plan.",
   archived: "Archived.",
   plan_subscriber_capacity: PLAN_LIMIT_WAIT,
   plan_subscriber_limit: PLAN_LIMIT_WAIT,

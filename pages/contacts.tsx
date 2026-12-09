@@ -1063,7 +1063,7 @@ function ContactsPageContent() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {setAsideAction === "bring_back"
-                ? "They count toward your plan again and get broadcasts and drips. Contacts set aside less than 15 days ago can't come back yet."
+                ? "They join your sending list again, count toward your plan and get broadcasts and drips. Contacts set aside less than 15 days ago can't come back yet."
                 : SET_ASIDE_EXPLAINER}
             </AlertDialogDescription>
           </AlertDialogHeader>

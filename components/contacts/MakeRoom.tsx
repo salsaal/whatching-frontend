@@ -52,7 +52,7 @@ const TONE_BAR = {
   over: "bg-red-500"
 } as const;
 
-/** "10,240 of 10,000 active contacts · 2,400 set aside", with a bar. */
+/** "10,240 of 10,000 in your sending list · 2,400 set aside", with a bar. */
 export function ContactLimitMeter({
   limit,
   canManage,

@@ -48,7 +48,10 @@ import {
   spanWords,
   timeZoneWords
 } from "@/lib/drips";
-import { isContactLimitRefusal } from "@/lib/contactLimit";
+import {
+  isContactLimitError,
+  showsContactLimitNotice
+} from "@/lib/contactLimit";
 import { hasAudienceSelection, warningText } from "@/lib/broadcastAudience";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -148,6 +151,7 @@ function AudienceDialog({
     (state) => state.activeOrganization?.contactLimitStatus
   );
   const contactLimitStopped = useContactLimitStopped();
+  const [limitRefused, setLimitRefused] = useState(false);
   const [showLeftOut, setShowLeftOut] = useState(false);
   const sources = useAudienceSources(audience, open);
   const timezone = drip.sendWindow?.timezone || "Asia/Kolkata";
@@ -159,6 +163,7 @@ function AudienceDialog({
     setConsent(false);
     setSchedule(DEFAULT_SCHEDULE);
     setError("");
+    setLimitRefused(false);
     setShowLeftOut(false);
   }, [open]);
 
@@ -219,8 +224,12 @@ function AudienceDialog({
       onOpenChange(false);
       onDone?.(saved);
     },
-    onError: (failure) =>
-      setError(dripErrorMessage(failure, "That didn't work. Please try again."))
+    onError: (failure) => {
+      setError(
+        dripErrorMessage(failure, "That didn't work. Please try again.")
+      );
+      setLimitRefused(isContactLimitError(failure));
+    }
   });
 
   const problem = !isReady
@@ -373,17 +382,16 @@ function AudienceDialog({
           )}
 
           {/* Over the contact limit: say why, with Make room. */}
-          {isContactLimitRefusal(error, contactLimitStatus) ? (
-            <ContactLimitNotice message={error} />
-          ) : (
-            error && (
-              <p
-                role="alert"
-                className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-              >
-                {error}
-              </p>
-            )
+          {showsContactLimitNotice(limitRefused, contactLimitStatus) && (
+            <ContactLimitNotice message={limitRefused ? error : null} />
+          )}
+          {error && !limitRefused && (
+            <p
+              role="alert"
+              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
           )}
         </div>
 
@@ -402,6 +410,7 @@ function AudienceDialog({
               isLoading={isPending}
               onClick={() => {
                 setError("");
+                setLimitRefused(false);
                 submit();
               }}
             >
@@ -458,12 +467,14 @@ function StartAutomaticDripDialog({
     (state) => state.activeOrganization?.contactLimitStatus
   );
   const contactLimitStopped = useContactLimitStopped();
+  const [limitRefused, setLimitRefused] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setIncludeExisting(false);
     setConsent(false);
     setError("");
+    setLimitRefused(false);
   }, [open]);
 
   const { data: preview } = useQuery({
@@ -502,8 +513,12 @@ function StartAutomaticDripDialog({
       onOpenChange(false);
       onDone?.(saved);
     },
-    onError: (failure) =>
-      setError(dripErrorMessage(failure, "That didn't work. Please try again."))
+    onError: (failure) => {
+      setError(
+        dripErrorMessage(failure, "That didn't work. Please try again.")
+      );
+      setLimitRefused(isContactLimitError(failure));
+    }
   });
 
   return (
@@ -542,17 +557,16 @@ function StartAutomaticDripDialog({
             </span>
           </label>
           {/* Over the contact limit: say why, with Make room. */}
-          {isContactLimitRefusal(error, contactLimitStatus) ? (
-            <ContactLimitNotice message={error} />
-          ) : (
-            error && (
-              <p
-                role="alert"
-                className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-              >
-                {error}
-              </p>
-            )
+          {showsContactLimitNotice(limitRefused, contactLimitStatus) && (
+            <ContactLimitNotice message={limitRefused ? error : null} />
+          )}
+          {error && !limitRefused && (
+            <p
+              role="alert"
+              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
           )}
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -568,6 +582,7 @@ function StartAutomaticDripDialog({
             isLoading={isPending}
             onClick={() => {
               setError("");
+              setLimitRefused(false);
               submit();
             }}
           >

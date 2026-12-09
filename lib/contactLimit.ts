@@ -21,16 +21,18 @@ const shortDate = (value?: string | null) => {
     : "";
 };
 
+// Owner, 9 Dec: "sending list" (the contacts that count and get broadcasts
+// and drips; set-aside ones aren't in it).
 export const CONTACT_LIMIT_NEAR_TEXT =
-  "Your contacts are almost full. Set aside contacts you no longer message to keep room.";
+  "Your sending list is almost full. Set aside contacts you no longer message to keep room.";
 
 export const CONTACT_LIMIT_STOPPED_TEXT =
-  "New broadcasts have stopped because you're over your contact limit. Set aside some contacts or move to a bigger plan, and it works again straight away.";
+  "New broadcasts have stopped because your sending list is over your plan. Set aside some contacts or move to a bigger plan, and it works again straight away.";
 
 /** The over-the-limit banner, with the day new broadcasts stop. */
 export const contactLimitOverText = (stopsAt?: string | null) => {
   const day = shortDate(stopsAt);
-  return `You're over your contact limit. ${day ? `On ${day}` : "Soon"}, new broadcasts stop and new people stop joining drips. Set aside some contacts or move to a bigger plan.`;
+  return `Your sending list is over your plan. ${day ? `On ${day}` : "Soon"}, new broadcasts stop and new people stop joining drips. Set aside some contacts or move to a bigger plan.`;
 };
 
 /** Which banner the contact limit asks for, if any. */
@@ -56,14 +58,14 @@ export const isContactLimitStopped = (status?: { state?: string } | null) =>
   status?.state === "over_stopped";
 
 /**
- * "10,240 of 10,000 active contacts · 2,400 set aside" (owner, 9 Dec: the
- * plan says "active contacts"; active = not set aside).
+ * "10,240 of 10,000 in your sending list · 2,400 set aside" (owner, 9 Dec:
+ * the sending list is every contact not set aside).
  */
 export const contactMeterLine = (limit: ContactLimit) => {
   // No limit (Enterprise, null) or no plan (0): just the count.
   const counted = !limit.limit
-    ? `${formatCount(limit.counted)} active contact${limit.counted === 1 ? "" : "s"}`
-    : `${formatCount(limit.counted)} of ${formatCount(limit.limit)} active contacts`;
+    ? `${formatCount(limit.counted)} in your sending list`
+    : `${formatCount(limit.counted)} of ${formatCount(limit.limit)} in your sending list`;
   return limit.setAside > 0
     ? `${counted} · ${formatCount(limit.setAside)} set aside`
     : counted;
@@ -79,15 +81,15 @@ export const contactMeterTone = (
   return "ok";
 };
 
-/** The plan pages' hint under "10,000 active contacts". */
-export const ACTIVE_CONTACTS_HINT =
-  "Active contacts get your broadcasts and drips. Set aside the rest: they keep their chats and don't count.";
+/** The plan pages' hint under "10,000 in your sending list". */
+export const SENDING_LIST_HINT =
+  "Your sending list gets your broadcasts and drips. Set aside contacts you no longer message: they keep their chats and don't count.";
 
 export const SET_ASIDE_EXPLAINER =
-  "Set-aside contacts keep their chats, don't count toward your plan, and don't get broadcasts or drips. You can bring them back after 15 days. If they message you, they come back by themselves.";
+  "Set-aside contacts keep their chats but leave your sending list: they don't count toward your plan and don't get broadcasts or drips. You can bring them back after 15 days. If they message you, they come back by themselves.";
 
 export const SET_ASIDE_REASON_TEXT =
-  "Set aside: doesn't count toward your plan and gets no broadcasts or drips.";
+  "Set aside: not in your sending list, so it gets no broadcasts or drips and doesn't count toward your plan.";
 
 /** "Can come back from 24 Dec", or any time. */
 export const canComeBackText = (setAside?: Subscriber["setAside"]) => {
@@ -146,19 +148,19 @@ export const makeRoomChoices = (
   }>;
 };
 
-/**
- * A send or drip refused for the contact limit. The server's 409 has no
- * code, so it's known by its words ("…new broadcasts are stopped…", "…new
- * people can't join drips…") or by the workspace being stopped.
- */
-export const isContactLimitRefusal = (
-  message?: string | null,
+/** The 409 a send or drip join gets while stopped (backend 776f6fe). */
+export const CONTACT_LIMIT_STOPPED_CODE = "CONTACT_LIMIT_STOPPED";
+
+/** Whether a failed request was refused for the contact limit. */
+export const isContactLimitError = (error: unknown) =>
+  (error as { response?: { data?: { code?: string } } })?.response?.data
+    ?.code === CONTACT_LIMIT_STOPPED_CODE;
+
+/** Show the contact limit notice: the server said so, or it's stopped. */
+export const showsContactLimitNotice = (
+  refused: boolean,
   status?: { state?: string } | null
-) =>
-  isContactLimitStopped(status) ||
-  /contact limit|new broadcasts are stopped|new people can.t join drips|Set aside \S+ contacts? on the Contacts page/i.test(
-    message || ""
-  );
+) => refused || isContactLimitStopped(status);
 
 /** The import preview's line when the file takes the workspace over. */
 export const importContactLimitNote = (summary?: {
@@ -169,7 +171,7 @@ export const importContactLimitNote = (summary?: {
   const limit = summary?.subscriberLimit;
   if (typeof after !== "number" || typeof limit !== "number") return null;
   if (limit <= 0 || after <= limit) return null;
-  return `This import takes you to ${formatCount(after)} active contacts; your plan includes ${formatCount(limit)}. You'll have 7 days to set aside ${formatCount(after - limit)} or move to a bigger plan before new broadcasts stop.`;
+  return `This import takes your sending list to ${formatCount(after)}; your plan includes ${formatCount(limit)}. You'll have 7 days to set aside ${formatCount(after - limit)} or move to a bigger plan before new broadcasts stop.`;
 };
 
 /** The downgrade warning when there are more contacts than the new plan has. */
@@ -180,5 +182,5 @@ export const downgradeContactsNote = (
 ) => {
   if (typeof counted !== "number" || typeof planLimit !== "number") return "";
   if (planLimit <= 0 || counted <= planLimit) return "";
-  return `You have ${formatCount(counted)} active contacts and ${planName} includes ${formatCount(planLimit)}. After the change you'll have 7 days to set aside ${formatCount(counted - planLimit)} before new broadcasts stop.`;
+  return `Your sending list has ${formatCount(counted)} contacts and ${planName} includes ${formatCount(planLimit)}. After the change you'll have 7 days to set aside ${formatCount(counted - planLimit)} before new broadcasts stop.`;
 };
