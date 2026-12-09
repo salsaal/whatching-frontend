@@ -12,7 +12,8 @@ import {
   Search,
   Send,
   SlidersHorizontal,
-  Trash2
+  Trash2,
+  UserRound
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AxiosError } from "axios";
@@ -30,7 +31,6 @@ import { toast } from "sonner";
 import {
   assignConversation,
   deleteConversation,
-  getChatBootstrap,
   getConversationContext,
   getConversationMessages,
   getConversations,
@@ -161,6 +161,9 @@ import {
 
 const MD_BREAKPOINT = 768;
 
+/** Remembers whether the chat details panel is open. */
+const DETAILS_OPEN_KEY = "whatching:inbox-details-open";
+
 /** The list searches this long after typing stops. */
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -233,7 +236,25 @@ function ConversationsPageContent() {
   const [previewMedia, setPreviewMedia] = useState<MessageMediaPreview | null>(
     null
   );
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Whether the details panel is open on wide screens, remembered.
+  const [detailsOpen, setDetailsOpenState] = useState(false);
+  useEffect(() => {
+    try {
+      setDetailsOpenState(
+        window.localStorage.getItem(DETAILS_OPEN_KEY) === "1"
+      );
+    } catch {
+      // Storage blocked: start closed.
+    }
+  }, []);
+  const setDetailsOpen = (open: boolean) => {
+    setDetailsOpenState(open);
+    try {
+      window.localStorage.setItem(DETAILS_OPEN_KEY, open ? "1" : "0");
+    } catch {
+      // Storage blocked: it just isn't remembered.
+    }
+  };
   const [isMobileDetailsOpen, setIsMobileDetailsOpen] = useState(false);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   // Whether the person picked the open chat themselves (clicked its row or
@@ -338,12 +359,6 @@ function ConversationsPageContent() {
     ]
   );
 
-  const { data: bootstrap } = useQuery({
-    queryKey: ["chat-bootstrap", activeOrganization?._id],
-    queryFn: getChatBootstrap,
-    enabled: Boolean(activeOrganization?._id),
-    refetchOnMount: "always"
-  });
   // Each inbox action has its own grant; a view-only agent can read but not
   // reply, assign, change status, or delete. All false while loading.
   const { can } = useCurrentMembership();
@@ -540,8 +555,7 @@ function ConversationsPageContent() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["conversations"] }),
       queryClient.invalidateQueries({ queryKey: ["conversation-messages"] }),
-      queryClient.invalidateQueries({ queryKey: ["conversation-context"] }),
-      queryClient.invalidateQueries({ queryKey: ["chat-bootstrap"] })
+      queryClient.invalidateQueries({ queryKey: ["conversation-context"] })
     ]);
   };
 
@@ -591,7 +605,6 @@ function ConversationsPageContent() {
       realtimeTimersRef.current.list = setTimeout(() => {
         delete realtimeTimersRef.current.list;
         queryClient.invalidateQueries({ queryKey: ["conversations"] });
-        queryClient.invalidateQueries({ queryKey: ["chat-bootstrap"] });
       }, INBOX_LIST_REFRESH_MS);
     };
     // The open chat's messages and details, a moment after its last update.
@@ -790,7 +803,6 @@ function ConversationsPageContent() {
     meta: { showToast: false },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      queryClient.invalidateQueries({ queryKey: ["chat-bootstrap"] });
       queryClient.invalidateQueries({ queryKey: ["conversation-context"] });
     }
   });
@@ -1087,7 +1099,6 @@ function ConversationsPageContent() {
       <ConversationDetails
         conversation={contextConversation}
         context={contextData?.data}
-        bootstrap={bootstrap?.data}
         contactName={{
           first: contactFirstName,
           last: contactLastName,
@@ -1096,13 +1107,6 @@ function ConversationsPageContent() {
           onSave: saveContactName,
           isSaving: isUpdatingContact
         }}
-        assigneeOptions={assigneeOptions}
-        canAssign={canAssign}
-        isAssigning={isAssigning}
-        onAssign={assignMutate}
-        canManageStatus={canManageStatus}
-        isUpdatingStatus={isUpdatingStatus}
-        onStatusChange={updateStatusMutate}
       />
     );
   };
@@ -1543,6 +1547,63 @@ function ConversationsPageContent() {
                             </DropdownMenuItem>
                           )
                         )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          disabled={!canAssign || isAssigning}
+                          className="inline-flex h-7 max-w-44 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent"
+                          title={
+                            canAssign
+                              ? "Who's looking after this chat"
+                              : "You need Conversations → Assign conversations access"
+                          }
+                        >
+                          {isAssigning ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <UserRound className="size-3.5 shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {contextConversation.assignedTo?.name ||
+                              "Unassigned"}
+                          </span>
+                          {canAssign && (
+                            <ChevronDown className="size-3 shrink-0" />
+                          )}
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56">
+                        {[
+                          { id: "", name: "Unassigned" },
+                          ...assigneeOptions.map((member) => ({
+                            id: member.userId._id,
+                            name: member.userId.name
+                          }))
+                        ].map((option) => {
+                          const current =
+                            (contextConversation.assignedTo?._id || "") ===
+                            option.id;
+                          return (
+                            <DropdownMenuItem
+                              key={option.id || "unassigned"}
+                              onSelect={() => {
+                                if (current) return;
+                                assignMutate({
+                                  conversationId: contextConversation._id,
+                                  assignedToUserId: option.id || null
+                                });
+                              }}
+                            >
+                              <span className="flex-1 truncate">
+                                {option.name}
+                              </span>
+                              {current && <Check className="size-3.5" />}
+                            </DropdownMenuItem>
+                          );
+                        })}
                       </DropdownMenuContent>
                     </DropdownMenu>
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
