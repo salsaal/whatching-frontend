@@ -27,12 +27,12 @@ export const CONTACT_LIMIT_NEAR_TEXT =
   "Your sending list is almost full. Set aside contacts you no longer message to keep room.";
 
 export const CONTACT_LIMIT_STOPPED_TEXT =
-  "New broadcasts have stopped because your sending list is over your plan. Set aside some contacts or move to a bigger plan, and it works again straight away.";
+  "New broadcasts have stopped because your sending list is over your plan. Set aside some contacts or add contacts to your plan, and it works again straight away.";
 
 /** The over-the-limit banner, with the day new broadcasts stop. */
 export const contactLimitOverText = (stopsAt?: string | null) => {
   const day = shortDate(stopsAt);
-  return `Your sending list is over your plan. ${day ? `On ${day}` : "Soon"}, new broadcasts stop and new people stop joining drips. Set aside some contacts or move to a bigger plan.`;
+  return `Your sending list is over your plan. ${day ? `On ${day}` : "Soon"}, new broadcasts stop and new people stop joining drips. Set aside some contacts or add contacts to your plan.`;
 };
 
 /** Which banner the contact limit asks for, if any. */

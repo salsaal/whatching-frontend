@@ -500,11 +500,19 @@ export interface BillingPlansResponse {
   data: {
     plans: BillingPlan[];
     storeAddon: { chargePaise: number; priceIncludesGst: boolean };
+    /** Backend fff058a: what one contact pack adds and costs. */
+    contactPack?: {
+      chargePaise: number;
+      priceIncludesGst: boolean;
+      packSize: number;
+      max: Record<string, number>;
+    };
   };
 }
 
 export interface UpcomingPaymentItem {
-  kind: "plan" | "store_addon";
+  /** contact_packs: "2 contact packs", from backend fff058a. */
+  kind: "plan" | "store_addon" | "contact_packs";
   label: string;
   amountPaise: number | null;
 }

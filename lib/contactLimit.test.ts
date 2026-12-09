@@ -42,7 +42,7 @@ describe("the contact limit in plain words", () => {
         stopsAt: "2026-12-16T06:00:00.000Z"
       })?.text
     ).toBe(
-      "Your sending list is over your plan. On 16 Dec, new broadcasts stop and new people stop joining drips. Set aside some contacts or move to a bigger plan."
+      "Your sending list is over your plan. On 16 Dec, new broadcasts stop and new people stop joining drips. Set aside some contacts or add contacts to your plan."
     );
     expect(contactLimitBanner({ state: "over_stopped" })?.kind).toBe("stopped");
   });
