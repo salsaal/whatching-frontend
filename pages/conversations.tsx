@@ -147,7 +147,9 @@ import {
   INBOX_LIST_KEY,
   INBOX_LIST_PAGE_SIZE,
   INBOX_LIST_REFRESH_MS,
+  ConversationPageParam,
   InboxListData,
+  isStaleListError,
   flattenConversationPages,
   nextConversationPage,
   updateConversationRows
@@ -387,6 +389,15 @@ function ConversationsPageContent() {
 
   // Pages load as the list scrolls, and stay on screen while the next one
   // loads. A refresh reloads every loaded page, so the top stays current.
+  const listQueryKey = useMemo(
+    () => [
+      "conversations",
+      activeOrganization?._id,
+      INBOX_LIST_KEY,
+      listParams
+    ],
+    [activeOrganization?._id, listParams]
+  );
   const {
     data: conversationPages,
     isFetching: isConversationsFetching,
@@ -394,17 +405,16 @@ function ConversationsPageContent() {
     isLoading: isConversationsLoading,
     isError: isConversationsError,
     hasNextPage: hasMoreConversations,
-    fetchNextPage: fetchMoreConversations
+    fetchNextPage: fetchMoreConversations,
+    error: conversationsError,
+    errorUpdatedAt: conversationsErrorAt,
+    isFetchNextPageError: isMoreConversationsError,
+    isRefetchError: isConversationsRefetchError
   } = useInfiniteQuery({
-    queryKey: [
-      "conversations",
-      activeOrganization?._id,
-      INBOX_LIST_KEY,
-      listParams
-    ],
+    queryKey: listQueryKey,
     queryFn: ({ pageParam }) =>
-      getConversations({ ...listParams, page: pageParam }),
-    initialPageParam: 1,
+      getConversations({ ...listParams, ...pageParam }),
+    initialPageParam: {} as ConversationPageParam,
     getNextPageParam: nextConversationPage,
     enabled: Boolean(activeOrganization?._id),
     staleTime: 30_000
@@ -430,7 +440,29 @@ function ConversationsPageContent() {
     setIsSelectionDeliberate(false);
   }, [filterKey]);
 
-  // Counts are the same on every page; keep the last ones while the next
+  // A later page's cursor the server no longer accepts ("This list is out
+  // of date"): start the list again from the top, once per error.
+  const resetErrorAtRef = useRef(0);
+  useEffect(() => {
+    const isLaterPage =
+      isMoreConversationsError ||
+      (isConversationsRefetchError &&
+        (conversationPages?.pages.length || 0) > 1);
+    if (!isLaterPage || !isStaleListError(conversationsError)) return;
+    if (resetErrorAtRef.current === conversationsErrorAt) return;
+    resetErrorAtRef.current = conversationsErrorAt;
+    void queryClient.resetQueries({ queryKey: listQueryKey, exact: true });
+  }, [
+    conversationPages?.pages.length,
+    conversationsError,
+    conversationsErrorAt,
+    isConversationsRefetchError,
+    isMoreConversationsError,
+    listQueryKey,
+    queryClient
+  ]);
+
+  // Counts come with the first page; keep the last ones while the next
   // filter loads so the badges don't flicker.
   const firstPageSummary = conversationPages?.pages[0]?.data.summary;
   useEffect(() => {
@@ -515,7 +547,15 @@ function ConversationsPageContent() {
   useEffect(() => {
     const sentinel = listEndRef.current;
     const root = listScrollRef.current;
-    if (!sentinel || !root || !hasMoreConversations || isConversationsFetching)
+    // After a failed page it waits for "Try again" instead of retrying on
+    // its own.
+    if (
+      !sentinel ||
+      !root ||
+      !hasMoreConversations ||
+      isConversationsFetching ||
+      isMoreConversationsError
+    )
       return;
 
     const observer = new IntersectionObserver(
@@ -527,7 +567,12 @@ function ConversationsPageContent() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [fetchMoreConversations, hasMoreConversations, isConversationsFetching]);
+  }, [
+    fetchMoreConversations,
+    hasMoreConversations,
+    isConversationsFetching,
+    isMoreConversationsError
+  ]);
 
   const {
     data: messagesData,
@@ -1360,7 +1405,7 @@ function ConversationsPageContent() {
               </div>
             )}
             <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
-              {isConversationsError ? (
+              {isConversationsError && !conversationPages ? (
                 <div className="p-3">
                   <QueryErrorState message="Conversations could not be loaded for this workspace." />
                 </div>
@@ -1431,6 +1476,20 @@ function ConversationsPageContent() {
                   <Skeleton className="h-14 rounded-lg" />
                 </div>
               )}
+              {isMoreConversationsError &&
+                !isFetchingMoreConversations &&
+                !isStaleListError(conversationsError) && (
+                  <div className="flex items-center justify-center gap-2 border-t p-3 text-xs text-muted-foreground">
+                    More chats couldn&apos;t be loaded.
+                    <button
+                      type="button"
+                      className="cursor-pointer font-medium text-primary hover:underline"
+                      onClick={() => void fetchMoreConversations()}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
             </div>
           </aside>
 

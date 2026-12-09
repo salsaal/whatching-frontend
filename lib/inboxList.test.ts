@@ -7,6 +7,7 @@ import type {
 import {
   InboxListData,
   flattenConversationPages,
+  isStaleListError,
   nextConversationPage,
   updateConversationRows
 } from "@/lib/inboxList";
@@ -45,9 +46,27 @@ describe("the inbox chat list", () => {
     expect(flattenConversationPages(undefined)).toEqual([]);
   });
 
-  it("asks for the next page until the last", () => {
-    expect(nextConversationPage(page(1, 3, []))).toBe(2);
+  it("asks for the next page by cursor until the last", () => {
+    const withCursor = (hasMore: boolean, nextCursor: string | null) =>
+      ({
+        ...page(1, 1, []),
+        pagination: { limit: 30, hasMore, nextCursor }
+      }) as ConversationListResponse;
+    expect(nextConversationPage(withCursor(true, "c-42"))).toEqual({
+      before: "c-42"
+    });
+    expect(nextConversationPage(withCursor(false, null))).toBeUndefined();
+  });
+
+  it("pages by number on a server without cursors", () => {
+    expect(nextConversationPage(page(1, 3, []))).toEqual({ page: 2 });
     expect(nextConversationPage(page(3, 3, []))).toBeUndefined();
+  });
+
+  it("starts again only on an out-of-date cursor", () => {
+    expect(isStaleListError({ response: { status: 400 } })).toBe(true);
+    expect(isStaleListError({ response: { status: 500 } })).toBe(false);
+    expect(isStaleListError(new Error("offline"))).toBe(false);
   });
 
   it("changes or drops loaded rows in place", () => {

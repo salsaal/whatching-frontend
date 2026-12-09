@@ -316,18 +316,25 @@ export interface ConversationListParams {
   phoneNumberId?: string;
   /** One contact's chats (one per channel and number), newest first. */
   subscriberId?: string;
+  /** The next page: `nextCursor` from the page before. */
+  before?: string;
 }
 
 export interface ConversationListResponse {
   status: string;
   results: number;
   pagination: {
-    page: number;
+    /** First page only (pages after it come by `before`). */
+    page?: number;
     limit: number;
-    total: number;
-    totalPages: number;
+    total?: number;
+    totalPages?: number;
+    hasMore?: boolean;
+    /** Pass as `before` for the next page; null on the last. */
+    nextCursor?: string | null;
   };
   data: {
+    /** First page only; later pages don't recount (null). */
     summary: {
       total: number;
       open: number;
@@ -336,7 +343,7 @@ export interface ConversationListResponse {
       unread: number;
       agentManual: number;
       escalations: number;
-    };
+    } | null;
     conversations: Conversation[];
   };
 }

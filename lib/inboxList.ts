@@ -36,11 +36,30 @@ export const flattenConversationPages = (data?: InboxListData | null) => {
   return rows;
 };
 
-/** The next page to load, or undefined once they're all in. */
-export const nextConversationPage = (lastPage: ConversationListResponse) =>
-  lastPage.pagination.page < lastPage.pagination.totalPages
-    ? lastPage.pagination.page + 1
-    : undefined;
+/** Where a page of the list starts: the first, or after a cursor. */
+export type ConversationPageParam = { before?: string; page?: number };
+
+/**
+ * The next page to load, or undefined once they're all in. Pages go by the
+ * server's cursor (a chat moving to the top can't repeat or knock another
+ * out); a server without cursors still pages by number.
+ */
+export const nextConversationPage = (
+  lastPage: ConversationListResponse
+): ConversationPageParam | undefined => {
+  const { pagination } = lastPage;
+  if (pagination.nextCursor !== undefined || pagination.hasMore !== undefined) {
+    return pagination.hasMore && pagination.nextCursor
+      ? { before: pagination.nextCursor }
+      : undefined;
+  }
+  const page = pagination.page || 1;
+  return page < (pagination.totalPages || 1) ? { page: page + 1 } : undefined;
+};
+
+/** A cursor the server no longer accepts: start the list again. */
+export const isStaleListError = (error: unknown) =>
+  (error as { response?: { status?: number } })?.response?.status === 400;
 
 /**
  * The list with each row passed through `update`: return the row (changed
