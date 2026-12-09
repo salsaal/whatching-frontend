@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "@/client-api/types/chat.type";
 import {
+  notDeliveredLine,
   outboundSenderLabel,
   senderLabelsForThread
 } from "@/lib/inboxMessages";
@@ -84,5 +85,43 @@ describe("who sent a message", () => {
       "5": "Bot",
       "6": "Bot"
     });
+  });
+});
+
+describe("a message that wasn't delivered", () => {
+  it("says why, in the server's words", () => {
+    expect(
+      notDeliveredLine(
+        sent("1", {
+          status: "failed",
+          deliveryState: {
+            state: "failed",
+            failureText:
+              "It's been more than 24 hours since they last wrote. Send a template to message them."
+          }
+        })
+      )
+    ).toBe(
+      "Not delivered: It's been more than 24 hours since they last wrote. Send a template to message them."
+    );
+  });
+
+  it("falls back for older servers, and says nothing otherwise", () => {
+    expect(
+      notDeliveredLine(
+        sent("1", {
+          status: "failed",
+          errorCategory: "payment",
+          errorMessage: "Add a payment method in Meta."
+        })
+      )
+    ).toBe("Add a payment method in Meta.");
+    expect(notDeliveredLine(sent("1", { status: "failed" }))).toBe(
+      "Not delivered."
+    );
+    expect(notDeliveredLine(sent("1", { status: "delivered" }))).toBeNull();
+    expect(
+      notDeliveredLine(sent("1", { status: "failed", direction: "inbound" }))
+    ).toBeNull();
   });
 });

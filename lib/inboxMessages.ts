@@ -411,3 +411,28 @@ export const senderLabelsForThread = (
   }
   return labels;
 };
+
+/**
+ * "Not delivered: <why>" under a failed message, from the server's plain
+ * reason. Older servers: the payment note for payment failures, else a
+ * bare "Not delivered." Null unless it failed.
+ */
+export const notDeliveredLine = (
+  message: Pick<
+    ChatMessage,
+    "status" | "direction" | "deliveryState" | "errorCategory" | "errorMessage"
+  >
+) => {
+  if (message.direction !== "outbound" || message.status !== "failed") {
+    return null;
+  }
+  const why = getString(message.deliveryState?.failureText);
+  if (why) return `Not delivered: ${why}`;
+  if (message.errorCategory === "payment") {
+    return (
+      getString(message.errorMessage) ||
+      "This message failed because a payment method is needed."
+    );
+  }
+  return "Not delivered.";
+};

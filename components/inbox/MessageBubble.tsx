@@ -1,5 +1,6 @@
 import {
   CheckCheck,
+  CircleAlert,
   Clock3,
   ContactRound,
   CreditCard,
@@ -44,6 +45,7 @@ import {
   getMessageLocation,
   getMessageMedia,
   messageText,
+  notDeliveredLine,
   toExternalUrl
 } from "@/lib/inboxMessages";
 import { CarouselCards, WhatsAppText } from "@/components/inbox/MessageParts";
@@ -292,6 +294,11 @@ export function MessageBubble({
       </div>
     );
   }
+
+  // Why it wasn't delivered, in the server's plain words.
+  const isPaymentFailure =
+    message.status === "failed" && message.errorCategory === "payment";
+  const notDeliveredText = notDeliveredLine(message);
 
   const metaRow = (
     <div
@@ -562,7 +569,7 @@ export function MessageBubble({
           </div>
         )}
         {!templateSnapshot && metaRow}
-        {message.status === "failed" && message.errorCategory === "payment" && (
+        {notDeliveredText && (
           <div
             className={cn(
               "mt-2 flex items-start gap-2 rounded-lg p-2 text-xs",
@@ -571,10 +578,13 @@ export function MessageBubble({
                 : "bg-destructive/10 text-destructive"
             )}
           >
-            <CreditCard className="mt-0.5 size-3.5 shrink-0" />
+            {isPaymentFailure ? (
+              <CreditCard className="mt-0.5 size-3.5 shrink-0" />
+            ) : (
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+            )}
             <span>
-              {message.errorMessage ||
-                "This message failed because a payment method is needed."}
+              {notDeliveredText}
               {message.paymentSetupUrl && (
                 <>
                   {" "}
