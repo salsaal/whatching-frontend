@@ -3,6 +3,8 @@
 // list, the export and "all matching" actions share.
 
 import type {
+  BroadcastStatusState,
+  ContactBroadcastStatus,
   ContactFilter,
   ImportSkipReason,
   ImportSubscribersResponse,
@@ -43,17 +45,16 @@ export const contactSubtitle = (contact: Subscriber) => {
     .join(" · ");
 };
 
-// ---- Broadcasts column ----------------------------------------------------
+// ---- Broadcasts and drips -------------------------------------------------
 
 export type BroadcastStatusKey =
   | "included"
-  | "list_full"
   | "opted_out"
   | "excluded"
   | "no_number"
   | "not_on_whatsapp"
-  | "offers_stopped"
-  | "left_out";
+  | "no_plan"
+  | "offers_stopped";
 
 export interface BroadcastStatus {
   key: BroadcastStatusKey;
@@ -61,56 +62,95 @@ export interface BroadcastStatus {
   tone: "green" | "amber" | "grey";
 }
 
-// The backend's reasons for "the list is full" (the plan's broadcast list
-// size, not a cap on contacts).
-const LIST_FULL_REASONS = new Set([
+/** The server's words for each state (backend 2d562dc). */
+export const BROADCAST_STATUS_TEXT: Record<BroadcastStatusState, string> = {
+  included: "Gets broadcasts and drips.",
+  set_aside: "Set aside: doesn’t get broadcasts or drips.",
+  opted_out: "Hasn’t agreed to get messages from you.",
+  no_number: "No WhatsApp number saved.",
+  not_on_whatsapp: "WhatsApp says this number isn’t on WhatsApp.",
+  no_plan: "Broadcasts and drips need a paid plan."
+};
+
+// The backend's old "left out" reasons: since 9 Dec they mean no paid plan.
+const NO_PLAN_REASONS = new Set([
   "plan_subscriber_capacity",
   "plan_subscriber_limit",
   "awaiting_plan_capacity",
   "less_recent_than_plan_pool"
 ]);
 
+type BroadcastStatusSource = Pick<
+  Subscriber,
+  | "phoneNumber"
+  | "isOptedIn"
+  | "broadcastEligibility"
+  | "broadcastEligibilityReason"
+  | "broadcastEligibilityMode"
+  | "offersStopped"
+  | "broadcastStatus"
+  | "setAside"
+>;
+
 /**
- * Whether broadcasts and drips reach this contact, as one short label.
- * Follows the server's "Left out" filter: no number, excluded by hand,
- * opted out, or left out for a reason the server gives.
+ * Whether broadcasts and drips reach this contact, and if not why: the
+ * server's broadcastStatus, or the same rules on the older fields from a
+ * server without it (set aside, then opted out, no number, not on
+ * WhatsApp, no paid plan). Offers stopped is separate.
  */
-export const contactBroadcastStatus = (
-  contact: Pick<
-    Subscriber,
-    | "phoneNumber"
-    | "isOptedIn"
-    | "broadcastEligibility"
-    | "broadcastEligibilityReason"
-    | "broadcastEligibilityMode"
-    | "offersStopped"
-  >
-): BroadcastStatus => {
+export const broadcastStatusOf = (
+  contact: Partial<BroadcastStatusSource>
+): ContactBroadcastStatus => {
+  if (contact.broadcastStatus?.state) {
+    return {
+      ...contact.broadcastStatus,
+      text:
+        contact.broadcastStatus.text ||
+        BROADCAST_STATUS_TEXT[contact.broadcastStatus.state]
+    };
+  }
   const reason = contact.broadcastEligibilityReason || "";
-  if (!contact.phoneNumber) {
-    return { key: "no_number", label: "No WhatsApp number", tone: "grey" };
-  }
-  // Set aside (contact limit): kept, doesn't count, no broadcasts or drips.
-  if (contact.broadcastEligibilityMode === "excluded") {
-    return { key: "excluded", label: "Set aside", tone: "grey" };
-  }
-  if (!contact.isOptedIn || reason === "opted_out") {
-    return { key: "opted_out", label: "Opted out", tone: "grey" };
-  }
-  if (contact.broadcastEligibility === "retained_only") {
-    // No longer sent (9 Dec): kept so an old answer still reads plainly.
-    if (LIST_FULL_REASONS.has(reason)) {
-      return { key: "list_full", label: "Left out", tone: "grey" };
-    }
-    if (reason === "not_whatsapp_reachable") {
+  const state: BroadcastStatusState =
+    contact.broadcastEligibilityMode === "excluded"
+      ? "set_aside"
+      : contact.isOptedIn === false || reason === "opted_out"
+        ? "opted_out"
+        : !contact.phoneNumber
+          ? "no_number"
+          : reason === "not_whatsapp_reachable"
+            ? "not_on_whatsapp"
+            : contact.broadcastEligibility === "retained_only" ||
+                NO_PLAN_REASONS.has(reason)
+              ? "no_plan"
+              : "included";
+  return {
+    state,
+    text: BROADCAST_STATUS_TEXT[state],
+    canComeBackAt:
+      state === "set_aside" ? contact.setAside?.canComeBackAt || null : null
+  };
+};
+
+/** The Broadcasts column on Contacts: the same status as one short label. */
+export const contactBroadcastStatus = (
+  contact: Partial<BroadcastStatusSource>
+): BroadcastStatus => {
+  switch (broadcastStatusOf(contact).state) {
+    case "set_aside":
+      return { key: "excluded", label: "Set aside", tone: "grey" };
+    case "opted_out":
+      return { key: "opted_out", label: "Opted out", tone: "grey" };
+    case "no_number":
+      return { key: "no_number", label: "No WhatsApp number", tone: "grey" };
+    case "not_on_whatsapp":
       return { key: "not_on_whatsapp", label: "Not on WhatsApp", tone: "grey" };
-    }
-    return { key: "left_out", label: "Left out", tone: "grey" };
+    case "no_plan":
+      return { key: "no_plan", label: "Needs a paid plan", tone: "amber" };
+    default:
+      return contact.offersStopped
+        ? { key: "offers_stopped", label: "Offers stopped", tone: "amber" }
+        : { key: "included", label: "Included", tone: "green" };
   }
-  if (contact.offersStopped) {
-    return { key: "offers_stopped", label: "Offers stopped", tone: "amber" };
-  }
-  return { key: "included", label: "Included", tone: "green" };
 };
 
 // ---- Tags -----------------------------------------------------------------

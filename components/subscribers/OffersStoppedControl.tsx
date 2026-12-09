@@ -32,10 +32,16 @@ type OffersState = Pick<Subscriber, "offersStopped" | "offersStoppedReason">;
 export function OffersStoppedControl({
   subscriberId,
   initial,
+  compact = false,
+  canManage = true,
   className
 }: {
   subscriberId: string;
   initial?: OffersState;
+  /** One row without a box, for the contact panels. */
+  compact?: boolean;
+  /** Without Manage contacts it only says whether they're on. */
+  canManage?: boolean;
   className?: string;
 }) {
   const queryClient = useQueryClient();
@@ -90,6 +96,34 @@ export function OffersStoppedControl({
   const reason = state.offersStoppedReason
     ? OFFERS_STOPPED_REASON_TEXT[state.offersStoppedReason]
     : "";
+
+  if (compact) {
+    return (
+      <div className={cn("flex items-start justify-between gap-3", className)}>
+        <div className="min-w-0">
+          <p className="text-sm">Offers (marketing messages)</p>
+          <p className="text-xs text-muted-foreground">
+            {stopped
+              ? `Stopped${reason ? ` · ${reason}` : ""}. They still get order updates and replies.`
+              : "They'll still get order updates and replies."}
+          </p>
+        </div>
+        {canManage ? (
+          <Switch
+            aria-label="Offers (marketing messages)"
+            className="mt-0.5 shrink-0"
+            checked={!stopped}
+            disabled={isPending}
+            onCheckedChange={(checked) => mutate(!checked)}
+          />
+        ) : (
+          <span className="shrink-0 text-sm text-muted-foreground">
+            {stopped ? "Off" : "On"}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div

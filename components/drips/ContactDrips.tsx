@@ -51,7 +51,14 @@ const stoppedText = (row: ContactDripRow) => {
  * Remove), then the last few they finished or left. Hidden when there are
  * none.
  */
-export function ContactDrips({ subscriberId }: { subscriberId: string }) {
+export function ContactDrips({
+  subscriberId,
+  bare = false
+}: {
+  subscriberId: string;
+  /** Just the list, inside a section that has its own heading. */
+  bare?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [removeTarget, setRemoveTarget] = useState<ContactDripRow | null>(null);
   const { data } = useQuery({
@@ -99,9 +106,9 @@ export function ContactDrips({ subscriberId }: { subscriberId: string }) {
 
   return (
     <>
-      <Separator className="my-4" />
+      {!bare && <Separator className="my-4" />}
       <div>
-        <p className="mb-2 text-sm font-semibold">Drips</p>
+        {!bare && <p className="mb-2 text-sm font-semibold">Drips</p>}
         <ul className="space-y-1.5 text-sm">
           {inProgress.map((row) => (
             <li key={row.id} className="flex items-start justify-between gap-3">

@@ -15,12 +15,13 @@ import {
 } from "@/client-api/functions/subscribers";
 import type { Subscriber } from "@/client-api/types/subscribers.type";
 import type { Tag } from "@/client-api/types/tags.type";
-import { ContactNoteBox } from "@/components/contacts/ContactNote";
+import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useTagEffectHint } from "@/hooks/useTagEffects";
-import { BroadcastStatusPill } from "@/components/contacts/ContactsList";
 import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
-import { OFFERS_STOPPED_REASON_TEXT } from "@/components/subscribers/OffersStoppedControl";
-import { SetAsideControl } from "@/components/contacts/SetAsideControl";
+import {
+  ContactSection,
+  ContactSummary
+} from "@/components/contacts/ContactSummary";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -28,39 +29,14 @@ import {
   SheetDescription,
   SheetTitle
 } from "@/components/ui/sheet";
-import {
-  contactBroadcastStatus,
-  contactSubtitle,
-  contactTitle
-} from "@/lib/contacts";
-import {
-  broadcastRestrictionText,
-  customFieldRows,
-  storeOptInText
-} from "@/lib/contactText";
+import { contactSubtitle, contactTitle } from "@/lib/contacts";
+import { customFieldRows, storeOptInText } from "@/lib/contactText";
 import {
   formatDate,
   formatDateTime,
   formatRelative
 } from "@/lib/displayFormat";
 import { formatPhoneNumber } from "@/lib/inbox";
-
-function Section({
-  title,
-  children
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
 
 /**
  * One contact, in a panel on the right (full screen on phones): who they
@@ -89,6 +65,7 @@ export function ContactPanel({
   isCreatingTag?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const { can } = useCurrentMembership();
   const subscriberId = contact?._id;
   const [contactTags, setContactTags] = useState<string[]>([]);
   useEffect(() => setContactTags(contact?.tags || []), [contact?.tags]);
@@ -173,13 +150,18 @@ export function ContactPanel({
   if (!contact) return null;
   const title = contactTitle(contact) || "No name";
   const subtitle = contactSubtitle(contact);
-  const status = contactBroadcastStatus(contact);
+  // The contact as loaded on its own (note, latest status), else the row.
+  const fullContact = { ...contact, ...contactData?.data.subscriber };
   const customFields = customFieldRows(contact.metadata);
   const tagByName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag]));
-  const source = storeOptInText(contact.optInSource);
-  const offersReason = contact.offersStoppedReason
-    ? OFFERS_STOPPED_REASON_TEXT[contact.offersStoppedReason]
-    : "";
+  // "Added 3 Dec · from your store (order) · Diwali sale (ads)"
+  const addedLine = [
+    `Added ${formatDate(contact.createdAt)}`,
+    (storeOptInText(contact.optInSource) || "").replace(/^Added /, ""),
+    ...adSources.map((item) => `${item.label} (ads)`)
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -236,168 +218,119 @@ export function ContactPanel({
           </div>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 text-sm">
-          <Section title="Last message">
-            {isChatsLoading ? (
-              <p className="text-muted-foreground">Loading…</p>
-            ) : latestChat ? (
-              <div>
-                <p className="line-clamp-2">
-                  {latestChat.lastMessage || "No messages yet"}
-                </p>
-                <p
-                  className="text-xs text-muted-foreground"
-                  title={formatDateTime(latestChat.lastMessageAt)}
-                >
-                  {latestChat.lastMessageAt
-                    ? formatRelative(latestChat.lastMessageAt)
-                    : ""}
-                  {latestChat.channel === "whatsapp" &&
-                  latestChat.whatsappSender?.displayPhoneNumber
-                    ? ` · On ${formatPhoneNumber(latestChat.whatsappSender.displayPhoneNumber)}`
-                    : latestChat.channel === "instagram"
-                      ? " · Instagram"
-                      : ""}
-                </p>
-              </div>
-            ) : (
-              <p className="text-muted-foreground">No chat yet.</p>
-            )}
-          </Section>
-
-          <Section title="Note">
-            <ContactNoteBox
-              note={note}
-              canEdit={canManage}
-              onSave={saveNote}
-              isSaving={isSavingNote}
-            />
-          </Section>
-
-          <Section title="Tags">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {contactTags.map((name) => (
-                <span
-                  key={name}
-                  className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pl-2 text-xs"
-                  title={tagByName.get(name.toLowerCase())?.about}
-                >
-                  {name}
-                  {tagByName.get(name.toLowerCase())?.addedByWhatching && (
-                    <WhatchingTagLabel className="bg-white" />
-                  )}
-                  {canManage ? (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${name}`}
-                      disabled={isSavingTags}
-                      onClick={() =>
-                        setTags(contactTags.filter((item) => item !== name))
-                      }
-                      className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-white hover:text-foreground"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  ) : (
-                    <span className="pr-2" />
-                  )}
-                </span>
-              ))}
-              {!contactTags.length && !canManage && (
-                <span className="text-muted-foreground">No tags</span>
-              )}
-              {canManage && (
-                <TagPicker
-                  tags={tags}
-                  value={contactTags}
-                  onChange={setTags}
-                  onCreate={onCreateTag}
-                  isCreating={isCreatingTag}
-                  hint={tagHint}
-                  trigger={
-                    <button
-                      type="button"
-                      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm border border-dashed px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <Plus className="size-3" />
-                      Add tag
-                    </button>
-                  }
-                />
-              )}
-            </div>
-          </Section>
-
-          <Section title="Broadcasts and drips">
-            <div className="space-y-2">
-              <BroadcastStatusPill contact={contact} />
-              {status.key !== "included" &&
-                status.key !== "offers_stopped" &&
-                status.key !== "excluded" && (
-                  <p className="text-muted-foreground">
-                    {status.key === "no_number"
-                      ? "Broadcasts go to WhatsApp numbers; this contact doesn't have one."
-                      : broadcastRestrictionText(
-                          contact.broadcastEligibilityReason ||
-                            (!contact.isOptedIn ? "opted_out" : null)
-                        )}
-                  </p>
-                )}
-              {/* Set aside or bring back (contact limit). */}
-              <SetAsideControl contact={contact} canManage={canManage} />
-            </div>
-          </Section>
-
-          {contact.phoneNumber && (
-            <Section title="Offers (marketing messages)">
-              <p>
-                {contact.offersStopped ? "Stopped" : "On"}
-                {contact.offersStopped && offersReason && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {offersReason}
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          <ContactSummary
+            note={note}
+            canEditNote={canManage}
+            onSaveNote={saveNote}
+            isSavingNote={isSavingNote}
+            contact={fullContact}
+            canManage={canManage}
+            canSeeDrips={can("broadcasts:manage")}
+            tags={
+              <div className="flex flex-wrap items-center gap-1.5">
+                {contactTags.map((name) => (
+                  <span
+                    key={name}
+                    className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pl-2 text-xs"
+                    title={tagByName.get(name.toLowerCase())?.about}
+                  >
+                    {name}
+                    {tagByName.get(name.toLowerCase())?.addedByWhatching && (
+                      <WhatchingTagLabel className="bg-white" />
+                    )}
+                    {canManage ? (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${name}`}
+                        disabled={isSavingTags}
+                        onClick={() =>
+                          setTags(contactTags.filter((item) => item !== name))
+                        }
+                        className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-white hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    ) : (
+                      <span className="pr-2" />
+                    )}
                   </span>
-                )}
-              </p>
-            </Section>
-          )}
-
-          {(source || adSources.length > 0) && (
-            <Section title="Came from">
-              {source && <p>{source}</p>}
-              {adSources.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {adSources.map((item) => (
-                    <span
-                      key={item.sourceId}
-                      className="rounded-sm bg-muted px-2 py-0.5 text-xs"
-                    >
-                      {item.label} (ads)
-                    </span>
-                  ))}
-                </div>
-              )}
-            </Section>
-          )}
-
-          {customFields.length > 0 && (
-            <Section title="Custom fields">
-              <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1">
-                {customFields.map(([key, value]) => (
-                  <Fragment key={key}>
-                    <dt className="truncate text-muted-foreground" title={key}>
-                      {key}
-                    </dt>
-                    <dd className="break-words">{value}</dd>
-                  </Fragment>
                 ))}
-              </dl>
-            </Section>
-          )}
+                {!contactTags.length && !canManage && (
+                  <span className="text-muted-foreground">No tags</span>
+                )}
+                {canManage && (
+                  <TagPicker
+                    tags={tags}
+                    value={contactTags}
+                    onChange={setTags}
+                    onCreate={onCreateTag}
+                    isCreating={isCreatingTag}
+                    hint={tagHint}
+                    trigger={
+                      <button
+                        type="button"
+                        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm border border-dashed px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <Plus className="size-3" />
+                        Add tag
+                      </button>
+                    }
+                  />
+                )}
+              </div>
+            }
+          >
+            <ContactSection title="Details">
+              <div className="space-y-3">
+                <div>
+                  <p className="text-xs text-muted-foreground">Last message</p>
 
-          <p className="text-xs text-muted-foreground">
-            Added {formatDate(contact.createdAt)}
-          </p>
+                  {isChatsLoading ? (
+                    <p className="text-muted-foreground">Loading…</p>
+                  ) : latestChat ? (
+                    <div>
+                      <p className="line-clamp-2">
+                        {latestChat.lastMessage || "No messages yet"}
+                      </p>
+                      <p
+                        className="text-xs text-muted-foreground"
+                        title={formatDateTime(latestChat.lastMessageAt)}
+                      >
+                        {latestChat.lastMessageAt
+                          ? formatRelative(latestChat.lastMessageAt)
+                          : ""}
+                        {latestChat.channel === "whatsapp" &&
+                        latestChat.whatsappSender?.displayPhoneNumber
+                          ? ` · On ${formatPhoneNumber(latestChat.whatsappSender.displayPhoneNumber)}`
+                          : latestChat.channel === "instagram"
+                            ? " · Instagram"
+                            : ""}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground">No chat yet.</p>
+                  )}
+                </div>
+                {customFields.length > 0 && (
+                  <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1">
+                    {customFields.map(([key, value]) => (
+                      <Fragment key={key}>
+                        <dt
+                          className="truncate text-muted-foreground"
+                          title={key}
+                        >
+                          {key}
+                        </dt>
+                        <dd className="break-words">{value}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                )}
+                <p className="text-xs text-muted-foreground">{addedLine}</p>
+              </div>
+            </ContactSection>
+          </ContactSummary>
         </div>
       </SheetContent>
     </Sheet>

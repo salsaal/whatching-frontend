@@ -1,58 +1,28 @@
-import {
-  FileText,
-  Headphones,
-  ImageIcon,
-  Loader2,
-  MapPin,
-  Video
-} from "lucide-react";
-import type { ElementType } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Clock3, Loader2, UserRound } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { toast } from "sonner";
 
 import { updateConversationContact } from "@/client-api/functions/chat";
-
+import { getSubscriberById } from "@/client-api/functions/subscribers";
 import type {
   Conversation,
   ConversationContextResponse
 } from "@/client-api/types/chat.type";
-import { ContactNoteBox } from "@/components/contacts/ContactNote";
+import { ContactSummary } from "@/components/contacts/ContactSummary";
 import { ChatContactTags } from "@/components/inbox/ChatContactTags";
-import { ContactDrips } from "@/components/drips/ContactDrips";
 import { ContactAvatar } from "@/components/inbox/ContactAvatar";
-import {
-  botPausedUntil,
-  formatDateTime,
-  replyingLabel,
-  takeoverSourceLabel
-} from "@/components/inbox/conversationLabels";
-import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import {
   describeHandoffReason,
+  formatClockTime,
   formatUntil,
   subscriberName,
   subscriberSubtitle
 } from "@/lib/inbox";
-
-// The media kinds worth listing under "Shared in this chat".
-const sharedMediaKinds: Array<{
-  type: string;
-  label: string;
-  icon: ElementType;
-}> = [
-  { type: "image", label: "Images", icon: ImageIcon },
-  { type: "video", label: "Videos", icon: Video },
-  { type: "document", label: "Documents", icon: FileText },
-  { type: "audio", label: "Audio", icon: Headphones },
-  { type: "location", label: "Locations", icon: MapPin }
-];
 
 export interface ContactNameFields {
   first: string;
@@ -63,18 +33,21 @@ export interface ContactNameFields {
   isSaving: boolean;
 }
 
-/** "Open until 4:20 pm" or "Closed since 3 Dec, 4:20 pm". */
+/** "Reply window open until 4:20 pm" / "…closed since 3 Dec, 4:20 pm". */
 export const replyWindowText = (window?: Conversation["replyWindow"]) => {
-  if (!window) return "Closed";
+  if (!window) return "Reply window closed";
   const when = formatUntil(window.expiresAt);
-  if (window.isOpen) return when ? `Open until ${when}` : "Open";
-  return when ? `Closed since ${when}` : "Closed";
+  if (window.isOpen) {
+    return when ? `Reply window open until ${when}` : "Reply window open";
+  }
+  return when ? `Reply window closed since ${when}` : "Reply window closed";
 };
 
 /**
- * The chat's details: the contact, the reply window, who's replying and
- * what was shared. Shown beside the chat on wide screens and in a dialog
- * on smaller ones. Status and assigning are in the chat header.
+ * The chat's details: who it is, the reply window, then the same contact
+ * sections as Contacts (Note, Tags, Broadcasts and drips). Who's replying,
+ * status and assigning are in the chat header. Shown beside the chat on
+ * wide screens and in a panel on smaller ones.
  */
 export function ConversationDetails({
   conversation,
@@ -87,7 +60,18 @@ export function ConversationDetails({
 }) {
   const { can } = useCurrentMembership();
   const queryClient = useQueryClient();
+  const subscriberId =
+    context?.subscriber?._id || conversation.subscriberId?._id || "";
+  const isInstagramConversation = conversation.channel === "instagram";
   const note = context?.subscriber?.note ?? conversation.subscriberId?.note;
+  // The whole contact (whether broadcasts reach them, offers), as Contacts
+  // shows it; WhatsApp chats, for people who can see contacts.
+  const canSeeContact = can("contacts:view") && !isInstagramConversation;
+  const { data: contactData } = useQuery({
+    queryKey: ["subscriber", subscriberId],
+    queryFn: () => getSubscriberById(subscriberId),
+    enabled: Boolean(subscriberId) && canSeeContact
+  });
   // Anyone who can reply in the chat can keep its contact's note.
   const { mutateAsync: saveNote, isPending: isSavingNote } = useMutation({
     mutationFn: (text: string) =>
@@ -110,17 +94,13 @@ export function ConversationDetails({
       );
     }
   });
-  const replyWindow = conversation.replyWindow;
-  const isInstagramConversation = conversation.channel === "instagram";
-  const mediaCounts = new Map(
-    (context?.mediaSummary || []).map((item) => [item._id, item.count])
-  );
-  const sharedMedia = sharedMediaKinds
-    .map((kind) => ({ ...kind, count: mediaCounts.get(kind.type) || 0 }))
-    .filter((kind) => kind.count > 0);
+  const handoffAt = conversation.takeoverState?.handoffRequestedAt;
+  const isWaiting =
+    conversation.status === "pending" ||
+    (conversation.mode === "ai_fallback" && Boolean(handoffAt));
 
   return (
-    <>
+    <div className="space-y-5">
       <div className="flex flex-col items-center text-center">
         <ContactAvatar
           conversation={conversation}
@@ -137,22 +117,22 @@ export function ConversationDetails({
         )}
       </div>
 
-      <Separator className="my-4" />
-
-      <section aria-label="Note" className="space-y-2">
-        <p className="text-sm font-semibold">Note</p>
-        <ContactNoteBox
-          note={note}
-          canEdit={can("conversations:reply")}
-          onSave={saveNote}
-          isSaving={isSavingNote}
-        />
-      </section>
+      <div className="space-y-1 text-sm text-muted-foreground">
+        <p className="flex items-center gap-2">
+          <Clock3 className="size-3.5 shrink-0" aria-hidden />
+          {replyWindowText(conversation.replyWindow)}
+        </p>
+        {isWaiting && (
+          <p className="flex items-center gap-2 text-amber-800">
+            <UserRound className="size-3.5 shrink-0" aria-hidden />
+            {describeHandoffReason(conversation.takeoverState?.handoffReason)}
+            {handoffAt ? ` · ${formatClockTime(handoffAt)}` : ""}
+          </p>
+        )}
+      </div>
 
       {can("contacts:manage") && (
         <>
-          <Separator className="my-4" />
-
           <div className="space-y-2">
             <p className="text-sm font-semibold">Contact name</p>
             <div className="grid grid-cols-2 gap-2">
@@ -199,115 +179,23 @@ export function ConversationDetails({
         </>
       )}
 
-      <Separator className="my-4" />
-
-      <div className="grid gap-3 text-sm">
-        <div className="rounded-lg bg-muted/40 p-3">
-          <p className="text-xs text-muted-foreground">Reply window</p>
-          <p className="mt-1 font-medium">{replyWindowText(replyWindow)}</p>
-        </div>
-        <div className="rounded-lg bg-muted/40 p-3">
-          <p className="text-xs text-muted-foreground">Who is replying</p>
-          <p className="mt-1 font-medium">{replyingLabel(conversation)}</p>
-          {botPausedUntil(conversation) && (
-            <p className="text-xs text-muted-foreground">
-              Bot paused until {formatUntil(botPausedUntil(conversation))}
-            </p>
-          )}
-          {conversation.mode === "agent_manual" &&
-            conversation.takeoverState?.manualTakeoverSource && (
-              <p className="text-xs text-muted-foreground">
-                Took over from{" "}
-                {takeoverSourceLabel[
-                  conversation.takeoverState.manualTakeoverSource
-                ] || "the inbox"}
-              </p>
-            )}
-        </div>
-        {(conversation.status === "pending" ||
-          (conversation.mode === "ai_fallback" &&
-            conversation.takeoverState?.handoffRequestedAt)) && (
-          <div className="rounded-lg bg-amber-50 p-3">
-            <p className="text-xs text-amber-800">Handoff</p>
-            <p className="mt-1 font-medium">
-              {describeHandoffReason(conversation.takeoverState?.handoffReason)}
-            </p>
-            {conversation.takeoverState?.handoffRequestedAt && (
-              <p className="text-xs text-muted-foreground">
-                Requested{" "}
-                {formatDateTime(conversation.takeoverState.handoffRequestedAt)}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      <Separator className="my-4" />
-
-      <div>
-        <p className="mb-2 text-sm font-semibold">Contact</p>
-        <div className="space-y-2 text-sm">
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Opted in</span>
-            <span>{context?.subscriber?.isOptedIn ? "Yes" : "No"}</span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">
-              Last message from them
-            </span>
-            <span>{formatDateTime(context?.subscriber?.lastInboundAt)}</span>
-          </div>
+      <ContactSummary
+        note={note}
+        canEditNote={can("conversations:reply")}
+        onSaveNote={saveNote}
+        isSavingNote={isSavingNote}
+        tags={
           <ChatContactTags
             key={conversation._id}
             conversationId={conversation._id}
             tags={context?.subscriber?.tags || []}
             canEdit={can("conversations:reply")}
           />
-          {context?.subscriber?._id &&
-            !isInstagramConversation &&
-            can("contacts:manage") && (
-              <OffersStoppedControl
-                key={context.subscriber._id}
-                subscriberId={context.subscriber._id}
-              />
-            )}
-        </div>
-      </div>
-
-      {context?.subscriber?._id &&
-        !isInstagramConversation &&
-        can("broadcasts:manage") && (
-          <ContactDrips
-            key={context.subscriber._id}
-            subscriberId={context.subscriber._id}
-          />
-        )}
-
-      <Separator className="my-4" />
-
-      <div>
-        <p className="mb-2 text-sm font-semibold">Shared in this chat</p>
-        <div className="grid gap-2">
-          {sharedMedia.length ? (
-            sharedMedia.map(({ type, label, icon: Icon, count }) => (
-              <div
-                key={type}
-                className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-sm"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Icon className="size-4" />
-                  {label}
-                </span>
-                <Badge variant="outline">{count}</Badge>
-              </div>
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Nothing has been shared in this chat yet.
-            </p>
-          )}
-        </div>
-      </div>
-    </>
+        }
+        contact={canSeeContact ? contactData?.data.subscriber : null}
+        canManage={can("contacts:manage")}
+        canSeeDrips={can("broadcasts:manage")}
+      />
+    </div>
   );
 }

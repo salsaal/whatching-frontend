@@ -5,6 +5,7 @@ import type { Tag } from "@/client-api/types/tags.type";
 import {
   bulkFilterFrom,
   combineImportResults,
+  broadcastStatusOf,
   contactBroadcastStatus,
   contactSubtitle,
   contactTitle,
@@ -44,8 +45,74 @@ describe("the Broadcasts column", () => {
         broadcastEligibility: "retained_only",
         broadcastEligibilityReason: "less_recent_than_plan_pool"
       })
-    ).toBe("Left out");
+    ).toBe("Needs a paid plan");
     expect(label({ offersStopped: true })).toBe("Offers stopped");
+  });
+
+  it("follows the server's status when it sends one", () => {
+    const status = (extra: Partial<Subscriber>) =>
+      broadcastStatusOf(contact(extra));
+    expect(
+      status({
+        broadcastStatus: {
+          state: "not_on_whatsapp",
+          text: "WhatsApp says this number isn't on WhatsApp."
+        }
+      }).text
+    ).toBe("WhatsApp says this number isn't on WhatsApp.");
+    expect(
+      contactBroadcastStatus(
+        contact({
+          broadcastStatus: {
+            state: "no_plan",
+            text: "Broadcasts and drips need a paid plan."
+          }
+        })
+      ).label
+    ).toBe("Needs a paid plan");
+    // Offers stopped isn't part of it: they still get the rest.
+    expect(
+      contactBroadcastStatus(
+        contact({
+          offersStopped: true,
+          broadcastStatus: {
+            state: "included",
+            text: "Gets broadcasts and drips."
+          }
+        })
+      ).label
+    ).toBe("Offers stopped");
+  });
+
+  it("works it out the same way from older servers' fields", () => {
+    const status = (extra: Partial<Subscriber>) =>
+      broadcastStatusOf(contact(extra));
+    expect(status({}).text).toBe("Gets broadcasts and drips.");
+    expect(
+      status({
+        broadcastEligibilityMode: "excluded",
+        setAside: {
+          at: null,
+          reason: "manual",
+          canComeBackAt: "2026-12-24T00:00:00.000Z"
+        },
+        isOptedIn: false
+      })
+    ).toEqual({
+      state: "set_aside",
+      text: "Set aside: doesn\u2019t get broadcasts or drips.",
+      canComeBackAt: "2026-12-24T00:00:00.000Z"
+    });
+    expect(status({ isOptedIn: false }).text).toBe(
+      "Hasn\u2019t agreed to get messages from you."
+    );
+    expect(status({ phoneNumber: undefined }).state).toBe("no_number");
+    expect(
+      status({
+        broadcastEligibility: "retained_only",
+        broadcastEligibilityReason: "not_whatsapp_reachable"
+      }).state
+    ).toBe("not_on_whatsapp");
   });
 });
 

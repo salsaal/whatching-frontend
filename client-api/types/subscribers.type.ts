@@ -1,5 +1,20 @@
 import type { ContactNote } from "./chat.type";
 
+export type BroadcastStatusState =
+  | "included"
+  | "set_aside"
+  | "opted_out"
+  | "no_number"
+  | "not_on_whatsapp"
+  | "no_plan";
+
+export interface ContactBroadcastStatus {
+  state: BroadcastStatusState;
+  text: string;
+  /** Set aside: when they can be brought back; null = any time. */
+  canComeBackAt?: string | null;
+}
+
 export type OffersStoppedReason =
   | "stop_button"
   | "whatsapp_setting"
@@ -76,6 +91,11 @@ export interface Subscriber {
   /** Offers (marketing messages) are stopped; order updates still go. */
   offersStopped?: boolean;
   offersStoppedReason?: OffersStoppedReason | null;
+  /**
+   * Whether broadcasts and drips reach them, and if not why, in one plain
+   * line (backend 2d562dc). Offers stopped is separate (offersStopped).
+   */
+  broadcastStatus?: ContactBroadcastStatus | null;
   lastInteraction?: string;
   lastInboundAt?: string;
   lastOutboundAt?: string;
