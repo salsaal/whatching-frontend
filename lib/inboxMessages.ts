@@ -12,7 +12,7 @@ export const MEDIA_MESSAGE_TYPES = new Set([
   "document"
 ]);
 export type MessageMediaPreview = {
-  type: "image" | "video" | "document";
+  type: "image" | "video" | "document" | "audio";
   url: string;
   name: string;
   caption?: string;
@@ -235,21 +235,37 @@ export const getMessageMedia = (
     });
   };
 
+  // Voice notes and audio files play in the chat.
+  const isAudio =
+    message.type === "audio" ||
+    message.displayType === "audio" ||
+    message.displayType === "voice" ||
+    Boolean(message.attachment?.mimeType?.startsWith("audio/"));
+  const ownKind: MessageMediaPreview["type"] = isAudio
+    ? "audio"
+    : message.type === "video"
+      ? "video"
+      : message.type === "document"
+        ? "document"
+        : "image";
+
   if (message.attachment?.mediaUrl) {
     previews.push({
-      type:
-        message.type === "video"
-          ? "video"
-          : message.type === "document" || message.type === "audio"
-            ? "document"
-            : "image",
+      type: ownKind,
       url: message.attachment.mediaUrl,
-      name: message.attachment.filename || `${message.type} attachment`,
+      name:
+        message.attachment.filename ||
+        (isAudio ? "Voice message" : `${message.type} attachment`),
       caption: getString(payload.caption)
     });
   }
 
-  addPreview(message.type === "video" ? "video" : "image", payload, "Media");
+  addPreview(
+    ownKind === "document" ? "image" : ownKind,
+    payload,
+    isAudio ? "Voice message" : "Media"
+  );
+  addPreview("audio", payload.audio, "Voice message");
   addPreview("image", payload.image, "Image", payload.caption);
   addPreview("video", payload.video, "Video", payload.caption);
   addPreview("document", payload.document, "Document", payload.caption);

@@ -76,3 +76,49 @@ describe("deleted messages in the chat", () => {
     expect(isOldDeletionNote({ ...row, direction: "outbound" })).toBe(false);
   });
 });
+
+describe("voice notes and audio", () => {
+  it("play in the chat instead of showing as a file", () => {
+    const { container } = show(
+      message({
+        type: "audio",
+        displayType: "audio",
+        payload: {
+          text: "🎤 Voice message",
+          mediaUrl: "https://cdn.test/v.ogg"
+        },
+        attachment: {
+          mediaUrl: "https://cdn.test/v.ogg",
+          mimeType: "audio/ogg",
+          filename: null,
+          publicId: null,
+          storageStatus: null
+        }
+      })
+    );
+    const player = container.querySelector("audio");
+    expect(player?.getAttribute("src")).toBe("https://cdn.test/v.ogg");
+    expect(player?.getAttribute("aria-label")).toBe("Voice message");
+    expect(
+      container.querySelector("a[href='https://cdn.test/v.ogg']")
+    ).toBeNull();
+    expect(screen.queryByText("🎤 Voice message")).toBeNull();
+  });
+
+  it("names an audio file sent as audio", () => {
+    show(
+      message({
+        type: "audio",
+        displayType: "audio",
+        attachment: {
+          mediaUrl: "https://cdn.test/song.mp3",
+          mimeType: "audio/mpeg",
+          filename: "song.mp3",
+          publicId: null,
+          storageStatus: null
+        }
+      })
+    );
+    expect(screen.getByText("song.mp3")).toBeTruthy();
+  });
+});

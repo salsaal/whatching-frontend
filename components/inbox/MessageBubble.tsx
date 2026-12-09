@@ -168,6 +168,7 @@ export function MessageBubble({
   const documentPreviews = mediaPreviews.filter(
     (item) => item.type === "document"
   );
+  const audioPreviews = mediaPreviews.filter((item) => item.type === "audio");
   const contacts = getMessageContacts(message);
   const location = getMessageLocation(message);
   const interactiveActions = getInteractiveActions(message);
@@ -396,6 +397,22 @@ export function MessageBubble({
             filename={message.attachment?.filename}
           />
         )}
+        {audioPreviews.map((preview) => (
+          <div key={preview.url} className="mb-2 space-y-1">
+            <audio
+              controls
+              preload="metadata"
+              src={preview.url}
+              aria-label={preview.name}
+              className="h-10 w-64 max-w-full"
+            />
+            {preview.name !== "Voice message" && (
+              <p className="truncate text-xs opacity-75" title={preview.name}>
+                {preview.name}
+              </p>
+            )}
+          </div>
+        ))}
         {documentPreviews.map((preview) => (
           <a
             key={preview.url}
