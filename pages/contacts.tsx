@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import {
+  ArrowLeft,
   Download,
   HelpCircle,
   Instagram,
@@ -17,7 +18,8 @@ import {
   Search,
   Smartphone,
   Upload,
-  Users
+  Users,
+  X
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -58,8 +60,8 @@ import {
 } from "@/components/contacts/BulkBar";
 import { ContactPanel } from "@/components/contacts/ContactPanel";
 import {
-  ContactLimitMeter,
   MakeRoomDialog,
+  SendingListLine,
   useContactLimit
 } from "@/components/contacts/MakeRoom";
 import { ContactsList } from "@/components/contacts/ContactsList";
@@ -107,7 +109,6 @@ import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import AppLayout from "@/layouts/AppLayout";
 import {
   bulkFilterFrom,
-  contactsSummaryLine,
   contactTitle,
   IMPORT_SAMPLE_CSV,
   isFiltering
@@ -117,6 +118,7 @@ import { formatCount } from "@/lib/displayFormat";
 import { describePermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { hasWorkspacePlan } from "@/lib/workspaces";
+import { useAuthStore } from "@/stores/authStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type Channel = "all" | "whatsapp" | "instagram";
@@ -172,6 +174,29 @@ function ContactsPageContent() {
   const hasPlan = organization ? hasWorkspacePlan(organization) : true;
   const { numbers } = useWhatsAppNumberContext();
   const hasAppNumber = numbers.some((number) => number.coexistenceEnabled);
+  // The app-contacts note: an × hides it for good, per person and device.
+  const userId = useAuthStore((state) => state.user?._id);
+  const phoneNoteKey = userId
+    ? `whatching:dismissed-phone-contacts-note:${userId}`
+    : null;
+  const [isPhoneNoteHidden, setIsPhoneNoteHidden] = useState(false);
+  useEffect(() => {
+    if (!phoneNoteKey) return;
+    try {
+      setIsPhoneNoteHidden(window.localStorage.getItem(phoneNoteKey) === "1");
+    } catch {
+      setIsPhoneNoteHidden(false);
+    }
+  }, [phoneNoteKey]);
+  const hidePhoneNote = () => {
+    setIsPhoneNoteHidden(true);
+    if (!phoneNoteKey) return;
+    try {
+      window.localStorage.setItem(phoneNoteKey, "1");
+    } catch {
+      // Hidden for this visit only.
+    }
+  };
   const lockedReason = (permission: string) =>
     `You need ${describePermission(permission, permissionSchema)} access`;
 
@@ -187,7 +212,7 @@ function ContactsPageContent() {
     useState<BroadcastFilter>("all");
   const [sort, setSort] = useState<ContactSort>("recent");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  // Contacts (counted) or Set aside (contact limit, 9 Dec).
+  // The sending list, or the set-aside contacts from the line's link.
   const [tab, setTab] = useState<"auto" | "excluded">("auto");
   const filter: ContactFilter = useMemo(
     () => ({
@@ -286,7 +311,7 @@ function ContactsPageContent() {
     queryClient.invalidateQueries({ queryKey: ["organization"] });
   };
 
-  // ---------- contact limit: the meter, Make room ----------
+  // ---------- contact limit: the sending list line, Make room ----------
   const router = useRouter();
   const { data: contactLimitData } = useContactLimit();
   const contactLimit = contactLimitData?.data.contactLimit;
@@ -536,7 +561,6 @@ function ContactsPageContent() {
         : [...current, name]
     );
 
-  const summaryLine = contactsSummaryLine(summary);
   const canAdd = canManageContacts && hasPlan;
   const addButton = canAdd ? (
     <Button onClick={openAdd}>
@@ -569,10 +593,15 @@ function ContactsPageContent() {
         <section className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-heading text-2xl font-semibold">Contacts</h1>
-            {summaryLine && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {summaryLine}
-              </p>
+            {contactLimit && !isEmptyWorkspace && (
+              <SendingListLine
+                limit={contactLimit}
+                canManage={canManageContacts}
+                onMakeRoom={() => setIsMakeRoomOpen(true)}
+                onShowSetAside={
+                  tab === "auto" ? () => setTab("excluded") : undefined
+                }
+              />
             )}
           </div>
           {/* A new workspace has the same buttons in the middle of the page. */}
@@ -628,10 +657,10 @@ function ContactsPageContent() {
           </div>
         )}
 
-        {hasAppNumber && (
-          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        {hasAppNumber && !isPhoneNoteHidden && (
+          <div className="flex items-start gap-2 text-sm text-muted-foreground">
             <Smartphone className="mt-0.5 size-4 shrink-0" />
-            <span>
+            <p className="flex-1">
               Contacts from your WhatsApp Business app come in by themselves.{" "}
               <Link
                 href="/overview#whatsapp-numbers"
@@ -640,8 +669,16 @@ function ContactsPageContent() {
                 See the number on Overview
               </Link>
               .
-            </span>
-          </p>
+            </p>
+            <button
+              type="button"
+              aria-label="Hide this note"
+              onClick={hidePhoneNote}
+              className="-mt-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
         )}
 
         {isError && (
@@ -665,52 +702,28 @@ function ContactsPageContent() {
           </section>
         ) : (
           <>
-            {/* ---------- contact limit ---------- */}
-            {contactLimit && (
-              <ContactLimitMeter
-                limit={contactLimit}
-                canManage={canManageContacts}
-                onMakeRoom={() => setIsMakeRoomOpen(true)}
-              />
-            )}
-            <div
-              role="tablist"
-              aria-label="Contacts or set aside"
-              className="flex gap-1"
-            >
-              {(
-                [
-                  { value: "auto", label: "Contacts" },
-                  {
-                    value: "excluded",
-                    label:
-                      typeof contactLimit?.setAside === "number"
-                        ? `Set aside (${formatCount(contactLimit.setAside)})`
-                        : "Set aside"
-                  }
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.value}
-                  onClick={() => setTab(item.value)}
-                  className={cn(
-                    "cursor-pointer rounded-full px-3 py-1.5 text-sm font-medium transition",
-                    tab === item.value
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            {/* ---------- the set-aside contacts, from the line's link ---------- */}
             {tab === "excluded" && (
-              <p className="text-xs text-muted-foreground">
-                {SET_ASIDE_EXPLAINER}
-              </p>
+              <section aria-label="Set aside" className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h2 className="text-sm font-semibold">
+                    Set aside
+                    {typeof contactLimit?.setAside === "number" &&
+                      ` · ${formatCount(contactLimit.setAside)}`}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab("auto")}
+                    className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+                  >
+                    <ArrowLeft className="size-3.5" />
+                    Back to contacts
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {SET_ASIDE_EXPLAINER}
+                </p>
+              </section>
             )}
 
             {/* ---------- search, filters, sort, tags ---------- */}

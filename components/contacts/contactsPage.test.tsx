@@ -46,8 +46,11 @@ vi.mock("@/hooks/useCurrentMembership", () => ({
 vi.mock("@/hooks/usePlanPrompt", () => ({
   usePlanPrompt: () => ({ open: vi.fn(), label: (text: string) => text })
 }));
+const numberContext = vi.hoisted(() => ({
+  numbers: [] as Array<{ coexistenceEnabled?: boolean }>
+}));
 vi.mock("@/components/whatsapp/WhatsAppNumberSwitcher", () => ({
-  useWhatsAppNumberContext: () => ({ numbers: [] })
+  useWhatsAppNumberContext: () => numberContext
 }));
 vi.mock("@/client-api/functions/chat", () => ({
   getConversations: () =>
@@ -83,6 +86,7 @@ vi.mock("@/client-api/functions/subscribers", () => ({
 
 const { default: ContactsPage } = await import("@/pages/contacts");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
+const { useAuthStore } = await import("@/stores/authStore");
 
 const person = (id: string, extra: Partial<Subscriber> = {}): Subscriber =>
   ({
@@ -134,6 +138,7 @@ const renderPage = () =>
 
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
+  numberContext.numbers = [];
   api.getContactLimit.mockResolvedValue({
     data: {
       contactLimit: {
@@ -177,13 +182,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the Contacts page", () => {
-  it("shows every contact the server finds, and the header line", async () => {
+  it("shows every contact the server finds, and the sending list line", async () => {
     api.getAllSubscribers.mockResolvedValue(
       listReply([person("1", { firstName: "Emma", lastName: "Brown" })])
     );
     renderPage();
     expect(await screen.findAllByText("Emma Brown")).toBeTruthy();
-    expect(screen.getByText("300 contacts · 250 get broadcasts")).toBeTruthy();
+    // Under 80%: plain words, no bar, no Make room.
+    expect(
+      await screen.findByText(/2,310 of 10,000 in your sending list/)
+    ).toBeTruthy();
+    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Make room" })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Search contacts"), {
       target: { value: "Emma Brown" }
@@ -362,7 +372,36 @@ describe("the contact limit on Contacts", () => {
     stopsAt: "2026-12-16T06:00:00.000Z"
   };
 
-  it("shows the meter and the set-aside tab, and asks for set-aside contacts", async () => {
+  it("hides the app-contacts note for good when closed", async () => {
+    numberContext.numbers = [{ coexistenceEnabled: true }];
+    useAuthStore.setState({ user: { _id: "user-1" } } as never);
+    window.localStorage.removeItem(
+      "whatching:dismissed-phone-contacts-note:user-1"
+    );
+    api.getAllSubscribers.mockResolvedValue(
+      listReply([person("1", { firstName: "Emma", lastName: "Brown" })])
+    );
+    renderPage();
+    expect(await screen.findByText(/come in by themselves/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide this note" }));
+    expect(screen.queryByText(/come in by themselves/)).toBeNull();
+    expect(
+      window.localStorage.getItem(
+        "whatching:dismissed-phone-contacts-note:user-1"
+      )
+    ).toBe("1");
+
+    cleanup();
+    renderPage();
+    expect(await screen.findAllByText("Emma Brown")).toBeTruthy();
+    expect(screen.queryByText(/come in by themselves/)).toBeNull();
+    window.localStorage.removeItem(
+      "whatching:dismissed-phone-contacts-note:user-1"
+    );
+    useAuthStore.setState({ user: null } as never);
+  });
+
+  it("shows set-aside contacts from the line's link, and goes back", async () => {
     api.getContactLimit.mockResolvedValue({ data: { contactLimit: over } });
     api.getAllSubscribers.mockResolvedValue(
       listReply([
@@ -379,20 +418,37 @@ describe("the contact limit on Contacts", () => {
     );
     renderPage();
     expect(
-      await screen.findByText(
-        "10,240 of 10,000 in your sending list · 2,400 set aside"
-      )
+      await screen.findByText(/10,240 of 10,000 in your sending list/)
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Set aside (2,400)" }));
+    // Over: a bar, and Make room on the line.
+    expect(
+      screen.getByRole("meter", { name: "Sending list used" })
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Make room" })).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "2,400 set aside" }));
     await waitFor(() =>
       expect(api.getAllSubscribers).toHaveBeenLastCalledWith(
         expect.objectContaining({ broadcastEligibilityMode: "excluded" })
       )
     );
-    expect((await screen.findAllByText("Set aside")).length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText("Can come back from 24 Dec").length
+      screen.getByRole("heading", { name: "Set aside · 2,400" })
+    ).toBeTruthy();
+    expect(
+      (await screen.findAllByText("Can come back from 24 Dec")).length
     ).toBeGreaterThan(0);
+    // The line's count isn't a link while they're showing.
+    expect(
+      screen.queryByRole("button", { name: "2,400 set aside" })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to contacts" }));
+    await waitFor(() =>
+      expect(api.getAllSubscribers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ broadcastEligibilityMode: "auto" })
+      )
+    );
+    expect(screen.queryByRole("heading", { name: /Set aside/ })).toBeNull();
   });
 
   it("sets ticked contacts aside, after saying what it means", async () => {

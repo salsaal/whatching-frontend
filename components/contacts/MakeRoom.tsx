@@ -27,15 +27,16 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import {
   contactMeterLine,
-  contactMeterTone,
   makeRoomChoices,
+  sendingListText,
+  sendingListTone,
   SET_ASIDE_EXPLAINER
 } from "@/lib/contactLimit";
 import { formatCount } from "@/lib/displayFormat";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
-/** The Contacts meter's numbers, shared by the meter and Make room. */
+/** The sending list's numbers, shared by the Contacts line and Make room. */
 export const useContactLimit = () => {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   return useQuery({
@@ -46,61 +47,78 @@ export const useContactLimit = () => {
   });
 };
 
+const TONE_TEXT = {
+  ok: "text-muted-foreground",
+  filling: "text-muted-foreground",
+  near: "text-amber-700",
+  over: "text-red-700"
+} as const;
+
 const TONE_BAR = {
   ok: "bg-primary",
+  filling: "bg-primary",
   near: "bg-amber-500",
   over: "bg-red-500"
 } as const;
 
-/** "10,240 of 10,000 in your sending list · 2,400 set aside", with a bar. */
-export function ContactLimitMeter({
+/**
+ * Under the Contacts title: "3,068 of 25,000 in your sending list ·
+ * 2,400 set aside". Plain under 80%; from 80% a thin bar, amber when nearly
+ * full and red when over, with Make room.
+ */
+export function SendingListLine({
   limit,
   canManage,
-  onMakeRoom
+  onMakeRoom,
+  onShowSetAside
 }: {
   limit: ContactLimit;
   canManage: boolean;
   onMakeRoom: () => void;
+  /** Unset while the set-aside contacts are showing. */
+  onShowSetAside?: () => void;
 }) {
-  const planPrompt = usePlanPrompt();
-  const tone = contactMeterTone(limit);
+  const tone = sendingListTone(limit);
   const share =
     limit.limit && limit.limit > 0
       ? Math.min(100, (limit.counted / limit.limit) * 100)
       : 0;
+  const linkClass =
+    "cursor-pointer font-medium text-primary hover:underline focus-visible:underline focus-visible:outline-none";
   return (
-    <section
-      aria-label="Contact limit"
-      className={cn(
-        "space-y-2 rounded-lg bg-white p-4 shadow-xs",
-        tone === "over" && "ring-1 ring-red-200"
-      )}
-    >
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm font-medium">{contactMeterLine(limit)}</p>
-        <div className="flex gap-2">
-          {/* Only when it's nearly full or over; the banner says why. */}
-          {canManage && (tone === "near" || tone === "over") && (
-            <Button
-              size="sm"
-              variant={tone === "over" ? "default" : "outline"}
-              onClick={onMakeRoom}
-            >
+    <div className="mt-1 space-y-1.5">
+      <p className={cn("text-sm", TONE_TEXT[tone || "ok"])}>
+        {sendingListText(limit)}
+        {limit.setAside > 0 && (
+          <>
+            {" · "}
+            {onShowSetAside ? (
+              <button
+                type="button"
+                onClick={onShowSetAside}
+                className={linkClass}
+              >
+                {formatCount(limit.setAside)} set aside
+              </button>
+            ) : (
+              `${formatCount(limit.setAside)} set aside`
+            )}
+          </>
+        )}
+        {canManage && (tone === "near" || tone === "over") && (
+          <>
+            {" · "}
+            <button type="button" onClick={onMakeRoom} className={linkClass}>
               Make room
-            </Button>
-          )}
-          {tone && tone !== "ok" && (
-            <Button size="sm" variant="ghost" onClick={planPrompt.open}>
-              {planPrompt.label("See plans")}
-            </Button>
-          )}
-        </div>
-      </div>
-      {tone && (
+            </button>
+          </>
+        )}
+      </p>
+      {tone && tone !== "ok" && (
         <div
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          className="h-1 max-w-xs overflow-hidden rounded-full bg-muted"
           role="meter"
-          aria-label="Contacts used"
+          aria-label="Sending list used"
           aria-valuemin={0}
           aria-valuemax={limit.limit || 0}
           aria-valuenow={limit.counted}
@@ -111,7 +129,7 @@ export function ContactLimitMeter({
           />
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

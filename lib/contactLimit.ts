@@ -62,22 +62,41 @@ export const isContactLimitStopped = (status?: { state?: string } | null) =>
  * the sending list is every contact not set aside).
  */
 export const contactMeterLine = (limit: ContactLimit) => {
-  // No limit (Enterprise, null) or no plan (0): just the count.
-  const counted = !limit.limit
-    ? `${formatCount(limit.counted)} in your sending list`
-    : `${formatCount(limit.counted)} of ${formatCount(limit.limit)} in your sending list`;
+  const counted = sendingListText(limit);
   return limit.setAside > 0
     ? `${counted} · ${formatCount(limit.setAside)} set aside`
     : counted;
 };
 
-/** Amber from 90%, red when over; none without a limit. */
-export const contactMeterTone = (
+/** "3,068 of 25,000 in your sending list", or just the count without a limit. */
+export const sendingListText = (
   limit: Pick<ContactLimit, "limit" | "counted">
-): "ok" | "near" | "over" | null => {
+) =>
+  // No limit (Enterprise, null) or no plan (0): just the count.
+  !limit.limit
+    ? `${formatCount(limit.counted)} in your sending list`
+    : `${formatCount(limit.counted)} of ${formatCount(limit.limit)} in your sending list`;
+
+/**
+ * How the Contacts line looks: plain under 80% (no bar), a bar from 80%,
+ * amber when nearly full (90%, or the server says so), red when over. None
+ * without a limit.
+ */
+export const sendingListTone = (
+  limit: Pick<ContactLimit, "limit" | "counted"> & {
+    state?: ContactLimitState | string;
+  }
+): "ok" | "filling" | "near" | "over" | null => {
   if (!limit.limit) return null;
-  if (limit.counted > limit.limit) return "over";
-  if (limit.counted >= limit.limit * 0.9) return "near";
+  if (
+    limit.counted > limit.limit ||
+    limit.state === "over_warning" ||
+    limit.state === "over_stopped"
+  )
+    return "over";
+  if (limit.state === "near" || limit.counted >= limit.limit * 0.9)
+    return "near";
+  if (limit.counted >= limit.limit * 0.8) return "filling";
   return "ok";
 };
 

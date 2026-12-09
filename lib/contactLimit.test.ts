@@ -5,11 +5,12 @@ import {
   canComeBackText,
   contactLimitBanner,
   contactMeterLine,
-  contactMeterTone,
   downgradeContactsNote,
   importContactLimitNote,
   isContactLimitError,
   makeRoomChoices,
+  sendingListText,
+  sendingListTone,
   showsContactLimitNotice
 } from "@/lib/contactLimit";
 
@@ -46,22 +47,35 @@ describe("the contact limit in plain words", () => {
     expect(contactLimitBanner({ state: "over_stopped" })?.kind).toBe("stopped");
   });
 
-  it("sums up the meter, amber from 90% and red when over", () => {
+  it("sums up the sending list: plain under 80%, a bar from 80%, amber from 90%, red when over", () => {
     expect(contactMeterLine(limit())).toBe(
       "10,240 of 10,000 in your sending list · 2,400 set aside"
     );
-    expect(contactMeterTone(limit())).toBe("over");
-    expect(contactMeterTone(limit({ counted: 9000 }))).toBe("near");
-    expect(contactMeterTone(limit({ counted: 8999 }))).toBe("ok");
+    expect(sendingListText(limit())).toBe(
+      "10,240 of 10,000 in your sending list"
+    );
+    expect(sendingListTone(limit())).toBe("over");
+    // The server's state wins when it's over or near.
+    expect(
+      sendingListTone(limit({ counted: 9999, state: "over_stopped" }))
+    ).toBe("over");
+    expect(sendingListTone(limit({ counted: 8500, state: "near" }))).toBe(
+      "near"
+    );
+    expect(sendingListTone(limit({ counted: 9000, state: "ok" }))).toBe("near");
+    expect(sendingListTone(limit({ counted: 8000, state: "ok" }))).toBe(
+      "filling"
+    );
+    expect(sendingListTone(limit({ counted: 7999, state: "ok" }))).toBe("ok");
     expect(
       contactMeterLine(limit({ limit: null, counted: 1, setAside: 0 }))
     ).toBe("1 in your sending list");
-    expect(contactMeterTone(limit({ limit: null }))).toBeNull();
+    expect(sendingListTone(limit({ limit: null }))).toBeNull();
     // No plan: the server sends 0. Just the count, no bar.
-    expect(contactMeterLine(limit({ limit: 0, counted: 1, setAside: 0 }))).toBe(
+    expect(sendingListText(limit({ limit: 0, counted: 1 }))).toBe(
       "1 in your sending list"
     );
-    expect(contactMeterTone(limit({ limit: 0 }))).toBeNull();
+    expect(sendingListTone(limit({ limit: 0 }))).toBeNull();
   });
 
   it("says when a set-aside contact can come back", () => {

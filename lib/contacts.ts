@@ -113,21 +113,6 @@ export const contactBroadcastStatus = (
   return { key: "included", label: "Included", tone: "green" };
 };
 
-// ---- Header line ----------------------------------------------------------
-
-/** "1,234 contacts · 1,100 get broadcasts" (the second part only with WhatsApp contacts). */
-export const contactsSummaryLine = (summary?: {
-  total?: number;
-  whatsapp?: number;
-  broadcastEligible?: number;
-}) => {
-  if (typeof summary?.total !== "number") return null;
-  const contacts = `${formatCount(summary.total)} contact${summary.total === 1 ? "" : "s"}`;
-  return typeof summary.broadcastEligible === "number" && summary.whatsapp
-    ? `${contacts} · ${formatCount(summary.broadcastEligible)} get broadcasts`
-    : contacts;
-};
-
 // ---- Tags -----------------------------------------------------------------
 
 /** The person's own tags first, then the ones Whatching adds itself. */

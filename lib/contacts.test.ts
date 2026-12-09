@@ -6,7 +6,6 @@ import {
   bulkFilterFrom,
   combineImportResults,
   contactBroadcastStatus,
-  contactsSummaryLine,
   contactSubtitle,
   contactTitle,
   importBatches,
@@ -65,20 +64,6 @@ describe("who the contact is", () => {
     });
     expect(contactTitle(named)).toBe("Emma Brown");
     expect(contactSubtitle(named)).toMatch(/@emma\.b/);
-  });
-});
-
-describe("the header line", () => {
-  it("says how many get broadcasts, today's meaning", () => {
-    expect(
-      contactsSummaryLine({
-        total: 1234,
-        whatsapp: 1200,
-        broadcastEligible: 1100
-      })
-    ).toBe("1,234 contacts · 1,100 get broadcasts");
-    expect(contactsSummaryLine({ total: 3, whatsapp: 0 })).toBe("3 contacts");
-    expect(contactsSummaryLine(undefined)).toBe(null);
   });
 });
 
