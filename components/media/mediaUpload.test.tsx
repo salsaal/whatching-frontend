@@ -154,8 +154,8 @@ describe("Upload from a media slot", () => {
   });
 });
 
-describe("contact custom fields", () => {
-  it("shows the saved custom fields on the contact", () => {
+describe("editing a contact", () => {
+  it("changes just the name; the panel shows the rest", () => {
     const subscriber = {
       _id: "s-1",
       orgId: "org-1",
@@ -176,9 +176,12 @@ describe("contact custom fields", () => {
         onSave={vi.fn()}
       />
     );
-    expect(screen.getByText("Custom fields")).toBeTruthy();
-    expect(screen.getByText("city")).toBeTruthy();
-    expect(screen.getByText("Pune")).toBeTruthy();
-    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("Edit contact")).toBeTruthy();
+    expect(screen.getByLabelText("First name")).toBeTruthy();
+    expect(screen.getByLabelText("Last name")).toBeTruthy();
+    // Custom fields, tags, offers and set aside are in the contact panel.
+    expect(screen.queryByText("Custom fields")).toBeNull();
+    expect(screen.queryByText("Pune")).toBeNull();
+    expect(screen.queryByText("Tags")).toBeNull();
   });
 });

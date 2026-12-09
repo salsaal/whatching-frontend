@@ -39,10 +39,7 @@ import {
   updateConversationStatus
 } from "@/client-api/functions/chat";
 import { getTeam } from "@/client-api/functions/organizations";
-import {
-  getSubscriberById,
-  updateSubscriber
-} from "@/client-api/functions/subscribers";
+import { getSubscriberById } from "@/client-api/functions/subscribers";
 import {
   ChatMessage,
   Conversation,
@@ -274,8 +271,6 @@ function ConversationsPageContent() {
   >(null);
   const [isDeleteConversationOpen, setIsDeleteConversationOpen] =
     useState(false);
-  const [contactFirstName, setContactFirstName] = useState("");
-  const [contactLastName, setContactLastName] = useState("");
   const templateDialogRef = useRef<SendTemplateDialogHandle | null>(null);
   const composerRef = useRef<ReplyComposerHandle | null>(null);
 
@@ -941,21 +936,6 @@ function ConversationsPageContent() {
     }
   });
 
-  const { mutate: updateContactMutate, isPending: isUpdatingContact } =
-    useMutation({
-      mutationFn: updateSubscriber,
-      meta: { showToast: false },
-      onSuccess: async () => {
-        toast.success("Contact name updated.");
-        await invalidateConversations();
-      },
-      onError: (error: AxiosError<{ message?: string }>) => {
-        toast.error(
-          error.response?.data?.message || "Contact could not be updated."
-        );
-      }
-    });
-
   const {
     mutate: deleteConversationMutate,
     isPending: isDeletingConversation
@@ -1073,34 +1053,6 @@ function ConversationsPageContent() {
   const canSendTemplate =
     contextConversation?.channel === "whatsapp" && can("templates:send");
 
-  useEffect(() => {
-    const subscriber =
-      contextData?.data.subscriber || contextConversation?.subscriberId;
-    setContactFirstName(subscriber?.firstName || "");
-    setContactLastName(subscriber?.lastName || "");
-  }, [
-    contextConversation?.subscriberId,
-    contextData?.data.subscriber,
-    selectedId
-  ]);
-
-  const saveContactName = () => {
-    const subscriberId =
-      contextData?.data.subscriber?._id ||
-      contextConversation?.subscriberId?._id;
-    if (!subscriberId) {
-      toast.error("The contact is still loading. Try again in a moment.");
-      return;
-    }
-    updateContactMutate({
-      subscriberId,
-      payload: {
-        firstName: contactFirstName.trim(),
-        lastName: contactLastName.trim()
-      }
-    });
-  };
-
   const selectReplyTarget = (message: ChatMessage) => {
     setReplyTarget(message);
     composerRef.current?.focus();
@@ -1150,14 +1102,6 @@ function ConversationsPageContent() {
       <ConversationDetails
         conversation={contextConversation}
         context={contextData?.data}
-        contactName={{
-          first: contactFirstName,
-          last: contactLastName,
-          onFirstChange: setContactFirstName,
-          onLastChange: setContactLastName,
-          onSave: saveContactName,
-          isSaving: isUpdatingContact
-        }}
       />
     );
   };

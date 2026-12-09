@@ -1,16 +1,12 @@
-import { Fragment, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 
-import { getSubscriberCampaignTouches } from "@/client-api/functions/campaigns";
 import {
   Subscriber,
   SubscriberPayload
 } from "@/client-api/types/subscribers.type";
 import type { Tag } from "@/client-api/types/tags.type";
 import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
-import { SetAsideControl } from "@/components/contacts/SetAsideControl";
-import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,8 +21,7 @@ import { Label } from "@/components/ui/label";
 import PhoneNumberInput, {
   buildInternationalPhoneNumber
 } from "@/components/ui/phone-number-input";
-import { customFieldRows, storeOptInText } from "@/lib/contactText";
-import { formatDate } from "@/lib/displayFormat";
+import { storeOptInText } from "@/lib/contactText";
 import { formatPhoneNumber, formatWhatsAppUsername } from "@/lib/inbox";
 
 interface SubscriberModalProps {
@@ -72,14 +67,6 @@ export default function SubscriberModal({
     setSelectedTags(subscriber?.tags || []);
   }, [subscriber, open]);
 
-  const { data: campaignTouchesData } = useQuery({
-    queryKey: ["subscriber-campaign-touches", subscriber?._id],
-    queryFn: () => getSubscriberCampaignTouches(subscriber!._id),
-    enabled: open && Boolean(subscriber?._id)
-  });
-  const campaignSources = campaignTouchesData?.data.campaignSources || [];
-  const campaignTouches = campaignTouchesData?.data.touches || [];
-
   const tags = availableTags.map(asTag);
   const tagByName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag]));
 
@@ -96,15 +83,13 @@ export default function SubscriberModal({
     });
   };
 
-  // Shown only: saving this form leaves custom fields as they are.
-  const customFields = subscriber ? customFieldRows(subscriber.metadata) : [];
   const whatsapp =
     formatPhoneNumber(subscriber?.phoneNumber) ||
     formatWhatsAppUsername(subscriber?.whatsappUsername);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className={subscriber ? "sm:max-w-md" : "sm:max-w-xl"}>
         <DialogHeader>
           <DialogTitle>
             {subscriber ? "Edit contact" : "Add contact"}
@@ -116,7 +101,7 @@ export default function SubscriberModal({
           ) : (
             <DialogDescription className="sr-only">
               {subscriber
-                ? "Change the contact's name and tags."
+                ? "Change the contact's name."
                 : "Add someone by their WhatsApp number."}
             </DialogDescription>
           )}
@@ -180,108 +165,50 @@ export default function SubscriberModal({
             </div>
           </div>
 
-          <div>
-            <p className="text-sm font-medium">Tags</p>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {selectedTags.map((name) => (
-                <span
-                  key={name}
-                  className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-0.5 pl-2 text-xs"
-                >
-                  {name}
-                  {tagByName.get(name.toLowerCase())?.addedByWhatching && (
-                    <WhatchingTagLabel className="bg-white" />
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${name}`}
-                    onClick={() =>
-                      setSelectedTags((current) =>
-                        current.filter((item) => item !== name)
-                      )
-                    }
-                    className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-white hover:text-foreground"
+          {/* Editing, tags change in the contact panel itself. */}
+          {!subscriber && (
+            <div>
+              <p className="text-sm font-medium">Tags</p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {selectedTags.map((name) => (
+                  <span
+                    key={name}
+                    className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-0.5 pl-2 text-xs"
                   >
-                    <X className="size-3" />
-                  </button>
-                </span>
-              ))}
-              <TagPicker
-                tags={tags}
-                value={selectedTags}
-                onChange={setSelectedTags}
-                onCreate={onCreateTag}
-                isCreating={isCreatingTag}
-                trigger={
-                  <Button type="button" variant="outline" size="sm">
-                    <Plus className="size-3.5" />
-                    {selectedTags.length ? "Add or remove" : "Add tags"}
-                  </Button>
-                }
-              />
-            </div>
-          </div>
-
-          {subscriber && subscriber.phoneNumber && (
-            <div className="space-y-2">
-              <div className="rounded-sm border p-3 text-sm">
-                <p className="mb-1 font-medium">Set aside</p>
-                <SetAsideControl contact={subscriber} canManage />
-              </div>
-              <OffersStoppedControl
-                subscriberId={subscriber._id}
-                initial={{
-                  offersStopped: subscriber.offersStopped,
-                  offersStoppedReason: subscriber.offersStoppedReason
-                }}
-              />
-            </div>
-          )}
-
-          {customFields.length > 0 && (
-            <div className="space-y-2 rounded-sm border p-3">
-              <p className="text-sm font-medium">Custom fields</p>
-              <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
-                {customFields.map(([key, value]) => (
-                  <Fragment key={key}>
-                    <dt className="truncate text-muted-foreground" title={key}>
-                      {key}
-                    </dt>
-                    <dd className="break-words">{value}</dd>
-                  </Fragment>
+                    {name}
+                    {tagByName.get(name.toLowerCase())?.addedByWhatching && (
+                      <WhatchingTagLabel className="bg-white" />
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${name}`}
+                      onClick={() =>
+                        setSelectedTags((current) =>
+                          current.filter((item) => item !== name)
+                        )
+                      }
+                      className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-white hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
                 ))}
-              </dl>
+                <TagPicker
+                  tags={tags}
+                  value={selectedTags}
+                  onChange={setSelectedTags}
+                  onCreate={onCreateTag}
+                  isCreating={isCreatingTag}
+                  trigger={
+                    <Button type="button" variant="outline" size="sm">
+                      <Plus className="size-3.5" />
+                      {selectedTags.length ? "Add or remove" : "Add tags"}
+                    </Button>
+                  }
+                />
+              </div>
             </div>
           )}
-
-          {subscriber &&
-            (campaignSources.length > 0 || campaignTouches.length > 0) && (
-              <div className="space-y-2 rounded-sm border p-3">
-                <p className="text-sm font-medium">Came from (ads)</p>
-                {campaignSources.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {campaignSources.map((source) => (
-                      <span
-                        key={source.sourceId}
-                        className="inline-flex items-center rounded-sm bg-muted px-2 py-1 text-xs"
-                      >
-                        {source.label} ({source.touchCount})
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {campaignTouches.length > 0 && (
-                  <ul className="max-h-32 space-y-1 overflow-y-auto text-xs text-muted-foreground">
-                    {campaignTouches.map((touch) => (
-                      <li key={touch._id}>
-                        {formatDate(touch.occurredAt)} —{" "}
-                        {touch.headline || touch.sourceId}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
 
           <DialogFooter>
             <Button

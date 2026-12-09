@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
-import { MessageCircle, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import {
+  MessageCircle,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Send,
+  Trash2,
+  X
+} from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +31,12 @@ import {
   ContactSummary
 } from "@/components/contacts/ContactSummary";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import {
   Sheet,
   SheetContent,
@@ -167,9 +181,24 @@ export function ContactPanel({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent aria-describedby={undefined}>
         <div className="border-b px-5 pt-5 pb-4 pr-12">
-          <SheetTitle className="truncate font-heading text-xl font-semibold">
-            {title}
-          </SheetTitle>
+          <div className="flex min-w-0 items-center gap-1">
+            <SheetTitle className="truncate font-heading text-xl font-semibold">
+              {title}
+            </SheetTitle>
+            {canManage && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-7 shrink-0 text-muted-foreground"
+                aria-label="Edit contact"
+                tooltip="Edit contact"
+                onClick={() => onEdit(contact)}
+              >
+                <Pencil className="size-3.5" />
+              </Button>
+            )}
+          </div>
           {subtitle && (
             <SheetDescription className="mt-0.5 truncate text-sm text-muted-foreground">
               {subtitle}
@@ -195,25 +224,28 @@ export function ContactPanel({
               )
             )}
             {canManage && (
-              <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onEdit(contact)}
-                >
-                  <Pencil className="size-4" />
-                  Edit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => onDelete(contact)}
-                >
-                  <Trash2 className="size-4" />
-                  Delete
-                </Button>
-              </>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="size-8"
+                    aria-label="More"
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => onDelete(contact)}
+                  >
+                    <Trash2 className="size-4" />
+                    Delete contact
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
         </div>

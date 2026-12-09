@@ -1,10 +1,14 @@
-import { Clock3, Loader2, UserRound } from "lucide-react";
+import { Clock3, Pencil, UserRound } from "lucide-react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { toast } from "sonner";
 
 import { updateConversationContact } from "@/client-api/functions/chat";
-import { getSubscriberById } from "@/client-api/functions/subscribers";
+import {
+  getSubscriberById,
+  updateSubscriber
+} from "@/client-api/functions/subscribers";
 import type {
   Conversation,
   ConversationContextResponse
@@ -13,8 +17,7 @@ import { ContactSummary } from "@/components/contacts/ContactSummary";
 import { ChatContactTags } from "@/components/inbox/ChatContactTags";
 import { ContactAvatar } from "@/components/inbox/ContactAvatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import SubscriberModal from "@/components/subscribers/SubscriberModal";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import {
   describeHandoffReason,
@@ -23,15 +26,6 @@ import {
   subscriberName,
   subscriberSubtitle
 } from "@/lib/inbox";
-
-export interface ContactNameFields {
-  first: string;
-  last: string;
-  onFirstChange: (value: string) => void;
-  onLastChange: (value: string) => void;
-  onSave: () => void;
-  isSaving: boolean;
-}
 
 /** "Reply window open until 4:20 pm" / "…closed since 3 Dec, 4:20 pm". */
 export const replyWindowText = (window?: Conversation["replyWindow"]) => {
@@ -51,12 +45,10 @@ export const replyWindowText = (window?: Conversation["replyWindow"]) => {
  */
 export function ConversationDetails({
   conversation,
-  context,
-  contactName
+  context
 }: {
   conversation: Conversation;
   context?: ConversationContextResponse["data"];
-  contactName: ContactNameFields;
 }) {
   const { can } = useCurrentMembership();
   const queryClient = useQueryClient();
@@ -70,7 +62,30 @@ export function ConversationDetails({
   const { data: contactData } = useQuery({
     queryKey: ["subscriber", subscriberId],
     queryFn: () => getSubscriberById(subscriberId),
-    enabled: Boolean(subscriberId) && canSeeContact
+    enabled: Boolean(subscriberId) && can("contacts:view")
+  });
+  const fullContact = contactData?.data.subscriber || null;
+  // The pencil by the name: the same Edit contact window as Contacts.
+  const canEditName = can("contacts:manage") && Boolean(fullContact);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const { mutate: saveName, isPending: isSavingName } = useMutation({
+    mutationFn: (name: { firstName: string; lastName: string }) =>
+      updateSubscriber({ subscriberId, payload: name }),
+    meta: { showToast: false },
+    onSuccess: async () => {
+      toast.success("Contact name updated.");
+      setIsEditOpen(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["conversation-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+        queryClient.invalidateQueries({ queryKey: ["subscriber"] }),
+        queryClient.invalidateQueries({ queryKey: ["subscribers"] })
+      ]);
+    },
+    onError: (error: AxiosError<{ message?: string }>) =>
+      toast.error(
+        error.response?.data?.message || "Contact could not be updated."
+      )
   });
   // Anyone who can reply in the chat can keep its contact's note.
   const { mutateAsync: saveNote, isPending: isSavingNote } = useMutation({
@@ -101,20 +116,33 @@ export function ConversationDetails({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-center text-center">
-        <ContactAvatar
-          conversation={conversation}
-          className="size-16"
-          fallbackClassName="text-xl"
-        />
-        <h2 className="mt-3 font-heading text-xl font-semibold">
-          {subscriberName(conversation)}
-        </h2>
-        {subscriberSubtitle(conversation) && (
-          <p className="text-sm text-muted-foreground">
-            {subscriberSubtitle(conversation)}
-          </p>
-        )}
+      <div className="flex items-center gap-3">
+        <ContactAvatar conversation={conversation} className="size-12" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1">
+            <h2 className="truncate font-heading text-base font-semibold">
+              {subscriberName(conversation)}
+            </h2>
+            {canEditName && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-7 shrink-0 text-muted-foreground"
+                aria-label="Edit contact"
+                tooltip="Edit contact"
+                onClick={() => setIsEditOpen(true)}
+              >
+                <Pencil className="size-3.5" />
+              </Button>
+            )}
+          </div>
+          {subscriberSubtitle(conversation) && (
+            <p className="truncate text-sm text-muted-foreground">
+              {subscriberSubtitle(conversation)}
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="space-y-1 text-sm text-muted-foreground">
@@ -131,54 +159,6 @@ export function ConversationDetails({
         )}
       </div>
 
-      {can("contacts:manage") && (
-        <>
-          <div className="space-y-2">
-            <p className="text-sm font-semibold">Contact name</p>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label className="text-xs text-muted-foreground">
-                  First name
-                </Label>
-                <Input
-                  className="mt-1"
-                  value={contactName.first}
-                  placeholder="First name"
-                  onChange={(event) =>
-                    contactName.onFirstChange(event.target.value)
-                  }
-                />
-              </div>
-              <div>
-                <Label className="text-xs text-muted-foreground">
-                  Last name
-                </Label>
-                <Input
-                  className="mt-1"
-                  value={contactName.last}
-                  placeholder="Last name"
-                  onChange={(event) =>
-                    contactName.onLastChange(event.target.value)
-                  }
-                />
-              </div>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              className="w-full cursor-pointer"
-              disabled={contactName.isSaving}
-              onClick={contactName.onSave}
-            >
-              {contactName.isSaving && (
-                <Loader2 className="mr-2 size-3.5 animate-spin" />
-              )}
-              Save contact
-            </Button>
-          </div>
-        </>
-      )}
-
       <ContactSummary
         note={note}
         canEditNote={can("conversations:reply")}
@@ -192,10 +172,25 @@ export function ConversationDetails({
             canEdit={can("conversations:reply")}
           />
         }
-        contact={canSeeContact ? contactData?.data.subscriber : null}
+        contact={canSeeContact ? fullContact : null}
         canManage={can("contacts:manage")}
         canSeeDrips={can("broadcasts:manage")}
       />
+
+      {canEditName && (
+        <SubscriberModal
+          open={isEditOpen}
+          subscriber={fullContact}
+          isSaving={isSavingName}
+          onOpenChange={setIsEditOpen}
+          onSave={(payload) =>
+            saveName({
+              firstName: payload.firstName || "",
+              lastName: payload.lastName || ""
+            })
+          }
+        />
+      )}
     </div>
   );
 }
