@@ -1,4 +1,4 @@
-import { Clock3, Pencil, UserRound } from "lucide-react";
+import { Clock3, Pencil, UserRound, X } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
@@ -16,7 +16,6 @@ import type {
 import { ContactSummary } from "@/components/contacts/ContactSummary";
 import { ChatContactTags } from "@/components/inbox/ChatContactTags";
 import { ContactAvatar } from "@/components/inbox/ContactAvatar";
-import { Button } from "@/components/ui/button";
 import SubscriberModal from "@/components/subscribers/SubscriberModal";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import {
@@ -26,15 +25,28 @@ import {
   subscriberName,
   subscriberSubtitle
 } from "@/lib/inbox";
+import { cn } from "@/lib/utils";
 
-/** "Reply window open until 4:20 pm" / "…closed since 3 Dec, 4:20 pm". */
-export const replyWindowText = (window?: Conversation["replyWindow"]) => {
-  if (!window) return "Reply window closed";
-  const when = formatUntil(window.expiresAt);
-  if (window.isOpen) {
-    return when ? `Reply window open until ${when}` : "Reply window open";
+/**
+ * The reply window as a chip: "Window open · until 4:20 pm", or "Window
+ * closed · 30 Nov" with the exact time on hover.
+ */
+export const replyWindowChip = (window?: Conversation["replyWindow"]) => {
+  const when = window ? formatUntil(window.expiresAt) : "";
+  if (window?.isOpen) {
+    return {
+      isOpen: true,
+      text: when ? `Window open · until ${when}` : "Window open",
+      title: "You can reply freely until then."
+    };
   }
-  return when ? `Reply window closed since ${when}` : "Reply window closed";
+  // The day it closed ("30 Nov"), or the time when that was today.
+  const day = when.split(", ")[0];
+  return {
+    isOpen: false,
+    text: day ? `Window closed · ${day}` : "Window closed",
+    title: when ? `Closed since ${when}` : undefined
+  };
 };
 
 /**
@@ -45,10 +57,13 @@ export const replyWindowText = (window?: Conversation["replyWindow"]) => {
  */
 export function ConversationDetails({
   conversation,
-  context
+  context,
+  onClose
 }: {
   conversation: Conversation;
   context?: ConversationContextResponse["data"];
+  /** Beside the chat: the ✕ that folds the panel away. */
+  onClose?: () => void;
 }) {
   const { can } = useCurrentMembership();
   const queryClient = useQueryClient();
@@ -109,6 +124,7 @@ export function ConversationDetails({
       );
     }
   });
+  const windowChip = replyWindowChip(conversation.replyWindow);
   const handoffAt = conversation.takeoverState?.handoffRequestedAt;
   const isWaiting =
     conversation.status === "pending" ||
@@ -116,48 +132,64 @@ export function ConversationDetails({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-3">
-        <ContactAvatar conversation={conversation} className="size-12" />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1">
-            <h2 className="truncate font-heading text-base font-semibold">
-              {subscriberName(conversation)}
-            </h2>
-            {canEditName && (
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="size-7 shrink-0 text-muted-foreground"
-                aria-label="Edit contact"
-                tooltip="Edit contact"
-                onClick={() => setIsEditOpen(true)}
-              >
-                <Pencil className="size-3.5" />
-              </Button>
+      <header className="space-y-2.5">
+        <div className="flex items-center gap-3">
+          <ContactAvatar conversation={conversation} className="size-10" />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-0.5">
+              <h2 className="truncate text-[15px] leading-5 font-semibold">
+                {subscriberName(conversation)}
+              </h2>
+              {canEditName && (
+                <button
+                  type="button"
+                  aria-label="Edit contact"
+                  onClick={() => setIsEditOpen(true)}
+                  className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+              )}
+            </div>
+            {subscriberSubtitle(conversation) && (
+              <p className="truncate text-[13px] text-muted-foreground">
+                {subscriberSubtitle(conversation)}
+              </p>
             )}
           </div>
-          {subscriberSubtitle(conversation) && (
-            <p className="truncate text-sm text-muted-foreground">
-              {subscriberSubtitle(conversation)}
-            </p>
+          {onClose && (
+            <button
+              type="button"
+              aria-label="Close details"
+              onClick={onClose}
+              className="flex size-8 shrink-0 cursor-pointer items-center justify-center self-start rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-[18px]" />
+            </button>
           )}
         </div>
-      </div>
-
-      <div className="space-y-1 text-sm text-muted-foreground">
-        <p className="flex items-center gap-2">
-          <Clock3 className="size-3.5 shrink-0" aria-hidden />
-          {replyWindowText(conversation.replyWindow)}
-        </p>
-        {isWaiting && (
-          <p className="flex items-center gap-2 text-amber-800">
-            <UserRound className="size-3.5 shrink-0" aria-hidden />
-            {describeHandoffReason(conversation.takeoverState?.handoffReason)}
-            {handoffAt ? ` · ${formatClockTime(handoffAt)}` : ""}
-          </p>
-        )}
-      </div>
+        <div className="flex flex-wrap gap-1.5">
+          <span
+            title={windowChip.title}
+            className={cn(
+              "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium",
+              windowChip.isOpen
+                ? "bg-accent text-accent-foreground"
+                : "bg-muted text-foreground/75"
+            )}
+          >
+            <Clock3 aria-hidden className="size-3" />
+            {windowChip.text}
+          </span>
+          {isWaiting && (
+            <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 text-xs font-medium text-amber-900">
+              <UserRound aria-hidden className="size-3" />
+              {describeHandoffReason(conversation.takeoverState?.handoffReason)}
+              {handoffAt ? ` · ${formatClockTime(handoffAt)}` : ""}
+            </span>
+          )}
+        </div>
+      </header>
 
       <ContactSummary
         note={note}

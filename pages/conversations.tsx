@@ -1097,12 +1097,13 @@ function ConversationsPageContent() {
 
   // Shared between the desktop hover-collapse aside (xl and up) and the
   // mobile/tablet Dialog fallback below it -- same content, two surfaces.
-  const renderConversationDetails = () => {
+  const renderConversationDetails = (onClose?: () => void) => {
     if (!contextConversation) return null;
     return (
       <ConversationDetails
         conversation={contextConversation}
         context={contextData?.data}
+        onClose={onClose}
       />
     );
   };
@@ -1810,17 +1811,7 @@ function ConversationsPageContent() {
                   detailsOpen ? "opacity-100" : "pointer-events-none opacity-0"
                 )}
               >
-                <div className="mb-2 flex justify-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setDetailsOpen(false)}
-                  >
-                    Close
-                  </Button>
-                </div>
-                {renderConversationDetails()}
+                {renderConversationDetails(() => setDetailsOpen(false))}
               </div>
             ) : null}
           </aside>

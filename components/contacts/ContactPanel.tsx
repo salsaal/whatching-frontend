@@ -55,7 +55,8 @@ import { customFieldRows, storeOptInText } from "@/lib/contactText";
 import {
   formatDate,
   formatDateTime,
-  formatRelative
+  formatRelative,
+  getInitials
 } from "@/lib/displayFormat";
 import { formatPhoneNumber } from "@/lib/inbox";
 
@@ -215,32 +216,39 @@ export function ContactPanel({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent aria-describedby={undefined}>
         <div className="border-b px-5 pt-5 pb-4 pr-12">
-          <div className="flex min-w-0 items-center gap-1">
-            <SheetTitle className="truncate font-heading text-xl font-semibold">
-              {title}
-            </SheetTitle>
-            {canManage && (
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="size-7 shrink-0 text-muted-foreground"
-                aria-label="Edit contact"
-                tooltip="Edit contact"
-                onClick={() => onEdit(contact)}
-              >
-                <Pencil className="size-3.5" />
-              </Button>
-            )}
+          <div className="flex items-center gap-3">
+            <div
+              aria-hidden
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-[15px] font-semibold text-primary"
+            >
+              {getInitials(title) || "?"}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-0.5">
+                <SheetTitle className="truncate font-heading text-lg leading-6 font-semibold">
+                  {title}
+                </SheetTitle>
+                {canManage && (
+                  <button
+                    type="button"
+                    aria-label="Edit contact"
+                    onClick={() => onEdit(contact)}
+                    className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                )}
+              </div>
+              {subtitle && (
+                <SheetDescription className="truncate text-[13px] text-muted-foreground">
+                  {subtitle}
+                </SheetDescription>
+              )}
+            </div>
           </div>
-          {subtitle && (
-            <SheetDescription className="mt-0.5 truncate text-sm text-muted-foreground">
-              {subtitle}
-            </SheetDescription>
-          )}
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-3.5 flex flex-wrap gap-2">
             {latestChat ? (
-              <Button asChild size="sm">
+              <Button asChild>
                 <Link href={`/conversations?contact=${contact._id}`}>
                   <MessageCircle className="size-4" />
                   Open chat
@@ -249,7 +257,7 @@ export function ContactPanel({
             ) : (
               !isChatsLoading &&
               contact.phoneNumber && (
-                <Button asChild size="sm">
+                <Button asChild>
                   <Link href={`/conversations?startWith=${contact._id}`}>
                     <Send className="size-4" />
                     Send a template
@@ -264,7 +272,7 @@ export function ContactPanel({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="size-8"
+                    className="size-9"
                     aria-label="More"
                   >
                     <MoreHorizontal className="size-4" />
