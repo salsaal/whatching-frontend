@@ -23,7 +23,8 @@ import { cn } from "@/lib/utils";
  * shows contacts with every one of them. The person's own tags come first,
  * with Edit and Delete in a menu that works on touch; Whatching's own tags
  * follow, marked, with what they mean and no menu. One row at first, with
- * "+N more" for the rest.
+ * "+N more" for the rest. Opened on a phone, the tags get the full width and
+ * the buttons move below them.
  */
 export function TagStrip({
   tags,
@@ -79,13 +80,19 @@ export function TagStrip({
   }
 
   return (
-    <div className="flex items-start gap-1.5" aria-label="Filter by tag">
+    <div
+      className={cn(
+        "flex items-start gap-1.5",
+        isExpanded && "max-sm:flex-col"
+      )}
+      aria-label="Filter by tag"
+    >
       <div
         ref={rowRef}
         className={cn(
           // The padding keeps focus rings inside the clipped row.
           "-m-0.5 flex min-w-0 flex-1 flex-wrap items-center gap-1.5 p-0.5",
-          !isExpanded && "max-h-9 overflow-hidden"
+          isExpanded ? "max-sm:self-stretch" : "max-h-9 overflow-hidden"
         )}
       >
         {ordered.map((tag, index) => {
@@ -94,7 +101,7 @@ export function TagStrip({
             <div
               key={tag.id}
               className={cn(
-                "inline-flex h-8 items-center rounded-full border bg-white text-sm transition-colors",
+                "inline-flex h-8 max-w-full items-center rounded-full border bg-white text-sm transition-colors",
                 isOn
                   ? "border-primary bg-primary/10 text-primary"
                   : "hover:bg-muted",
@@ -107,15 +114,17 @@ export function TagStrip({
                 aria-pressed={isOn}
                 onClick={() => onToggle(tag.name)}
                 className={cn(
-                  "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-full pl-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  "inline-flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-full pl-3 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                   tag.addedByWhatching || !canManage ? "pr-3" : "pr-1"
                 )}
               >
-                <span className="font-medium">{tag.name}</span>
+                <span className="truncate font-medium" title={tag.name}>
+                  {tag.name}
+                </span>
                 {typeof tag.contactCount === "number" && (
                   <span
                     className={cn(
-                      "text-xs",
+                      "shrink-0 text-xs",
                       isOn ? "text-primary" : "text-muted-foreground"
                     )}
                   >
@@ -129,7 +138,7 @@ export function TagStrip({
                     <button
                       type="button"
                       aria-label={`About ${tag.name}`}
-                      className="-ml-1.5 mr-1 flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-white hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="-ml-1.5 mr-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-white hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       <Info className="size-3.5" />
                     </button>
@@ -151,7 +160,7 @@ export function TagStrip({
                       <button
                         type="button"
                         aria-label={`Options for ${tag.name}`}
-                        className="mr-1 flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-white hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        className="mr-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-white hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       >
                         <MoreHorizontal className="size-3.5" />
                       </button>
@@ -174,9 +183,9 @@ export function TagStrip({
           );
         })}
       </div>
-      {(hiddenCount > 0 || onAdd) && (
+      {(hiddenCount > 0 || isExpanded || onAdd) && (
         <div className="flex shrink-0 items-center gap-1.5">
-          {hiddenCount > 0 && (
+          {(hiddenCount > 0 || isExpanded) && (
             <button
               type="button"
               aria-expanded={isExpanded}
