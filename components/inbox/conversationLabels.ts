@@ -19,7 +19,7 @@ export const statusOptions: Array<{
 }> = [
   { value: "all", label: "All statuses" },
   { value: "open", label: "Open" },
-  { value: "pending", label: "Pending" },
+  { value: "pending", label: "Waiting" },
   { value: "resolved", label: "Resolved" }
 ];
 
@@ -27,10 +27,10 @@ export const modeOptions: Array<{
   value: ConversationMode | "all";
   label: string;
 }> = [
-  { value: "all", label: "All modes" },
-  { value: "interactive", label: "Bot flow" },
-  { value: "ai_fallback", label: "AI fallback" },
-  { value: "agent_manual", label: "Agent manual" }
+  { value: "all", label: "Anyone replying" },
+  { value: "interactive", label: "Bot" },
+  { value: "ai_fallback", label: "AI assistant" },
+  { value: "agent_manual", label: "A person" }
 ];
 
 export const channelOptions: Array<{
@@ -68,7 +68,7 @@ export const botPausedUntil = (conversation: Conversation) => {
 
 export const statusLabel: Record<ConversationStatus, string> = {
   open: "Open",
-  pending: "Pending",
+  pending: "Waiting",
   resolved: "Resolved"
 };
 export const statusClass: Record<string, string> = {

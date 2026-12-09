@@ -230,7 +230,7 @@ const HANDOFF_REASON_LABELS: Record<string, string> = {
   ai_requested_human_help: "AI suggested a person",
   ai_provider_unavailable: "AI was unavailable",
   ai_token_quota_exhausted: "AI credits ran out",
-  marked_pending: "Marked as Pending by the team"
+  marked_pending: "Marked as Waiting by the team"
 };
 
 export const describeHandoffReason = (reason?: string | null) =>

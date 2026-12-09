@@ -1111,6 +1111,10 @@ function ConversationsPageContent() {
     );
   };
 
+  // Which number a chat is on matters only when several are listed.
+  const showsSenderNumber =
+    numbers.length > 1 && selectedPhoneNumberId === ALL_WHATSAPP_NUMBERS;
+
   const activeFilterCount = [
     status !== "all",
     mode !== "all",
@@ -1218,7 +1222,7 @@ function ConversationsPageContent() {
             setPendingEscalation((value) => !value);
           }}
         >
-          Escalations
+          Waiting for a person
           {renderCountBadge(listSummary?.escalations, pendingEscalation)}
         </Button>
       </div>
@@ -1372,12 +1376,14 @@ function ConversationsPageContent() {
                     conversation={conversation}
                     selected={conversation._id === selectedId}
                     senderLabel={
-                      numbers.find(
-                        (number) =>
-                          number.phoneNumberId ===
+                      showsSenderNumber
+                        ? numbers.find(
+                            (number) =>
+                              number.phoneNumberId ===
+                              conversation.whatsappSender?.phoneNumberId
+                          )?.displayPhoneNumber ||
                           conversation.whatsappSender?.phoneNumberId
-                      )?.displayPhoneNumber ||
-                      conversation.whatsappSender?.phoneNumberId
+                        : undefined
                     }
                     onSelect={() => selectConversation(conversation._id)}
                   />

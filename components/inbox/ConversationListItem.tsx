@@ -4,7 +4,8 @@ import { ContactAvatar } from "@/components/inbox/ContactAvatar";
 import {
   formatDateTime,
   priorityClass,
-  statusClass
+  statusClass,
+  statusLabel
 } from "@/components/inbox/conversationLabels";
 import {
   STATUS_DESCRIPTIONS,
@@ -82,15 +83,27 @@ export function ConversationListItem({
           )}
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          <Badge
-            className={cn(
-              "px-1.5 py-0 text-[10px] capitalize",
-              statusClass[conversation.status]
-            )}
-            title={STATUS_DESCRIPTIONS[conversation.status]}
-          >
-            {conversation.status}
-          </Badge>
+          {/* Open is the usual state; only the others get a chip. */}
+          {conversation.status === "pending" && (
+            <Badge
+              className={cn(
+                "px-1.5 py-0 text-[10px]",
+                statusClass[conversation.status]
+              )}
+              title={STATUS_DESCRIPTIONS.pending}
+            >
+              {statusLabel.pending}
+            </Badge>
+          )}
+          {conversation.status === "resolved" && (
+            <Badge
+              variant="outline"
+              className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground"
+              title={STATUS_DESCRIPTIONS.resolved}
+            >
+              {statusLabel.resolved}
+            </Badge>
+          )}
           {conversation.priority !== "normal" && (
             <Badge
               variant="secondary"

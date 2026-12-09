@@ -114,7 +114,7 @@ describe("describeHandoffReason", () => {
       "AI credits ran out"
     );
     expect(describeHandoffReason("marked_pending")).toBe(
-      "Marked as Pending by the team"
+      "Marked as Waiting by the team"
     );
     expect(describeHandoffReason("something_new")).toBe("Asked for a person");
     expect(describeHandoffReason(null)).toBe("Asked for a person");
