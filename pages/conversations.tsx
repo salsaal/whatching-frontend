@@ -134,6 +134,7 @@ import {
   SendTemplateDialog,
   SendTemplateDialogHandle
 } from "@/components/inbox/SendTemplateDialog";
+import { useChatScroll } from "@/hooks/useChatScroll";
 import { useKeepOpenChat } from "@/hooks/useKeepOpenChat";
 import { useMinWidth } from "@/hooks/useMinWidth";
 import {
@@ -156,7 +157,6 @@ const MD_BREAKPOINT = 768;
 
 function ConversationsPageContent() {
   const queryClient = useQueryClient();
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messageScrollRef = useRef<HTMLDivElement | null>(null);
   const olderMessagesRequestRef = useRef(false);
   const selectedIdRef = useRef("");
@@ -923,6 +923,11 @@ function ConversationsPageContent() {
     return Array.from(uniqueMessages.values());
   }, [messagesData?.pages]);
   const latestMessageId = messages[messages.length - 1]?._id || "";
+  const chatScroll = useChatScroll({
+    scrollRef: messageScrollRef,
+    conversationId: selectedId,
+    latestMessageId
+  });
   const messagesById = useMemo(() => {
     const byId = new Map<string, ChatMessage>();
     const byMetaId = new Map<string, ChatMessage>();
@@ -1013,10 +1018,6 @@ function ConversationsPageContent() {
     setReplyTarget(message);
     composerRef.current?.focus();
   };
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ block: "end" });
-  }, [latestMessageId, selectedId]);
 
   useEffect(() => {
     if (
@@ -1587,12 +1588,15 @@ function ConversationsPageContent() {
 
                 <MessageThread
                   scrollRef={messageScrollRef}
-                  endRef={messagesEndRef}
+                  contentRef={chatScroll.contentRef}
                   onScroll={(event) => {
+                    chatScroll.onScroll();
                     if (event.currentTarget.scrollTop <= 48) {
                       void loadOlderMessages();
                     }
                   }}
+                  hasNewBelow={chatScroll.hasNewBelow}
+                  onShowNewMessages={() => chatScroll.scrollToBottom("smooth")}
                   contextConversation={contextConversation}
                   messages={messages}
                   threadMessages={threadMessages}
@@ -1626,7 +1630,11 @@ function ConversationsPageContent() {
                   onOpenTemplate={() =>
                     templateDialogRef.current?.open({ mode: "conversation" })
                   }
-                  onSent={invalidateConversations}
+                  onSent={async () => {
+                    // Their own message shows at the end, wherever they were.
+                    chatScroll.scrollToBottom();
+                    await invalidateConversations();
+                  }}
                 />
               </>
             ) : (
