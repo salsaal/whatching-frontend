@@ -31,6 +31,8 @@ import {
   isReactionMessage,
   isUnsupportedMessageText,
   messageTimestamp,
+  notSavedFileKind,
+  notSavedFileText,
   removedFileKind,
   rewriteSystemNote
 } from "@/lib/inbox";
@@ -53,6 +55,8 @@ import {
   TemplateMessageContent,
   templateSnapshotOf
 } from "@/components/inbox/TemplateMessage";
+import { PlansLink } from "@/components/billing/PlansLink";
+import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { commentReplyOf } from "@/lib/instagram";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +81,45 @@ function RemovedFileNote({
       <Icon className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0">
         <p className="text-xs">{REMOVED_FILE_TEXT}</p>
+        {filename && (
+          <p className="truncate text-xs opacity-75" title={filename}>
+            {filename}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * In place of a file that wasn't saved because the workspace had no plan
+ * when it came in (owner, 10 Dec). Owners and admins get "Choose a plan"
+ * as a link to the plans page; the rest of the team, the sentence alone.
+ */
+function NotSavedFileNote({
+  kind,
+  filename
+}: {
+  kind: RemovedFileKind;
+  filename?: string | null;
+}) {
+  const { isOwnerOrAdmin } = useCurrentMembership();
+  const Icon = REMOVED_FILE_ICONS[kind];
+  return (
+    <div className="mb-2 flex items-start gap-2 rounded-lg bg-black/5 p-2 opacity-80">
+      <Icon className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-xs">
+          {notSavedFileText(kind)}{" "}
+          {isOwnerOrAdmin ? (
+            <PlansLink className="font-medium underline underline-offset-2">
+              Choose a plan
+            </PlansLink>
+          ) : (
+            "Choose a plan"
+          )}{" "}
+          to keep files.
+        </p>
         {filename && (
           <p className="truncate text-xs opacity-75" title={filename}>
             {filename}
@@ -165,11 +208,14 @@ export function MessageBubble({
     ? []
     : getCarouselCards(message.payload);
   const removedKind = removedFileKind(message);
+  const notSavedKind = notSavedFileKind(message);
   // Media messages carry a label like "📷 Photo" as their text; the media
-  // (or the removed-file note) already says that, so only the caption shows.
+  // (or the removed or not-saved note) already says that, so only the
+  // caption shows.
   const bodyText =
     (MEDIA_MESSAGE_TYPES.has(message.type) && mediaPreviews.length) ||
-    removedKind
+    removedKind ||
+    notSavedKind
       ? getString(message.payload?.caption)
       : messageText(message);
   // Meta's details say what it was; older ones only carry the stored label.
@@ -422,6 +468,12 @@ export function MessageBubble({
         {removedKind && (
           <RemovedFileNote
             kind={removedKind}
+            filename={message.attachment?.filename}
+          />
+        )}
+        {notSavedKind && (
+          <NotSavedFileNote
+            kind={notSavedKind}
             filename={message.attachment?.filename}
           />
         )}

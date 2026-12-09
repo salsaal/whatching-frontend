@@ -2,8 +2,19 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "@/client-api/types/chat.type";
-import { MessageBubble } from "@/components/inbox/MessageBubble";
 import { isOldDeletionNote } from "@/lib/inbox";
+
+const membership = vi.hoisted(() => ({ isOwnerOrAdmin: true }));
+vi.mock("@/hooks/useCurrentMembership", () => ({
+  useCurrentMembership: () => membership
+}));
+vi.mock("@/components/billing/PlansLink", () => ({
+  PlansLink: ({ children }: { children: React.ReactNode }) => (
+    <a href="https://whatching.test/plans">{children}</a>
+  )
+}));
+
+const { MessageBubble } = await import("@/components/inbox/MessageBubble");
 
 afterEach(cleanup);
 
@@ -182,5 +193,46 @@ describe("templates in the chat", () => {
     expect(
       screen.getByText("Hi Asha, your order 1042 has shipped.")
     ).toBeTruthy();
+  });
+});
+
+describe("files not saved without a plan", () => {
+  const notSaved = (type: string, mimeType: string, filename: string | null) =>
+    message({
+      type: type as ChatMessage["type"],
+      displayType: type,
+      payload: { text: "📷 Photo" },
+      attachment: {
+        mediaUrl: null,
+        mimeType,
+        filename,
+        publicId: null,
+        storageStatus: "not_saved",
+        notSaved: true
+      }
+    });
+
+  it("says so, with Choose a plan as a link for owners and admins", () => {
+    membership.isOwnerOrAdmin = true;
+    const { container } = show(notSaved("image", "image/jpeg", null));
+    expect(container.textContent).toContain(
+      "Photo not saved. Choose a plan to keep files."
+    );
+    expect(screen.getByText("Choose a plan").closest("a")).toBeTruthy();
+    expect(screen.queryByText("📷 Photo")).toBeNull();
+  });
+
+  it("names the kind, and gives the rest of the team just the sentence", () => {
+    membership.isOwnerOrAdmin = false;
+    const { container } = show(notSaved("audio", "audio/ogg", null));
+    expect(container.textContent).toContain(
+      "Voice note not saved. Choose a plan to keep files."
+    );
+    expect(container.querySelector("a")).toBeNull();
+    cleanup();
+    const file = show(notSaved("document", "application/pdf", "bill.pdf"));
+    expect(file.container.textContent).toContain("File not saved.");
+    expect(screen.getByText("bill.pdf")).toBeTruthy();
+    membership.isOwnerOrAdmin = true;
   });
 });

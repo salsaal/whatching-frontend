@@ -580,18 +580,20 @@ export const subscriberSubtitle = (conversation?: Conversation | null) => {
 
 export type RemovedFileKind = "photo" | "video" | "audio" | "document";
 
-/**
- * What kind of file a chat message had, for the placeholder shown once the
- * file was removed (after 15 days). Null while the file is still there.
- */
-export const removedFileKind = (message: {
+type FileMessage = {
   type?: string;
   displayType?: string;
-  attachment?: { expired?: boolean; mimeType?: string | null } | null;
-}): RemovedFileKind | null => {
-  if (!message.attachment?.expired) return null;
+  attachment?: {
+    expired?: boolean;
+    notSaved?: boolean;
+    mimeType?: string | null;
+  } | null;
+};
+
+/** What kind of file a chat message has: photo, video, audio or document. */
+const fileKindOf = (message: FileMessage): RemovedFileKind => {
   const type = message.displayType || message.type || "";
-  const mime = message.attachment.mimeType || "";
+  const mime = message.attachment?.mimeType || "";
   if (type === "video" || mime.startsWith("video/")) return "video";
   if (type === "audio" || type === "voice" || mime.startsWith("audio/")) {
     return "audio";
@@ -602,7 +604,36 @@ export const removedFileKind = (message: {
   return "document";
 };
 
+/**
+ * What kind of file a chat message had, for the placeholder shown once the
+ * file was removed (after 15 days). Null while the file is still there.
+ */
+export const removedFileKind = (
+  message: FileMessage
+): RemovedFileKind | null =>
+  message.attachment?.expired ? fileKindOf(message) : null;
+
 export const REMOVED_FILE_TEXT = "This file was removed after 15 days.";
+
+/**
+ * The kind of a file that wasn't saved because the workspace had no plan
+ * when it came in (backend 277af46). Null for any other message.
+ */
+export const notSavedFileKind = (
+  message: FileMessage
+): RemovedFileKind | null =>
+  message.attachment?.notSaved ? fileKindOf(message) : null;
+
+const NOT_SAVED_WORD: Record<RemovedFileKind, string> = {
+  photo: "Photo",
+  video: "Video",
+  audio: "Voice note",
+  document: "File"
+};
+
+/** "Photo not saved." / "Video…" / "Voice note…" / "File not saved." */
+export const notSavedFileText = (kind: RemovedFileKind) =>
+  `${NOT_SAVED_WORD[kind]} not saved.`;
 
 /**
  * Whether the person can see the open chat right now: the tab is showing

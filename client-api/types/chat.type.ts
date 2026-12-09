@@ -289,6 +289,11 @@ export interface ChatMessage {
     storageStatus: string | null;
     /** The file was removed after 15 days; mediaUrl is null. */
     expired?: boolean;
+    /**
+     * Not saved: the workspace had no plan when it came in (backend
+     * 277af46); mediaUrl is null.
+     */
+    notSaved?: boolean;
   } | null;
   interactive?: {
     interactiveType: string | null;
