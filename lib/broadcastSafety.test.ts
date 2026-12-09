@@ -4,12 +4,14 @@ import type { Broadcast } from "@/client-api/types/broadcasts.type";
 import { broadcastActionsFor } from "@/components/broadcasts/BroadcastActions";
 import { attentionItems } from "@/lib/analyticsResults";
 import {
+  anotherTemplateNote,
   isSendingInWaves,
   isTemplatePaused,
   localizeUtcTimes,
   waitingLabel,
   wavesLine,
-  wavesReason
+  wavesReason,
+  withReachedLeftOut
 } from "@/lib/broadcastSafety";
 import { broadcastStatusPresentation } from "@/lib/statusPresentation";
 
@@ -219,6 +221,30 @@ describe("people who never messaged, in waves (step 3)", () => {
     );
     expect(wavesReason(both)).toBe(
       "Some people are blocking or reporting “Summer sale”."
+    );
+  });
+});
+
+describe("send with another template (backend 65a5879)", () => {
+  it("leaves out the people the paused broadcast reached", () => {
+    const audience = { mode: "tags" as const, tags: ["VIP"] };
+    expect(withReachedLeftOut(audience, "b1")).toEqual({
+      mode: "tags",
+      tags: ["VIP"],
+      excludeReachedByBroadcastId: "b1"
+    });
+    expect(withReachedLeftOut(audience, null)).toBe(audience);
+  });
+
+  it("says who it goes to and that the paused one is cancelled", () => {
+    expect(anotherTemplateNote("Diwali offer", 1240)).toBe(
+      "Choose another template for “Diwali offer”. This goes only to the 1,240 people who didn't get it yet. “Diwali offer” is cancelled when you send this."
+    );
+    expect(anotherTemplateNote("Diwali offer", 1)).toBe(
+      "Choose another template for “Diwali offer”. This goes only to the 1 person who didn't get it yet. “Diwali offer” is cancelled when you send this."
+    );
+    expect(anotherTemplateNote("Diwali offer")).toBe(
+      "Choose another template for “Diwali offer”. This goes only to the people who didn't get it yet. “Diwali offer” is cancelled when you send this."
     );
   });
 });

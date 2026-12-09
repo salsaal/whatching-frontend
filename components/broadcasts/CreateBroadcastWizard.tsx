@@ -80,7 +80,7 @@ import {
   hasAudienceSelection,
   warningText
 } from "@/lib/broadcastAudience";
-import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
+import { anotherTemplateNote, withReachedLeftOut } from "@/lib/broadcastSafety";
 import {
   isContactLimitError,
   showsContactLimitNotice
@@ -158,12 +158,10 @@ export function CreateBroadcastWizard({
       initialTemplateId ||
       ""
   );
-  // The whole audience gets the copy, including people who already got
-  // the paused template: say so, with how many.
-  const alreadySent =
-    chooseNewTemplate && duplicateFrom
-      ? computeBroadcastFunnel(duplicateFrom.stats).sent
-      : 0;
+  // "Send with another template": the copy leaves out everyone the paused
+  // one already reached, and sending it cancels that one (backend 65a5879).
+  const pausedBroadcastId =
+    chooseNewTemplate && duplicateFrom ? duplicateFrom._id : null;
   const [audience, setAudience] = useState<BroadcastAudience>(
     duplicateFrom?.audience
       ? {
@@ -290,11 +288,12 @@ export function CreateBroadcastWizard({
       "broadcast-audience-count",
       debouncedAudience,
       senderId,
-      templateId
+      templateId,
+      pausedBroadcastId
     ],
     queryFn: () =>
       previewBroadcastAudienceCount(
-        debouncedAudience,
+        withReachedLeftOut(debouncedAudience, pausedBroadcastId),
         senderId || undefined,
         templateId || undefined
       ),
@@ -455,7 +454,7 @@ export function CreateBroadcastWizard({
       const created = await createBroadcast({
         name: name.trim(),
         templateId,
-        audience,
+        audience: withReachedLeftOut(audience, pausedBroadcastId),
         components: built.components,
         phoneNumberId: senderId,
         retryOnRecipientEngagementLimit: isMarketing
@@ -626,12 +625,7 @@ export function CreateBroadcastWizard({
                   <p className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                     <Info className="mt-0.5 size-4 shrink-0" />
                     <span>
-                      Choose another template for “{duplicateFrom.name}”. This
-                      goes to everyone in the audience again
-                      {alreadySent > 0
-                        ? `, including the ${formatCount(alreadySent)} ${alreadySent === 1 ? "person" : "people"} who already got “${humanizeTemplateName(duplicateFrom.template?.name || "")}”`
-                        : ""}
-                      .
+                      {anotherTemplateNote(duplicateFrom.name, audienceCount)}
                     </span>
                   </p>
                 )}

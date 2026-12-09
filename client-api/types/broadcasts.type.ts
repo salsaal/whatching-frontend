@@ -51,6 +51,11 @@ export interface BroadcastAudience {
   subscriberIds?: string[];
   campaignSourceIds?: string[];
   optedInOnly?: boolean;
+  /**
+   * "Send with another template" (backend 65a5879): leave out everyone this
+   * paused broadcast already reached (sent, delivered or read).
+   */
+  excludeReachedByBroadcastId?: string;
 }
 
 export interface BroadcastStats {

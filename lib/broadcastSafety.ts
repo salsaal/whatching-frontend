@@ -1,7 +1,10 @@
 // Safe sending, step 2 (backend 81b1193): a broadcast pauses when Meta
 // flags its template, or goes out in waves while the template is yellow.
 
-import type { Broadcast } from "@/client-api/types/broadcasts.type";
+import type {
+  Broadcast,
+  BroadcastAudience
+} from "@/client-api/types/broadcasts.type";
 import { formatCount } from "@/lib/displayFormat";
 
 const clock = new Intl.DateTimeFormat("en-IN", {
@@ -107,3 +110,25 @@ export const TEMPLATE_ALERT_CODES = new Set([
   "TEMPLATE_PAUSED_BY_META",
   "TEMPLATE_QUALITY_LOW"
 ]);
+
+/**
+ * "Send with another template" (owner, 9 Dec; backend 65a5879): the copy
+ * goes only to the people the paused broadcast didn't reach, and sending it
+ * cancels the paused one.
+ */
+export const withReachedLeftOut = (
+  audience: BroadcastAudience,
+  pausedBroadcastId?: string | null
+): BroadcastAudience =>
+  pausedBroadcastId
+    ? { ...audience, excludeReachedByBroadcastId: pausedBroadcastId }
+    : audience;
+
+/** The wizard's note for that copy, with the server's count when it's in. */
+export const anotherTemplateNote = (name: string, count?: number) => {
+  const people =
+    typeof count === "number"
+      ? `the ${formatCount(count)} ${count === 1 ? "person who didn't" : "people who didn't"} get it yet`
+      : "the people who didn't get it yet";
+  return `Choose another template for “${name}”. This goes only to ${people}. “${name}” is cancelled when you send this.`;
+};
