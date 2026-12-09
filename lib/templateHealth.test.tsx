@@ -82,8 +82,9 @@ describe("template health words", () => {
       "Low"
     );
     expect(
-      templateHealthDot({ health: health({ state: "unknown" }) })
-    ).toBeNull();
+      templateHealthDot({ health: health({ state: "unknown" }) }).label
+    ).toBe("Not rated yet");
+    expect(templateHealthDot({}).label).toBe("Not rated yet");
     expect(templateHealthDot({ qualityScore: { score: "RED" } })?.label).toBe(
       "Very low"
     );
@@ -124,5 +125,35 @@ describe("the templates list", () => {
         "Paused by Meta for low engagement. It may resume automatically."
       )
     ).toBeNull();
+  });
+});
+
+describe("the template picker", () => {
+  it("shows every template's rating, with a warning line when low", async () => {
+    const { TemplatePickerList } = await import(
+      "@/components/templates/TemplatePickerList"
+    );
+    render(
+      <TemplatePickerList
+        templates={[
+          template({ templateId: "a", name: "welcome" }),
+          template({
+            templateId: "b",
+            name: "offer",
+            health: health({
+              state: "low",
+              score: "YELLOW",
+              text: "Some people are blocking this template."
+            })
+          })
+        ]}
+        onSelect={() => undefined}
+      />
+    );
+    expect(screen.getByText("Not rated yet")).toBeTruthy();
+    expect(screen.getByText("Low")).toBeTruthy();
+    expect(
+      screen.getByText("Some people are blocking this template.")
+    ).toBeTruthy();
   });
 });

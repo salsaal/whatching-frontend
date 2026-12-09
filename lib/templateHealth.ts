@@ -7,16 +7,17 @@ import type {
   TemplateHealthState
 } from "@/client-api/types/templates.type";
 
+// Always shown, so a template Meta hasn't rated yet says so (owner, 9 Dec).
 export const TEMPLATE_HEALTH_DOTS: Record<
   TemplateHealthState,
-  { dot: string; label: string } | null
+  { dot: string; label: string }
 > = {
   good: { dot: "bg-emerald-500", label: "Good" },
   low: { dot: "bg-amber-500", label: "Low" },
   very_low: { dot: "bg-red-500", label: "Very low" },
   paused: { dot: "bg-red-500", label: "Paused by Meta" },
   disabled: { dot: "bg-red-500", label: "Turned off by Meta" },
-  unknown: null
+  unknown: { dot: "bg-muted-foreground/30", label: "Not rated yet" }
 };
 
 const clock = new Intl.DateTimeFormat("en-IN", {
@@ -63,7 +64,10 @@ export const templateHealthTone = (health?: TemplateHealth | null) =>
     ? "border-amber-200 bg-amber-50 text-amber-900"
     : "border-red-200 bg-red-50 text-red-900";
 
-/** The dot for a template: its health, or the older quality field. */
+/**
+ * The dot for a template: its health, or the older quality field; grey
+ * "Not rated yet" without either.
+ */
 export const templateHealthDot = (
   template: Pick<MessageTemplate, "health" | "qualityScore">
 ) => {
@@ -82,5 +86,5 @@ export const templateHealthDot = (
     return TEMPLATE_HEALTH_DOTS.low;
   if (score.includes("RED") || score === "LOW")
     return TEMPLATE_HEALTH_DOTS.very_low;
-  return null;
+  return TEMPLATE_HEALTH_DOTS.unknown;
 };

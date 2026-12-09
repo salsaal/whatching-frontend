@@ -39,10 +39,11 @@ import {
   TooltipTrigger
 } from "@/components/ui/tooltip";
 import { StoreUseBadge } from "@/components/templates/StoreUseBadge";
+import { TemplateHealthDot } from "@/components/templates/TemplateHealthDot";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { formatLanguage, formatRelative } from "@/lib/displayFormat";
 import { templateStatusHint } from "@/lib/statusPresentation";
-import { templateHealthDot, templateHealthLine } from "@/lib/templateHealth";
+import { templateHealthLine } from "@/lib/templateHealth";
 import { templateRejection } from "@/lib/templateRejection";
 import { cn } from "@/lib/utils";
 import { templateNeedsMedia } from "./templateUtils";
@@ -67,23 +68,6 @@ interface TemplatesTableProps extends TemplateRowActions {
 
 const isDraft = (template: MessageTemplate) =>
   template.source === "draft" || template.status.toUpperCase() === "DRAFT";
-
-/** Green, amber or red: how Meta sees this template (safe sending 1). */
-function QualityDot({ template }: { template: MessageTemplate }) {
-  const tone = templateHealthDot(template);
-  if (!tone) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className={cn("inline-block size-2 shrink-0 rounded-full", tone.dot)}
-          aria-label={`Meta's rating: ${tone.label}`}
-        />
-      </TooltipTrigger>
-      <TooltipContent>Meta&apos;s rating: {tone.label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 /** The plain line under the name when people block or report it. */
 function HealthLine({ template }: { template: MessageTemplate }) {
@@ -117,7 +101,7 @@ function StatusCell({ template }: { template: MessageTemplate }) {
         <TemplateStatusBadge
           status={needsMedia ? "ACTION_REQUIRED" : template.status}
         />
-        <QualityDot template={template} />
+        <TemplateHealthDot template={template} />
       </div>
       {rejectionLine ? (
         <Tooltip>

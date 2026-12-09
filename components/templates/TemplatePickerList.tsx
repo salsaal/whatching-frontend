@@ -13,10 +13,12 @@ import { useMemo, useState } from "react";
 
 import { MessageTemplate } from "@/client-api/types/templates.type";
 import { TemplateCategoryBadge } from "@/components/shared/StatusBadges";
+import { TemplateHealthDot } from "@/components/templates/TemplateHealthDot";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { formatLanguage } from "@/lib/displayFormat";
+import { templateHealthLine } from "@/lib/templateHealth";
 
 export const templateKind = (template: MessageTemplate) => {
   const has = (type: string) =>
@@ -100,6 +102,7 @@ export function TemplatePickerList({
             const kind = templateKind(template);
             const Icon = kind.icon;
             const isSelected = selectedId === template.templateId;
+            const healthLine = templateHealthLine(template.health);
             return (
               <button
                 key={template.templateId}
@@ -123,15 +126,28 @@ export function TemplatePickerList({
                     {template.name}
                   </span>
                 </span>
-                <span className="flex items-center gap-1.5">
+                <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                   <TemplateCategoryBadge category={template.category} />
                   <span className="text-[11px] text-muted-foreground">
                     {kind.label} · {formatLanguage(template.language)}
                   </span>
+                  <TemplateHealthDot template={template} withLabel />
                 </span>
                 <span className="line-clamp-2 text-xs text-muted-foreground">
                   {templateBodyText(template)}
                 </span>
+                {healthLine && (
+                  <span
+                    className={cn(
+                      "text-xs leading-4",
+                      template.health?.state === "low"
+                        ? "text-amber-800"
+                        : "text-red-800"
+                    )}
+                  >
+                    {healthLine}
+                  </span>
+                )}
               </button>
             );
           })}
