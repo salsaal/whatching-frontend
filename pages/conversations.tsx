@@ -134,6 +134,7 @@ import {
   SendTemplateDialog,
   SendTemplateDialogHandle
 } from "@/components/inbox/SendTemplateDialog";
+import { useKeepOpenChat } from "@/hooks/useKeepOpenChat";
 import { useMinWidth } from "@/hooks/useMinWidth";
 import {
   MessageMediaPreview,
@@ -372,8 +373,20 @@ function ConversationsPageContent() {
     });
   }, [conversationsData, page]);
 
+  const { data: contextData } = useQuery({
+    queryKey: ["conversation-context", activeOrganization?._id, selectedId],
+    queryFn: () => getConversationContext(selectedId),
+    enabled: Boolean(activeOrganization?._id && selectedId)
+  });
+
   // The API filters by channel, so every loaded row belongs to this tab.
-  const conversations = loadedConversations;
+  // The open chat stays even once it stops matching a filter (Unread once
+  // it's read), so it doesn't vanish while it's being read.
+  const conversations = useKeepOpenChat(
+    loadedConversations,
+    selectedId,
+    contextData?.data.conversation
+  );
   // From Contacts: the contact's WhatsApp chats, one per number.
   const contactWhatsAppChats = linkedContactId
     ? conversations.filter(
@@ -458,12 +471,6 @@ function ConversationsPageContent() {
       lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
     enabled: Boolean(activeOrganization?._id && selectedId),
     staleTime: 15_000
-  });
-
-  const { data: contextData } = useQuery({
-    queryKey: ["conversation-context", activeOrganization?._id, selectedId],
-    queryFn: () => getConversationContext(selectedId),
-    enabled: Boolean(activeOrganization?._id && selectedId)
   });
 
   const invalidateConversations = async () => {
