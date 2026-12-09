@@ -44,6 +44,12 @@ export interface BroadcastTemplateSummary {
   name: string;
   language: string;
   category: string;
+  /** Where each quick-reply button goes, as saved with the broadcast. */
+  quickReplyRoutes?: Array<{
+    index: number;
+    label: string;
+    triggerKey: string;
+  }>;
 }
 
 export interface BroadcastAudience {
@@ -136,6 +142,13 @@ export interface Broadcast {
   };
   retryOnRecipientEngagementLimit?: boolean;
   safety?: BroadcastSafety | null;
+  /** "Only the first N": set when it starts and picks its people. */
+  partial?: {
+    matched: number;
+    picked: number;
+    order: "active_first" | "random" | string;
+    at: string;
+  } | null;
   /**
    * "Retry after a Meta messaging-limit pause": the server approves each
    * pause at once, for the end of Meta's 24-hour window.
@@ -179,10 +192,27 @@ export interface BroadcastsResponse {
   };
 }
 
+/**
+ * GET /broadcasts/:id: a part send ("the first 2,000 of 4,812") and its
+ * rest, or the rest of another broadcast. Null when neither applies.
+ */
+export interface BroadcastPartSend {
+  /** Matched when it started ("of 4,812"). */
+  matched: number | null;
+  /** Sent to the first N. */
+  picked: number | null;
+  order: "active_first" | "random" | string | null;
+  /** Who the same audience matches now that it didn't include; null once a rest exists. */
+  remaining: number | null;
+  restBroadcast: { id: string; name: string; status: BroadcastStatus } | null;
+  restOf: { id: string; name: string } | null;
+}
+
 export interface BroadcastResponse {
   status: string;
   data: {
     broadcast: Broadcast;
+    partSend?: BroadcastPartSend | null;
     estimatedRecipients?: number | null;
     /** Strings or { code, message } objects, depending on the endpoint. */
     warnings?: Array<string | { code?: string; message?: string }>;

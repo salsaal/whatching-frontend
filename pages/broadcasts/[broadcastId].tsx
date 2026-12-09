@@ -43,6 +43,10 @@ import {
   useResumeTemplatePaused,
   useRetryConsent
 } from "@/components/broadcasts/BroadcastActions";
+import {
+  PartSendStrip,
+  SendRestDialog
+} from "@/components/broadcasts/PartSend";
 import { PermissionGate } from "@/components/common/NoAccess";
 import { BroadcastStatusBadge } from "@/components/shared/StatusBadges";
 import { Button } from "@/components/ui/button";
@@ -254,6 +258,7 @@ function BroadcastDetailsPageContent() {
   const [search, setSearch] = useState("");
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
+  const [isRestOpen, setIsRestOpen] = useState(false);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const recipientsRef = useRef<HTMLDivElement | null>(null);
   const [, setTick] = useState(0);
@@ -568,6 +573,14 @@ function BroadcastDetailsPageContent() {
                   )}
                 </div>
               </div>
+
+              {/* Only the first N: what it went to, and the rest. */}
+              <PartSendStrip
+                broadcast={broadcast}
+                partSend={firstPage?.partSend}
+                canSendRest={Boolean(actions?.canDuplicate)}
+                onSendRest={() => setIsRestOpen(true)}
+              />
 
               {/* Safe sending: paused for its template, or going out in waves. */}
               {isTemplatePaused(broadcast) && (
@@ -983,6 +996,13 @@ function BroadcastDetailsPageContent() {
         )}
       </div>
 
+      {broadcast && (
+        <SendRestDialog
+          broadcast={broadcast}
+          open={isRestOpen}
+          onOpenChange={setIsRestOpen}
+        />
+      )}
       <StartBroadcastDialog
         broadcast={broadcast || null}
         open={isStartOpen}

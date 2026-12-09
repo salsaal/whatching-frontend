@@ -1,5 +1,6 @@
 import {
   AudienceLeftOut,
+  Broadcast,
   BroadcastAudience
 } from "@/client-api/types/broadcasts.type";
 import {
@@ -166,4 +167,41 @@ export const parseCount = (text: string) => {
   if (!/^\d+$/.test(digits)) return undefined;
   const value = Number(digits);
   return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+};
+
+/**
+ * "Send to the rest": the same audience without "only the first N", leaving
+ * out everyone that broadcast included (and, as before, anyone a paused
+ * broadcast it replaced already reached).
+ */
+export const restAudienceOf = (broadcast: Broadcast): BroadcastAudience => {
+  const audience = broadcast.audience;
+  return {
+    mode: audience.mode,
+    ...(audience.mode === "filter" ? { filter: audience.filter || {} } : {}),
+    ...(audience.mode === "tags"
+      ? { tags: audience.tags || [], tagMatch: audience.tagMatch || "any" }
+      : {}),
+    ...(audience.mode === "specific"
+      ? { subscriberIds: (audience.subscriberIds || []).map(String) }
+      : {}),
+    ...(audience.mode === "campaign"
+      ? { campaignSourceIds: audience.campaignSourceIds || [] }
+      : {}),
+    ...(audience.optedInOnly === false ? { optedInOnly: false } : {}),
+    ...(audience.excludeReachedByBroadcastId
+      ? {
+          excludeReachedByBroadcastId: String(
+            audience.excludeReachedByBroadcastId
+          )
+        }
+      : {}),
+    excludeIncludedInBroadcastId: broadcast._id
+  };
+};
+
+/** "Diwali sale (rest)", within the 120-character name limit. */
+export const restName = (name: string) => {
+  const suffix = " (rest)";
+  return `${name.trim().slice(0, 120 - suffix.length)}${suffix}`;
 };
