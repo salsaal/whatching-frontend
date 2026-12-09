@@ -48,6 +48,9 @@ const number = (extra: Partial<WhatsAppPhoneNumber>): WhatsAppPhoneNumber => ({
 
 const numbers: { list: WhatsAppPhoneNumber[] } = { list: [] };
 const setPhoneContactsImport = vi.fn();
+const refreshHealth = vi.fn();
+const changeDisplayName = vi.fn();
+const finishDisplayName = vi.fn();
 const requestCoexistenceContactSync = vi.fn();
 vi.mock("@/client-api/functions/organizations", () => ({
   getWhatsAppPhoneNumbers: () =>
@@ -68,7 +71,10 @@ vi.mock("@/client-api/functions/organizations", () => ({
   deactivateWhatsAppPhoneNumber: vi.fn(),
   replaceWhatsAppPhoneNumber: vi.fn(),
   setDefaultWhatsAppPhoneNumber: vi.fn(),
-  syncWhatsAppPhoneNumbers: vi.fn()
+  syncWhatsAppPhoneNumbers: vi.fn(),
+  refreshWhatsAppNumberHealth: (id: string) => refreshHealth(id),
+  changeWhatsAppDisplayName: (args: unknown) => changeDisplayName(args),
+  finishWhatsAppDisplayName: (args: unknown) => finishDisplayName(args)
 }));
 
 const access = { numbers: true, contacts: true };
@@ -119,6 +125,7 @@ const renderPanel = () =>
 beforeEach(() => {
   access.numbers = true;
   access.contacts = true;
+  refreshHealth.mockResolvedValue({ status: "success", data: {} });
   setPhoneContactsImport.mockResolvedValue({
     status: "success",
     data: { phoneNumber: number({}) }
@@ -350,5 +357,28 @@ describe("a number also used in the WhatsApp Business app", () => {
     expect(screen.queryByRole("switch", { name: LABEL })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Connect again" }));
     expect(onReconnect).toHaveBeenCalled();
+  });
+});
+
+describe("WhatsApp's health for each number", () => {
+  it("reads it again on the visit and says when WhatsApp limits a number", async () => {
+    numbers.list = [
+      number({
+        health: {
+          state: "limited",
+          text: "WhatsApp is limiting this number.",
+          details: ["Too many people blocked your messages this week."]
+        }
+      })
+    ];
+    renderPanel();
+    expect(
+      await screen.findByText("WhatsApp is limiting this number.")
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Too many people blocked your messages this week.")
+    ).toBeTruthy();
+    await waitFor(() => expect(refreshHealth).toHaveBeenCalledWith("n1"));
+    expect(refreshHealth).toHaveBeenCalledTimes(1);
   });
 });

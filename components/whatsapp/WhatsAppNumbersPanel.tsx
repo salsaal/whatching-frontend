@@ -10,6 +10,7 @@ import {
   ShieldAlert
 } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import {
@@ -18,6 +19,7 @@ import {
   getWhatsAppPhoneNumbers,
   replaceWhatsAppPhoneNumber,
   setDefaultWhatsAppPhoneNumber,
+  refreshWhatsAppNumberHealth,
   syncWhatsAppPhoneNumbers
 } from "@/client-api/functions/organizations";
 import { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
@@ -44,6 +46,7 @@ import { useOrganizationStore } from "@/stores/organizationStore";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { describeHealthAlert } from "@/lib/analyticsFormat";
 import { businessAlertLines } from "@/lib/metaAlerts";
+import { numberHealthWarning } from "@/lib/numberHealth";
 import { showsPhoneContactsImport } from "@/lib/phoneContactsImport";
 
 // The backend's name for a flow nobody has named yet.
@@ -149,6 +152,27 @@ export default function WhatsAppNumbersPanel({
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey });
   };
+
+  // Meta's health and name for each active number, read again once per
+  // visit (the server asks Meta at most once a minute per number).
+  const healthCheckedRef = useRef(false);
+  const activeNumberIds = (summary?.phoneNumbers || [])
+    .filter((number) => number.status === "active")
+    .map((number) => number.id)
+    .join(",");
+  useEffect(() => {
+    if (healthCheckedRef.current || !activeNumberIds) return;
+    healthCheckedRef.current = true;
+    void Promise.allSettled(
+      activeNumberIds.split(",").map((id) => refreshWhatsAppNumberHealth(id))
+    ).then((results) => {
+      if (results.some((result) => result.status === "fulfilled")) {
+        void queryClient.invalidateQueries({
+          queryKey: ["whatsapp-phone-numbers", organizationId]
+        });
+      }
+    });
+  }, [activeNumberIds, organizationId, queryClient]);
   const mutationOptions = {
     onSuccess: refresh,
     onError: (error: AxiosError<{ message?: string }>) =>
@@ -327,6 +351,8 @@ export default function WhatsAppNumbersPanel({
             const isAppNumber = Boolean(number.coexistenceEnabled);
             const isUnlinked =
               isAppNumber && number.coexistenceStatus === "disconnected";
+            // WhatsApp limiting or stopping the number, in its words.
+            const health = numberHealthWarning(number);
             return (
               <article
                 key={number.id}
@@ -443,6 +469,23 @@ export default function WhatsAppNumbersPanel({
 
                 {isPaymentBlocked(number) ? (
                   <PaymentBlockedCallout number={number} />
+                ) : health ? (
+                  <div
+                    className={cn(
+                      "mt-3 flex gap-2 rounded-md p-2.5 text-xs overflow-wrap-anywhere",
+                      health.isBlocked
+                        ? "bg-red-50 text-red-900"
+                        : "bg-amber-50 text-amber-900"
+                    )}
+                  >
+                    <ShieldAlert className="size-4 shrink-0" />
+                    <span>
+                      <span className="font-medium">{health.text}</span>
+                      {health.detail && (
+                        <span className="block">{health.detail}</span>
+                      )}
+                    </span>
+                  </div>
                 ) : number.activeAlerts?.length ? (
                   <div className="mt-3 flex gap-2 rounded-md bg-amber-50 p-2.5 text-xs text-amber-800 overflow-wrap-anywhere">
                     <ShieldAlert className="size-4 shrink-0" />

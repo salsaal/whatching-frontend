@@ -235,6 +235,51 @@ export const updateWhatsAppPhoneNumber = async ({
   return res.data;
 };
 
+// Meta's health and display name for one number, read again.
+export const refreshWhatsAppNumberHealth = async (
+  phoneNumberRecordId: string
+): Promise<WhatsAppPhoneNumberResponse> => {
+  const res = await api.get<WhatsAppPhoneNumberResponse>(
+    ORGANIZATION_ENDPOINTS.WHATSAPP_PHONE_NUMBER_HEALTH(phoneNumberRecordId)
+  );
+  return res.data;
+};
+
+// Asks WhatsApp to review a new display name (owner/admin; numbers not on
+// the WhatsApp Business app). Meta's refusal comes back as a plain 400.
+export const changeWhatsAppDisplayName = async ({
+  phoneNumberRecordId,
+  name
+}: {
+  phoneNumberRecordId: string;
+  name: string;
+}): Promise<WhatsAppPhoneNumberResponse> => {
+  const res = await api.post<WhatsAppPhoneNumberResponse>(
+    ORGANIZATION_ENDPOINTS.WHATSAPP_PHONE_NUMBER_DISPLAY_NAME(
+      phoneNumberRecordId
+    ),
+    { name }
+  );
+  return res.data;
+};
+
+// Finishes an approved name with the number's 6-digit PIN (never stored).
+export const finishWhatsAppDisplayName = async ({
+  phoneNumberRecordId,
+  pin
+}: {
+  phoneNumberRecordId: string;
+  pin: string;
+}): Promise<WhatsAppPhoneNumberResponse> => {
+  const res = await api.post<WhatsAppPhoneNumberResponse>(
+    ORGANIZATION_ENDPOINTS.WHATSAPP_PHONE_NUMBER_DISPLAY_NAME_FINISH(
+      phoneNumberRecordId
+    ),
+    { pin }
+  );
+  return res.data;
+};
+
 export const setDefaultWhatsAppPhoneNumber = async (
   phoneNumberRecordId: string
 ): Promise<WhatsAppPhoneNumberResponse> => {

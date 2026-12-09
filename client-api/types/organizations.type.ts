@@ -59,6 +59,38 @@ export interface WhatsAppPhoneNumber {
     createdAt?: string;
     lastTriggeredAt?: string;
   }>;
+  /** Meta's view of whether the number can send (backend 0ea0e5b). */
+  health?: WhatsAppNumberHealth | null;
+  /** The display name customers see, and any change under review. */
+  name?: WhatsAppNumberName | null;
+}
+
+export interface WhatsAppNumberHealth {
+  state: "ok" | "limited" | "blocked" | "unknown";
+  /** "WhatsApp is limiting this number.", or null when it's fine. */
+  text: string | null;
+  /** Meta's own reasons and fixes, in plain sentences. */
+  details: string[];
+  checkedAt?: string | null;
+}
+
+export interface WhatsAppNumberName {
+  /** The approved name customers see. */
+  current: string | null;
+  status: string | null;
+  /** "Approved", "Waiting for WhatsApp's review", "Not approved", … */
+  statusText: string | null;
+  requested: string | null;
+  requestedStatus: "PENDING_REVIEW" | "APPROVED" | "DECLINED" | null;
+  requestedAt?: string | null;
+  /** Approved: finish (enter the PIN) before this date. */
+  finishBy: string | null;
+  /** Approved, but the 14 days to finish passed: ask again. */
+  finishExpired: boolean;
+  /** False for numbers also on the WhatsApp Business app. */
+  canChange: boolean;
+  cannotChangeText: string | null;
+  checkedAt?: string | null;
 }
 
 export type PhoneContactsImportStatus =

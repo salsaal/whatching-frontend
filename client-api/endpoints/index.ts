@@ -40,6 +40,13 @@ export const ORGANIZATION_ENDPOINTS = {
     `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/outbound-readiness`,
   WHATSAPP_OUTBOUND_READINESS_TEST: (phoneNumberRecordId: string) =>
     `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/outbound-readiness/test`,
+  /** Reads Meta's health and name again (at most once a minute). */
+  WHATSAPP_PHONE_NUMBER_HEALTH: (phoneNumberRecordId: string) =>
+    `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/health`,
+  WHATSAPP_PHONE_NUMBER_DISPLAY_NAME: (phoneNumberRecordId: string) =>
+    `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/display-name`,
+  WHATSAPP_PHONE_NUMBER_DISPLAY_NAME_FINISH: (phoneNumberRecordId: string) =>
+    `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/display-name/finish`,
   WHATSAPP_PHONE_NUMBER_SET_DEFAULT: (phoneNumberRecordId: string) =>
     `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/set-default`,
   WHATSAPP_PHONE_NUMBER_ACTIVATE: (phoneNumberRecordId: string) =>
