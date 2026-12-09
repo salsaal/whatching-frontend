@@ -81,7 +81,10 @@ vi.mock("@/client-api/functions/subscribers", () => ({
   updateSubscriber: vi.fn(),
   importSubscribers: vi.fn(),
   updateSubscriberBroadcastEligibility: vi.fn(),
-  getContactLimit: () => api.getContactLimit()
+  getContactLimit: () => api.getContactLimit(),
+  getSubscriberById: () => new Promise(() => undefined),
+  getTagEffects: () =>
+    Promise.resolve({ status: "success", data: { tags: {} } })
 }));
 
 const { default: ContactsPage } = await import("@/pages/contacts");

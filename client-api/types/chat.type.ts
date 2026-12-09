@@ -55,6 +55,17 @@ export interface TagDripEffect {
   paused?: boolean;
 }
 
+/** Tag name → the drips adding it starts or ends (only tags that do). */
+export interface TagEffectsResponse {
+  status: string;
+  data: {
+    tags: Record<
+      string,
+      { startsDrips: TagDripEffect[]; endsDrips: TagDripEffect[] }
+    >;
+  };
+}
+
 export interface UpdateConversationContactPayload {
   /** "" or null removes it. */
   note?: string | null;

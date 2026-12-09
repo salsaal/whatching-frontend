@@ -1,5 +1,6 @@
 import api from "../axiosInstance";
 import { SUBSCRIBER_ENDPOINTS } from "../endpoints";
+import type { TagEffectsResponse } from "../types/chat.type";
 import {
   BulkContactActionPayload,
   BulkContactActionResponse,
@@ -251,4 +252,12 @@ export const refreshInstagramPicture = async (
     data: { profilePictureUrl: string | null; refreshed: boolean };
   }>(SUBSCRIBER_ENDPOINTS.INSTAGRAM_PICTURE_REFRESH(subscriberId));
   return res.data.data;
+};
+
+/** Which drips each tag starts or ends ("Adding 'VIP' starts …"). */
+export const getTagEffects = async (): Promise<TagEffectsResponse> => {
+  const res = await api.get<TagEffectsResponse>(
+    SUBSCRIBER_ENDPOINTS.TAG_EFFECTS
+  );
+  return res.data;
 };

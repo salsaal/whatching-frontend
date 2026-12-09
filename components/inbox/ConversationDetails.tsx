@@ -18,6 +18,7 @@ import type {
   ConversationContextResponse
 } from "@/client-api/types/chat.type";
 import { ContactNoteBox } from "@/components/contacts/ContactNote";
+import { ChatContactTags } from "@/components/inbox/ChatContactTags";
 import { ContactDrips } from "@/components/drips/ContactDrips";
 import { ContactAvatar } from "@/components/inbox/ContactAvatar";
 import {
@@ -256,13 +257,12 @@ export function ConversationDetails({
             </span>
             <span>{formatDateTime(context?.subscriber?.lastInboundAt)}</span>
           </div>
-          <div className="flex flex-wrap gap-1">
-            {(context?.subscriber?.tags || []).map((tag) => (
-              <Badge key={tag} variant="secondary">
-                {tag}
-              </Badge>
-            ))}
-          </div>
+          <ChatContactTags
+            key={conversation._id}
+            conversationId={conversation._id}
+            tags={context?.subscriber?.tags || []}
+            canEdit={can("conversations:reply")}
+          />
           {context?.subscriber?._id &&
             !isInstagramConversation &&
             can("contacts:manage") && (

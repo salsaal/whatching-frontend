@@ -35,7 +35,8 @@ export function TagPicker({
   onCreate,
   trigger,
   align = "start",
-  isCreating = false
+  isCreating = false,
+  hint
 }: {
   tags: Tag[];
   value: string[];
@@ -45,6 +46,8 @@ export function TagPicker({
   trigger: ReactNode;
   align?: "start" | "end";
   isCreating?: boolean;
+  /** A line under a tag, e.g. what adding it does to drips. */
+  hint?: (name: string) => string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -107,6 +110,7 @@ export function TagPicker({
         >
           {shown.map((tag) => {
             const picked = isPicked(tag.name);
+            const tagHint = !picked && hint ? hint(tag.name) : "";
             return (
               <button
                 key={tag.id}
@@ -125,7 +129,14 @@ export function TagPicker({
                 >
                   {picked && <Check className="size-3" />}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{tag.name}</span>
+                  {tagHint && (
+                    <span className="block text-xs text-amber-800">
+                      {tagHint}
+                    </span>
+                  )}
+                </span>
                 {tag.addedByWhatching && <WhatchingTagLabel />}
               </button>
             );

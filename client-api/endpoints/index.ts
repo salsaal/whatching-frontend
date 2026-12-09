@@ -117,6 +117,8 @@ export const SUBSCRIBER_ENDPOINTS = {
   BULK_DELETE: `${ORGANIZATIONS_BASE}/subscribers/bulk-delete`,
   BULK_ACTIONS: `${ORGANIZATIONS_BASE}/subscribers/bulk-actions`,
   CONTACT_LIMIT: `${ORGANIZATIONS_BASE}/subscribers/contact-limit`,
+  /** Which drips each tag starts or ends, for tag pickers. */
+  TAG_EFFECTS: `${ORGANIZATIONS_BASE}/subscribers/tag-effects`,
   EXPORT: `${ORGANIZATIONS_BASE}/subscribers/export`,
   TAGS: `${ORGANIZATIONS_BASE}/tags`,
   TAG_BY_NAME: (tag: string) =>

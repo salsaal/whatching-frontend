@@ -16,6 +16,7 @@ import {
 import type { Subscriber } from "@/client-api/types/subscribers.type";
 import type { Tag } from "@/client-api/types/tags.type";
 import { ContactNoteBox } from "@/components/contacts/ContactNote";
+import { useTagEffectHint } from "@/hooks/useTagEffects";
 import { BroadcastStatusPill } from "@/components/contacts/ContactsList";
 import { TagPicker, WhatchingTagLabel } from "@/components/contacts/TagPicker";
 import { OFFERS_STOPPED_REASON_TEXT } from "@/components/subscribers/OffersStoppedControl";
@@ -130,6 +131,9 @@ export function ContactPanel({
       );
     }
   });
+
+  // "Starts the drip “Welcome series”" under a tag in the picker.
+  const tagHint = useTagEffectHint(open && canManage);
 
   const { data: touchesData } = useQuery({
     queryKey: ["subscriber-campaign-touches", subscriberId],
@@ -309,6 +313,7 @@ export function ContactPanel({
                   onChange={setTags}
                   onCreate={onCreateTag}
                   isCreating={isCreatingTag}
+                  hint={tagHint}
                   trigger={
                     <button
                       type="button"
