@@ -230,6 +230,8 @@ export interface BroadcastListParams {
   status?: string;
   q?: string;
   phoneNumberId?: string;
+  /** Only broadcasts started in the last 180 days (their results are kept). */
+  withResults?: boolean;
 }
 
 export interface StartBroadcastPayload {

@@ -58,7 +58,11 @@ vi.mock("@/client-api/functions/chat", () => ({
 }));
 vi.mock("@/client-api/functions/campaigns", () => ({
   getSubscriberCampaignTouches: () =>
-    Promise.resolve({ data: { campaignSources: [], touches: [] } })
+    Promise.resolve({ data: { campaignSources: [], touches: [] } }),
+  listCampaigns: () => Promise.resolve({ data: { campaigns: [] } })
+}));
+vi.mock("@/client-api/functions/broadcasts", () => ({
+  getAllBroadcasts: () => Promise.resolve({ data: { broadcasts: [] } })
 }));
 
 const api = {
@@ -307,6 +311,35 @@ describe("the Contacts page", () => {
     );
   });
 
+  it("filters from the Filter panel and shows what's on as chips", async () => {
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")]));
+    renderPage();
+    await screen.findAllByText(/447700900101|7700 900101/);
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = await screen.findByRole("dialog");
+    // Sections start closed, saying what they're set to.
+    fireEvent.click(within(panel).getByRole("button", { name: /Activity/ }));
+    fireEvent.click(
+      within(panel).getByRole("radio", { name: "Never messaged" })
+    );
+    await waitFor(() =>
+      expect(api.getAllSubscribers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ activity: "never" })
+      )
+    );
+    fireEvent.click(within(panel).getByRole("button", { name: /^Show/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Filter, 1 on" })).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Never messaged" })
+    );
+    await waitFor(() =>
+      expect(api.getAllSubscribers).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ activity: "never" })
+      )
+    );
+  });
+
   it("asks for a plan before adding contacts", async () => {
     useOrganizationStore.setState({
       activeOrganization: { _id: "org", name: "Linen House", planTier: "none" }
@@ -347,7 +380,6 @@ describe("the Contacts page", () => {
       expect(api.exportContacts).toHaveBeenCalledWith({
         channel: "all",
         q: "",
-        tags: [],
         broadcastEligibility: "all",
         broadcastEligibilityMode: "auto",
         sort: "recent"

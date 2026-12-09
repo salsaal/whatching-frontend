@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Plus,
   Search,
+  SlidersHorizontal,
   Smartphone,
   Upload,
   Users,
@@ -58,6 +59,13 @@ import {
   BulkTagDialog,
   BulkTagMode
 } from "@/components/contacts/BulkBar";
+import {
+  FilterChip,
+  FilterFields,
+  FilterPanel,
+  FilterSection,
+  useFilterSources
+} from "@/components/contacts/ContactFilterPanel";
 import { ContactPanel } from "@/components/contacts/ContactPanel";
 import {
   MakeRoomDialog,
@@ -113,6 +121,14 @@ import {
   IMPORT_SAMPLE_CSV,
   isFiltering
 } from "@/lib/contacts";
+import {
+  clearRule,
+  emptyRules,
+  type FilterRules,
+  ruleChips,
+  rulesToListParams,
+  toggleTagIn
+} from "@/lib/contactFilters";
 import { SET_ASIDE_EXPLAINER } from "@/lib/contactLimit";
 import { formatCount } from "@/lib/displayFormat";
 import { describePermission } from "@/lib/permissions";
@@ -211,26 +227,31 @@ function ContactsPageContent() {
   const [broadcastFilter, setBroadcastFilter] =
     useState<BroadcastFilter>("all");
   const [sort, setSort] = useState<ContactSort>("recent");
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  // The Filter panel's rules; the tag row picks "Has" tags (all of them).
+  const [rules, setRules] = useState<FilterRules>(() => emptyRules("all"));
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   // The sending list, or the set-aside contacts from the line's link.
   const [tab, setTab] = useState<"auto" | "excluded">("auto");
   const filter: ContactFilter = useMemo(
     () => ({
       channel,
       q,
-      tags: selectedTags,
+      ...rulesToListParams(rules),
       broadcastEligibility: tab === "excluded" ? "all" : broadcastFilter,
       broadcastEligibilityMode: tab
     }),
-    [broadcastFilter, channel, q, selectedTags, tab]
+    [broadcastFilter, channel, q, rules, tab]
   );
   const filtering = isFiltering(filter);
+  const clearPanel = () => {
+    setRules(emptyRules("all"));
+    setBroadcastFilter("all");
+  };
   const clearFilters = () => {
     setSearch("");
     setQ("");
     setChannel("all");
-    setBroadcastFilter("all");
-    setSelectedTags([]);
+    clearPanel();
   };
 
   // ---------- selection (cleared whenever the filter changes) ----------
@@ -257,16 +278,7 @@ function ContactsPageContent() {
   } = useInfiniteQuery({
     queryKey: listKey,
     queryFn: ({ pageParam }) =>
-      getAllSubscribers({
-        channel,
-        q,
-        tags: selectedTags,
-        broadcastEligibility: filter.broadcastEligibility,
-        broadcastEligibilityMode: tab,
-        sort,
-        page: pageParam,
-        limit: PAGE_SIZE
-      }),
+      getAllSubscribers({ ...filter, sort, page: pageParam, limit: PAGE_SIZE }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.pagination.page < lastPage.pagination.totalPages
@@ -426,9 +438,15 @@ function ContactsPageContent() {
       toast.success(`Deleted "${tag.name}".`);
       setDeleteTagTarget(null);
       setDeleteTagError("");
-      setSelectedTags((current) =>
-        current.filter((name) => name.toLowerCase() !== tag.name.toLowerCase())
-      );
+      setRules((current) => {
+        const other = (name: string) =>
+          name.toLowerCase() !== tag.name.toLowerCase();
+        return {
+          ...current,
+          tags: current.tags.filter(other),
+          tagsNone: current.tagsNone.filter(other)
+        };
+      });
       refreshContacts();
       // The tag comes off contacts in the background; look again shortly.
       setTimeout(refreshContacts, 4000);
@@ -518,14 +536,7 @@ function ContactsPageContent() {
   const runExport = async () => {
     setIsExporting(true);
     try {
-      const file = await exportContacts({
-        channel,
-        q,
-        tags: selectedTags,
-        broadcastEligibility: filter.broadcastEligibility,
-        broadcastEligibilityMode: tab,
-        sort
-      });
+      const file = await exportContacts({ ...filter, sort });
       downloadBlob(file.blob, file.filename);
       const count = file.total ?? totalMatching;
       toast.success(
@@ -555,11 +566,22 @@ function ContactsPageContent() {
     );
 
   const toggleTag = (name: string) =>
-    setSelectedTags((current) =>
-      current.some((item) => item.toLowerCase() === name.toLowerCase())
-        ? current.filter((item) => item.toLowerCase() !== name.toLowerCase())
-        : [...current, name]
-    );
+    setRules((current) => toggleTagIn(current, "tags", name));
+
+  // ---------- the Filter panel and its chips ----------
+  const filterSources = useFilterSources(rules, isFilterOpen);
+  const showSendingList = tab === "auto";
+  const sendingListChip =
+    showSendingList && broadcastFilter !== "all"
+      ? broadcastFilter === "eligible"
+        ? "Included in broadcasts"
+        : "Left out of broadcasts"
+      : null;
+  const chips = ruleChips(rules, {
+    adName: filterSources.adName,
+    broadcastName: filterSources.broadcastName
+  });
+  const panelCount = chips.length + (sendingListChip ? 1 : 0);
 
   const canAdd = canManageContacts && hasPlan;
   const addButton = canAdd ? (
@@ -771,31 +793,75 @@ function ContactsPageContent() {
                       );
                     })}
                   </div>
-                  {tab === "auto" && (
-                    <Select
-                      value={broadcastFilter}
-                      onValueChange={(value) =>
-                        setBroadcastFilter(value as BroadcastFilter)
-                      }
-                    >
-                      <SelectTrigger
-                        aria-label="Broadcasts"
-                        className="h-9 w-auto bg-white"
+                  <FilterPanel
+                    open={isFilterOpen}
+                    onOpenChange={setIsFilterOpen}
+                    count={isLoading ? undefined : totalMatching}
+                    noun={{ one: "contact", many: "contacts" }}
+                    onClearAll={clearPanel}
+                    canClear={panelCount > 0}
+                    trigger={
+                      <Button
+                        variant="outline"
+                        className="h-9 bg-white"
+                        aria-label={
+                          panelCount ? `Filter, ${panelCount} on` : "Filter"
+                        }
                       >
-                        <span className="text-muted-foreground">
-                          Broadcasts:
-                        </span>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {BROADCAST_FILTERS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+                        <SlidersHorizontal className="size-4" />
+                        Filter
+                        {panelCount > 0 && (
+                          <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
+                            {panelCount}
+                          </span>
+                        )}
+                      </Button>
+                    }
+                  >
+                    <FilterFields
+                      rules={rules}
+                      onChange={setRules}
+                      tags={tags}
+                      ads={filterSources.ads}
+                      broadcasts={filterSources.broadcasts}
+                    >
+                      {showSendingList && (
+                        <FilterSection
+                          title="Sending list"
+                          summary={
+                            BROADCAST_FILTERS.find(
+                              (option) => option.value === broadcastFilter
+                            )?.label || "All"
+                          }
+                          isSet={broadcastFilter !== "all"}
+                        >
+                          <div
+                            role="radiogroup"
+                            aria-label="Sending list"
+                            className="flex flex-wrap gap-1.5"
+                          >
+                            {BROADCAST_FILTERS.map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={broadcastFilter === option.value}
+                                onClick={() => setBroadcastFilter(option.value)}
+                                className={cn(
+                                  "h-8 cursor-pointer rounded-full border px-3 text-xs transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                  broadcastFilter === option.value
+                                    ? "border-primary bg-primary/10 font-medium text-primary"
+                                    : "bg-white hover:border-foreground/30"
+                                )}
+                              >
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
+                        </FilterSection>
+                      )}
+                    </FilterFields>
+                  </FilterPanel>
                   <Select
                     value={sort}
                     onValueChange={(value) => setSort(value as ContactSort)}
@@ -819,7 +885,7 @@ function ContactsPageContent() {
               </div>
               <TagStrip
                 tags={tags}
-                selected={selectedTags}
+                selected={rules.tags}
                 isLoading={isTagsLoading}
                 canManage={canManageTags}
                 onToggle={toggleTag}
@@ -834,19 +900,36 @@ function ContactsPageContent() {
                     : undefined
                 }
               />
-              {filtering && !isLoading && (
-                <p className="text-xs text-muted-foreground">
-                  {formatCount(totalMatching)} matching contact
-                  {totalMatching === 1 ? "" : "s"}
-                  {" · "}
+              {filtering && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {chips.map((chip) => (
+                    <FilterChip
+                      key={chip.key}
+                      label={chip.label}
+                      onRemove={() =>
+                        setRules((current) => clearRule(current, chip.key))
+                      }
+                    />
+                  ))}
+                  {sendingListChip && (
+                    <FilterChip
+                      label={sendingListChip}
+                      onRemove={() => setBroadcastFilter("all")}
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={clearFilters}
-                    className="cursor-pointer font-medium text-primary hover:underline"
+                    className="h-7 cursor-pointer px-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                   >
-                    Clear filters
+                    Clear all
                   </button>
-                </p>
+                  <p className="ml-auto text-xs text-muted-foreground">
+                    {isLoading
+                      ? "Counting…"
+                      : `${formatCount(totalMatching)} matching`}
+                  </p>
+                </div>
               )}
             </section>
 

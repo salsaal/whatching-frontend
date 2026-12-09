@@ -220,10 +220,54 @@ export interface ContactFilter {
   channel?: "all" | "whatsapp" | "instagram";
   /** Contacts with every one of these tags. */
   tags?: string[];
+  /** ...any of these tags. */
+  tagsAny?: string[];
+  /** ...none of these tags. */
+  tagsNone?: string[];
+  /** Came from any of these ads (`campaignSources.sourceId`). */
+  adSourceIds?: string[];
+  /** One broadcast's result; both or neither. */
+  broadcastId?: string;
+  broadcastResult?: BroadcastResultFilter;
+  activity?: ContactActivity;
   q?: string;
   broadcastEligibility?: "all" | "eligible" | "retained_only";
   /** The Contacts tab ("auto") or the Set aside tab ("excluded"). */
   broadcastEligibilityMode?: "all" | "auto" | "excluded";
+}
+
+/**
+ * A broadcast's result, as a filter: got it, read it, got it but didn't
+ * read, didn't get it, or weren't in it.
+ */
+export type BroadcastResultFilter =
+  | "reached"
+  | "read"
+  | "unread"
+  | "failed"
+  | "not_in_it";
+
+/** When they last messaged you. Quiet = messaged before, not since. */
+export type ContactActivity =
+  | "messaged_7"
+  | "messaged_30"
+  | "messaged_90"
+  | "quiet_30"
+  | "quiet_60"
+  | "quiet_90"
+  | "never";
+
+/**
+ * The filter a broadcast or drip audience saves (mode "filter"). Contacts
+ * turns `tags` into `tagsAll` and the broadcast fields into `broadcast`.
+ */
+export interface AudienceFilter {
+  tagsAll?: string[];
+  tagsAny?: string[];
+  tagsNone?: string[];
+  adSourceIds?: string[];
+  broadcast?: { id: string; result: BroadcastResultFilter };
+  activity?: ContactActivity;
 }
 
 export type BulkContactAction =

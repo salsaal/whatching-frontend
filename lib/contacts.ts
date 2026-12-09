@@ -3,7 +3,9 @@
 // list, the export and "all matching" actions share.
 
 import type {
+  BroadcastResultFilter,
   BroadcastStatusState,
+  ContactActivity,
   ContactBroadcastStatus,
   ContactFilter,
   ImportSkipReason,
@@ -171,12 +173,26 @@ export const bulkFilterFrom = (filter: ContactFilter) => {
   const out: {
     channel?: "whatsapp" | "instagram";
     tags?: string[];
+    tagsAny?: string[];
+    tagsNone?: string[];
+    adSourceIds?: string[];
+    broadcastId?: string;
+    broadcastResult?: BroadcastResultFilter;
+    activity?: ContactActivity;
     q?: string;
     broadcastEligibility?: "eligible" | "retained_only";
     broadcastEligibilityMode?: "auto" | "excluded";
   } = {};
   if (filter.channel && filter.channel !== "all") out.channel = filter.channel;
   if (filter.tags?.length) out.tags = filter.tags;
+  if (filter.tagsAny?.length) out.tagsAny = filter.tagsAny;
+  if (filter.tagsNone?.length) out.tagsNone = filter.tagsNone;
+  if (filter.adSourceIds?.length) out.adSourceIds = filter.adSourceIds;
+  if (filter.broadcastId && filter.broadcastResult) {
+    out.broadcastId = filter.broadcastId;
+    out.broadcastResult = filter.broadcastResult;
+  }
+  if (filter.activity) out.activity = filter.activity;
   if (filter.q?.trim()) out.q = filter.q.trim();
   if (filter.broadcastEligibility && filter.broadcastEligibility !== "all") {
     out.broadcastEligibility = filter.broadcastEligibility;

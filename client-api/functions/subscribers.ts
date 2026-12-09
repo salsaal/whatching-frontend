@@ -2,9 +2,11 @@ import api from "../axiosInstance";
 import { SUBSCRIBER_ENDPOINTS } from "../endpoints";
 import type { TagEffectsResponse } from "../types/chat.type";
 import {
+  BroadcastResultFilter,
   BulkContactActionPayload,
   BulkContactActionResponse,
   BulkDeleteSubscribersResponse,
+  ContactActivity,
   ContactLimitResponse,
   ContactSort,
   ImportSubscribersPayload,
@@ -29,6 +31,12 @@ export interface ContactListParams {
   tag?: string;
   /** Contacts with every one of these tags. */
   tags?: string[];
+  tagsAny?: string[];
+  tagsNone?: string[];
+  adSourceIds?: string[];
+  broadcastId?: string;
+  broadcastResult?: BroadcastResultFilter;
+  activity?: ContactActivity;
   broadcastEligibility?: "all" | "eligible" | "retained_only";
   /** The Contacts tab ("auto") or the Set aside tab ("excluded"). */
   broadcastEligibilityMode?: "all" | "auto" | "excluded";
@@ -45,6 +53,18 @@ const contactListQuery = (params: ContactListParams) => ({
   ...(params.q?.trim() ? { q: params.q.trim() } : {}),
   ...(params.tag?.trim() ? { tag: params.tag.trim() } : {}),
   ...(params.tags?.length ? { tags: params.tags.join(",") } : {}),
+  ...(params.tagsAny?.length ? { tagsAny: params.tagsAny.join(",") } : {}),
+  ...(params.tagsNone?.length ? { tagsNone: params.tagsNone.join(",") } : {}),
+  ...(params.adSourceIds?.length
+    ? { adSourceIds: params.adSourceIds.join(",") }
+    : {}),
+  ...(params.broadcastId && params.broadcastResult
+    ? {
+        broadcastId: params.broadcastId,
+        broadcastResult: params.broadcastResult
+      }
+    : {}),
+  ...(params.activity ? { activity: params.activity } : {}),
   ...(params.broadcastEligibility && params.broadcastEligibility !== "all"
     ? { broadcastEligibility: params.broadcastEligibility }
     : {}),
