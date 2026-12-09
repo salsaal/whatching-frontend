@@ -234,7 +234,7 @@ export function SendTemplateDialog({
         setTemplateHeaderMedia(null);
         setSelectedContactId("");
         setTemplateMode("conversation");
-        toast.success("Template queued for delivery.");
+        toast.success("Template sent.");
         await onSent();
       },
       onError: (error: AxiosError<{ message?: string }>) => {
@@ -386,7 +386,7 @@ export function SendTemplateDialog({
 
   const submitTemplate = () => {
     if (!selectedTemplate) {
-      toast.error("Select an approved template first.");
+      toast.error("Choose a template first.");
       return;
     }
     if (!isTemplateForAccount(selectedTemplate, templateSenderWabaId)) {
@@ -395,23 +395,23 @@ export function SendTemplateDialog({
     }
 
     if (templateMode === "contact" && !selectedContact) {
-      toast.error("Select a WhatsApp contact first.");
+      toast.error("Choose who to send it to first.");
       return;
     }
 
     if (!templateRecipientPhone && !templateRecipientSubscriberId) {
       toast.error(
         templateMode === "contact"
-          ? "This contact does not have a WhatsApp phone number."
-          : "This conversation does not have a phone number."
+          ? "This contact has no WhatsApp number."
+          : "This chat has no WhatsApp number to send to."
       );
       return;
     }
     if (!templateSenderPhoneNumberId) {
       toast.error(
         templateMode === "contact"
-          ? "Choose a specific WhatsApp sender number before starting a conversation."
-          : "This legacy conversation is not assigned to a WhatsApp sender number."
+          ? "Choose which of your WhatsApp numbers to send from (at the top of the page)."
+          : "This chat isn't linked to one of your WhatsApp numbers, so a template can't be sent from here."
       );
       return;
     }
@@ -424,7 +424,7 @@ export function SendTemplateDialog({
     }
 
     if (selectedTemplateMediaHeader && isLinkedTemplateMediaLoading) {
-      toast.error("Wait for the linked template media to finish loading.");
+      toast.error("The template's picture or file is still loading.");
       return;
     }
 
@@ -445,7 +445,7 @@ export function SendTemplateDialog({
       (route) => !route.triggerKey || !templateTriggerKeys.has(route.triggerKey)
     );
     if (invalidQuickReplyRoute) {
-      toast.error("Assign every quick reply to an active flow trigger.");
+      toast.error("Choose a flow for each button.");
       return;
     }
 
@@ -516,13 +516,12 @@ export function SendTemplateDialog({
           <DialogHeader>
             <DialogTitle>
               {templateMode === "contact"
-                ? "Start WhatsApp conversation"
-                : "Send approved template"}
+                ? "Start a WhatsApp chat"
+                : "Send a template"}
             </DialogTitle>
             <DialogDescription>
-              Queue a WhatsApp template to{" "}
-              {templateRecipientLabel || "this contact"} without creating a
-              broadcast.
+              Send an approved template to{" "}
+              {templateRecipientLabel || "this contact"}.
             </DialogDescription>
           </DialogHeader>
 
@@ -600,7 +599,7 @@ export function SendTemplateDialog({
                 selectedId={selectedTemplate?.templateId}
                 isLoading={isTemplatesLoading}
                 onSelect={(template) => handleTemplateChange(template._id)}
-                emptyText="No approved templates found. Sync or create templates first."
+                emptyText="No approved templates for this number yet."
               />
             </div>
 
@@ -623,8 +622,8 @@ export function SendTemplateDialog({
                           </p>
                           <p className="text-xs text-muted-foreground">
                             {linkedTemplateMediaId
-                              ? "Linked template media will be used unless you replace it."
-                              : "Select media from your media library for this send."}
+                              ? "The template's own picture or file is used unless you change it."
+                              : "Choose a picture or file for this send."}
                           </p>
                         </div>
                         <div className="flex shrink-0 gap-1.5">
@@ -743,10 +742,10 @@ export function SendTemplateDialog({
                   {selectedTemplateQuickReplies.length ? (
                     <div className="mt-4 space-y-3 border-t pt-4">
                       <div>
-                        <Label>Quick reply triggers</Label>
+                        <Label>What each button does</Label>
                         <p className="text-sm text-muted-foreground">
-                          Choose the active flow trigger to run when the user
-                          taps each quick reply.
+                          Choose the flow that starts when the customer taps
+                          each button.
                         </p>
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
@@ -756,12 +755,7 @@ export function SendTemplateDialog({
                               key={`${button.text}-${index}`}
                               className="space-y-2"
                             >
-                              <Label>
-                                {button.text}{" "}
-                                <span className="text-muted-foreground">
-                                  index {index}
-                                </span>
-                              </Label>
+                              <Label>{button.text}</Label>
                               <Select
                                 value={
                                   templateButtonPayloads[String(index)] || ""
@@ -778,14 +772,14 @@ export function SendTemplateDialog({
                                   <SelectValue
                                     placeholder={
                                       !can("broadcasts:manage")
-                                        ? "You need Broadcasts access to route quick replies"
+                                        ? "You need Broadcasts access to choose flows for buttons"
                                         : isNoPublishedFlowError(
                                               templateTriggersError
                                             )
                                           ? NO_PUBLISHED_FLOW_MESSAGE
                                           : templateSenderPhoneNumberId
-                                            ? "Choose flow trigger"
-                                            : "Select sender first"
+                                            ? "Choose a flow"
+                                            : "Choose a number first"
                                     }
                                   />
                                 </SelectTrigger>
@@ -816,7 +810,7 @@ export function SendTemplateDialog({
           <DialogFooter className="items-center">
             {(templateMode === "contact" || !replyWindow?.isOpen) && (
               <p className="mr-auto text-xs text-muted-foreground">
-                Template · outside the 24-hour window
+                Templates can be sent any time, even after 24 hours.
               </p>
             )}
             <Button

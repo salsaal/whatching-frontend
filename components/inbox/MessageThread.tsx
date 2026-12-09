@@ -110,7 +110,7 @@ export function MessageThread({
               <p className="py-2 text-center text-xs text-muted-foreground">
                 {chatIsAppNumber
                   ? "Earlier messages stay in the WhatsApp Business app."
-                  : "Conversation start reached."}
+                  : "This is the start of the chat."}
               </p>
             )}
             {threadMessages.map((message, index) => {

@@ -850,12 +850,13 @@ function ConversationsPageContent() {
     mutationFn: assignConversation,
     meta: { showToast: false },
     onSuccess: async () => {
-      toast.success("Conversation assignment updated.");
+      toast.success("Assignment changed.");
       await invalidateConversations();
     },
     onError: (error: AxiosError<{ message?: string }>) => {
       toast.error(
-        error.response?.data?.message || "Conversation could not be reassigned."
+        error.response?.data?.message ||
+          "The chat could not be assigned. Try again."
       );
     }
   });
@@ -865,13 +866,13 @@ function ConversationsPageContent() {
       mutationFn: updateConversationStatus,
       meta: { showToast: false },
       onSuccess: async () => {
-        toast.success("Conversation status updated.");
+        toast.success("Status changed.");
         await invalidateConversations();
       },
       onError: (error: AxiosError<{ message?: string }>) => {
         toast.error(
           error.response?.data?.message ||
-            "Conversation status could not be updated."
+            "The status could not be changed. Try again."
         );
       }
     });
@@ -880,7 +881,7 @@ function ConversationsPageContent() {
     mutationFn: resumeConversationBot,
     meta: { showToast: false },
     onSuccess: async () => {
-      toast.success("The bot is handling this conversation again.");
+      toast.success("The bot is replying in this chat again.");
       await invalidateConversations();
     },
     onError: (error: AxiosError<{ message?: string }>) => {
@@ -1038,7 +1039,7 @@ function ConversationsPageContent() {
       contextData?.data.subscriber?._id ||
       contextConversation?.subscriberId?._id;
     if (!subscriberId) {
-      toast.error("Subscriber record is not loaded yet.");
+      toast.error("The contact is still loading. Try again in a moment.");
       return;
     }
     updateContactMutate({
