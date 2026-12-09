@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import {
   CheckCircle2,
+  ExternalLink,
   Loader2,
   MessageCircle,
   Smartphone,
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { describeHealthAlert } from "@/lib/analyticsFormat";
+import { businessAlertLines } from "@/lib/metaAlerts";
 import { showsPhoneContactsImport } from "@/lib/phoneContactsImport";
 
 // The backend's name for a flow nobody has named yet.
@@ -124,6 +126,9 @@ export default function WhatsAppNumbersPanel({
   const subscriptionStatus = useOrganizationStore(
     (state) => state.activeOrganization?.subscriptionStatus
   );
+  const businessAlerts = useOrganizationStore(
+    (state) => state.activeOrganization?.metaConfig?.activeAlerts
+  );
   const canSelfDeactivate = !["active", "trialing"].includes(
     subscriptionStatus || ""
   );
@@ -135,6 +140,11 @@ export default function WhatsAppNumbersPanel({
     refetchOnMount: "always"
   });
   const summary = data?.data;
+  const alertLines = businessAlertLines(
+    businessAlerts,
+    summary?.phoneNumbers,
+    isPaymentBlocked
+  );
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey });
@@ -256,6 +266,49 @@ export default function WhatsAppNumbersPanel({
           )}
         </div>
       </div>
+
+      {/* Meta's warnings for the whole account, as on Analytics. */}
+      {!isLoading && alertLines.length > 0 && (
+        <ul aria-label="WhatsApp warnings" className="mt-5 space-y-2">
+          {alertLines.map((line) => (
+            <li
+              key={line.key}
+              className={cn(
+                "flex flex-col gap-2 rounded-md border p-3 text-sm sm:flex-row sm:items-center",
+                line.isCritical
+                  ? "border-red-200 bg-red-50 text-red-900"
+                  : "border-amber-200 bg-amber-50 text-amber-900"
+              )}
+            >
+              <ShieldAlert className="hidden size-4 shrink-0 sm:block" />
+              <p className="min-w-0 flex-1 overflow-wrap-anywhere">
+                {line.text}
+              </p>
+              {line.action?.kind === "reconnect" && onReconnect ? (
+                <Button
+                  size="sm"
+                  className="shrink-0 self-start sm:self-auto"
+                  onClick={onReconnect}
+                >
+                  {line.action.label}
+                </Button>
+              ) : line.action?.kind === "link" ? (
+                <Button
+                  asChild
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0 self-start bg-white sm:self-auto"
+                >
+                  <a href={line.action.href} target="_blank" rel="noreferrer">
+                    {line.action.label}
+                    <ExternalLink className="size-4" />
+                  </a>
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {isLoading ? (
         <ListLoadingSkeleton className="mt-5" rows={2} />

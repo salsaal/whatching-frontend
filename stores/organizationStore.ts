@@ -16,6 +16,13 @@ export interface OrganizationMetaConfig {
   adAccountId?: string;
   adAccountName?: string;
   lastAdAccountDisconnectedAt?: string;
+  /** Meta's warnings for the whole business account. */
+  activeAlerts?: Array<{
+    code: string;
+    severity?: "info" | "warning" | "critical" | string;
+    message?: string;
+    lastTriggeredAt?: string;
+  }>;
 }
 
 export interface OrganizationUsage {
