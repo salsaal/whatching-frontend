@@ -137,6 +137,15 @@ import {
 import { useKeepOpenChat } from "@/hooks/useKeepOpenChat";
 import { useMinWidth } from "@/hooks/useMinWidth";
 import {
+  INBOX_LIST_KEY,
+  INBOX_LIST_PAGE_SIZE,
+  INBOX_LIST_REFRESH_MS,
+  InboxListData,
+  flattenConversationPages,
+  nextConversationPage,
+  updateConversationRows
+} from "@/lib/inboxList";
+import {
   MessageMediaPreview,
   ReplyContext,
   getMessageMetaId,
@@ -195,10 +204,6 @@ function ConversationsPageContent() {
   const [assignedTo, setAssignedTo] = useState("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pendingEscalation, setPendingEscalation] = useState(false);
-  const [page, setPage] = useState(1);
-  const [loadedConversations, setLoadedConversations] = useState<
-    Conversation[]
-  >([]);
   const [selectedId, setSelectedId] = useState("");
   const [replyTarget, setReplyTarget] = useState<ChatMessage | null>(null);
   const [previewMedia, setPreviewMedia] = useState<MessageMediaPreview | null>(
@@ -279,10 +284,9 @@ function ConversationsPageContent() {
     ]
   );
 
-  const queryParams = useMemo(
+  const listParams = useMemo(
     () => ({
-      page,
-      limit: 20,
+      limit: INBOX_LIST_PAGE_SIZE,
       search,
       channel,
       status,
@@ -299,7 +303,6 @@ function ConversationsPageContent() {
       pendingEscalation
     }),
     [
-      page,
       search,
       channel,
       status,
@@ -334,44 +337,57 @@ function ConversationsPageContent() {
     enabled: Boolean(activeOrganization?._id) && can("team:view")
   });
 
+  // Pages load as the list scrolls, and stay on screen while the next one
+  // loads. A refresh reloads every loaded page, so the top stays current.
   const {
-    data: conversationsData,
+    data: conversationPages,
     isFetching: isConversationsFetching,
+    isFetchingNextPage: isFetchingMoreConversations,
     isLoading: isConversationsLoading,
-    isError: isConversationsError
-  } = useQuery({
-    queryKey: ["conversations", activeOrganization?._id, queryParams],
-    queryFn: () => getConversations(queryParams),
+    isError: isConversationsError,
+    hasNextPage: hasMoreConversations,
+    fetchNextPage: fetchMoreConversations
+  } = useInfiniteQuery({
+    queryKey: [
+      "conversations",
+      activeOrganization?._id,
+      INBOX_LIST_KEY,
+      listParams
+    ],
+    queryFn: ({ pageParam }) =>
+      getConversations({ ...listParams, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: nextConversationPage,
     enabled: Boolean(activeOrganization?._id),
     staleTime: 30_000
   });
+  const loadedConversations = useMemo(
+    () => flattenConversationPages(conversationPages),
+    [conversationPages]
+  );
+  /** Changes loaded rows in place (null drops one), before the server says so. */
+  const updateListRows = useCallback(
+    (update: (conversation: Conversation) => Conversation | null) =>
+      queryClient.setQueriesData<InboxListData>(
+        {
+          queryKey: ["conversations", activeOrganization?._id, INBOX_LIST_KEY]
+        },
+        (current) => updateConversationRows(current, update)
+      ),
+    [activeOrganization?._id, queryClient]
+  );
 
   useEffect(() => {
-    setPage(1);
     setSelectedId("");
     setIsSelectionDeliberate(false);
-    setLoadedConversations([]);
   }, [filterKey]);
 
+  // Counts are the same on every page; keep the last ones while the next
+  // filter loads so the badges don't flicker.
+  const firstPageSummary = conversationPages?.pages[0]?.data.summary;
   useEffect(() => {
-    // Counts are the same on every page; keep the last ones while the next
-    // filter loads so the badges don't flicker.
-    if (conversationsData?.data.summary) {
-      setListSummary(conversationsData.data.summary);
-    }
-    const nextPageConversations = conversationsData?.data.conversations || [];
-    setLoadedConversations((current) => {
-      if (page === 1) return nextPageConversations;
-
-      const byId = new Map(
-        current.map((conversation) => [conversation._id, conversation])
-      );
-      nextPageConversations.forEach((conversation) => {
-        byId.set(conversation._id, conversation);
-      });
-      return Array.from(byId.values());
-    });
-  }, [conversationsData, page]);
+    if (firstPageSummary) setListSummary(firstPageSummary);
+  }, [firstPageSummary]);
 
   const { data: contextData } = useQuery({
     queryKey: ["conversation-context", activeOrganization?._id, selectedId],
@@ -429,27 +445,25 @@ function ConversationsPageContent() {
     selectedId
   ]);
 
-  const currentConversationPage = conversationsData?.pagination.page || page;
-  const totalConversationPages = conversationsData?.pagination.totalPages || 1;
-  const hasMoreConversations = currentConversationPage < totalConversationPages;
-
+  // The next page starts loading a screen before the end of the list. While
+  // a refresh runs it waits; the observer is made again after it, and fires
+  // at once if the end is still near.
   useEffect(() => {
     const sentinel = listEndRef.current;
     const root = listScrollRef.current;
-    if (!sentinel || !root || !hasMoreConversations) return;
+    if (!sentinel || !root || !hasMoreConversations || isConversationsFetching)
+      return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && !isConversationsFetching) {
-          setPage((value) => value + 1);
-        }
+        if (entry.isIntersecting) void fetchMoreConversations();
       },
-      { root, rootMargin: "160px 0px" }
+      { root, rootMargin: "0px 0px 100% 0px" }
     );
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMoreConversations, isConversationsFetching]);
+  }, [fetchMoreConversations, hasMoreConversations, isConversationsFetching]);
 
   const {
     data: messagesData,
@@ -520,30 +534,53 @@ function ConversationsPageContent() {
     if (!orgId || !socket) return;
     socketRef.current = socket;
 
+    // The list refreshes at most once a second, however many chats are busy
+    // (a broadcast updates hundreds at once); rows already loaded change in
+    // place from each update, so previews and badges don't wait for it.
+    const scheduleListRefresh = () => {
+      if (realtimeTimersRef.current.list) return;
+      realtimeTimersRef.current.list = setTimeout(() => {
+        delete realtimeTimersRef.current.list;
+        queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        queryClient.invalidateQueries({ queryKey: ["chat-bootstrap"] });
+      }, INBOX_LIST_REFRESH_MS);
+    };
+    // The open chat's messages and details, a moment after its last update.
+    const pendingChatRefresh: Record<
+      string,
+      { messages: boolean; context: boolean }
+    > = {};
     const scheduleRealtimeRefresh = (
       conversationId?: string,
       options: { messages?: boolean; context?: boolean } = {}
     ) => {
-      const key = conversationId || "list";
+      scheduleListRefresh();
+      if (!conversationId || conversationId !== selectedIdRef.current) return;
+      const pending = (pendingChatRefresh[conversationId] ||= {
+        messages: false,
+        context: false
+      });
+      pending.messages ||= options.messages !== false;
+      pending.context ||= Boolean(options.context);
+      const key = `chat:${conversationId}`;
       if (realtimeTimersRef.current[key]) {
         clearTimeout(realtimeTimersRef.current[key]);
       }
       realtimeTimersRef.current[key] = setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: ["conversations"] });
-        queryClient.invalidateQueries({ queryKey: ["chat-bootstrap"] });
-        if (conversationId && conversationId === selectedIdRef.current) {
-          if (options.messages !== false) {
-            queryClient.invalidateQueries({
-              queryKey: ["conversation-messages", orgId, conversationId]
-            });
-          }
-          if (options.context) {
-            queryClient.invalidateQueries({
-              queryKey: ["conversation-context", orgId, conversationId]
-            });
-          }
-        }
         delete realtimeTimersRef.current[key];
+        const { messages, context } = pending;
+        delete pendingChatRefresh[conversationId];
+        if (conversationId !== selectedIdRef.current) return;
+        if (messages) {
+          queryClient.invalidateQueries({
+            queryKey: ["conversation-messages", orgId, conversationId]
+          });
+        }
+        if (context) {
+          queryClient.invalidateQueries({
+            queryKey: ["conversation-context", orgId, conversationId]
+          });
+        }
       }, 300);
     };
 
@@ -568,11 +605,18 @@ function ConversationsPageContent() {
     };
     const refreshConversation =
       (options: { messages?: boolean; context?: boolean }) =>
-      (payload: { conversation?: Conversation; conversationId?: string }) =>
+      (payload: { conversation?: Conversation; conversationId?: string }) => {
+        if (payload.conversation?._id) {
+          const conversation = payload.conversation;
+          updateListRows((row) =>
+            row._id === conversation._id ? conversation : row
+          );
+        }
         scheduleRealtimeRefresh(
           payload.conversationId || payload.conversation?._id,
           options
         );
+      };
 
     const handleMessageCreated = (payload: {
       conversationId?: string;
@@ -693,7 +737,7 @@ function ConversationsPageContent() {
       }
       socketRef.current = null;
     };
-  }, [activeOrganization?._id, queryClient, sharedSocket]);
+  }, [activeOrganization?._id, queryClient, sharedSocket, updateListRows]);
 
   useEffect(() => {
     const orgId = activeOrganization?._id;
@@ -732,19 +776,17 @@ function ConversationsPageContent() {
   // it (see useChatReadMarker). The row and the nav badge clear at once.
   const markReadNow = useCallback(
     (conversationId: string) => {
-      setLoadedConversations((current) =>
-        current.map((conversation) =>
-          conversation._id === conversationId && conversation.unreadCount > 0
-            ? { ...conversation, unreadCount: 0 }
-            : conversation
-        )
+      updateListRows((conversation) =>
+        conversation._id === conversationId && conversation.unreadCount > 0
+          ? { ...conversation, unreadCount: 0 }
+          : conversation
       );
       if (activeOrganization?._id) {
         markChatReadInBadge(activeOrganization._id, conversationId);
       }
       markRead(conversationId);
     },
-    [activeOrganization?._id, markChatReadInBadge, markRead]
+    [activeOrganization?._id, markChatReadInBadge, markRead, updateListRows]
   );
 
   const requestMarkRead = useChatReadMarker({
@@ -853,6 +895,9 @@ function ConversationsPageContent() {
                 }
               }
             : current
+      );
+      updateListRows((conversation) =>
+        conversation._id === conversationId ? null : conversation
       );
       if (selectedIdRef.current === conversationId) {
         setSelectedId("");
@@ -1064,7 +1109,6 @@ function ConversationsPageContent() {
         value={status}
         onValueChange={(value) => {
           setStatus(value as ConversationStatus | "all");
-          setPage(1);
         }}
       >
         <SelectTrigger className={cn("h-10", stacked ? "w-full" : "w-[150px]")}>
@@ -1091,7 +1135,6 @@ function ConversationsPageContent() {
         value={mode}
         onValueChange={(value) => {
           setMode(value as ConversationMode | "all");
-          setPage(1);
         }}
       >
         <SelectTrigger className={cn("h-10", stacked ? "w-full" : "w-[160px]")}>
@@ -1110,7 +1153,6 @@ function ConversationsPageContent() {
         value={assignedTo}
         onValueChange={(value) => {
           setAssignedTo(value);
-          setPage(1);
         }}
       >
         <SelectTrigger className={cn("h-10", stacked ? "w-full" : "w-[170px]")}>
@@ -1133,7 +1175,6 @@ function ConversationsPageContent() {
           variant={unreadOnly ? "default" : "outline"}
           onClick={() => {
             setUnreadOnly((value) => !value);
-            setPage(1);
           }}
         >
           Unread
@@ -1146,7 +1187,6 @@ function ConversationsPageContent() {
           title={STATUS_DESCRIPTIONS.pending}
           onClick={() => {
             setPendingEscalation((value) => !value);
-            setPage(1);
           }}
         >
           Escalations
@@ -1214,7 +1254,6 @@ function ConversationsPageContent() {
                   type="button"
                   onClick={() => {
                     setChannel(option.value);
-                    setPage(1);
                   }}
                   className={cn(
                     "flex cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-medium text-muted-foreground transition",
@@ -1263,7 +1302,6 @@ function ConversationsPageContent() {
                   placeholder="Search name, number or @handle"
                   onChange={(event) => {
                     setSearch(event.target.value);
-                    setPage(1);
                   }}
                 />
               </div>
@@ -1326,9 +1364,13 @@ function ConversationsPageContent() {
                 </div>
               )}
               <div ref={listEndRef} className="h-px" />
-              {isConversationsFetching && page > 1 && (
-                <div className="border-t p-3">
-                  <Skeleton className="h-16 rounded-lg" />
+              {isFetchingMoreConversations && (
+                <div
+                  className="space-y-2 border-t p-3"
+                  aria-label="Loading more conversations"
+                >
+                  <Skeleton className="h-14 rounded-lg" />
+                  <Skeleton className="h-14 rounded-lg" />
                 </div>
               )}
             </div>
