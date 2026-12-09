@@ -139,3 +139,31 @@ export const leftOutLine = (leftOut?: AudienceLeftOut | null) => {
     .map(([count, words]) => `${formatCount(count)} ${words}`)
     .join(" · ")}`;
 };
+
+type PreviewWarning =
+  | string
+  | { code?: string; message?: string; limit?: number };
+
+/** The server's "above the daily limit" warning (it carries the limit). */
+export const isDailyLimitWarning = (warning: unknown) =>
+  typeof warning === "object" &&
+  warning !== null &&
+  (warning as { code?: string }).code === "META_LIMIT_EXCEEDED_WARNING";
+
+/** The daily new-chat limit, when this send goes past it. */
+export const dailyLimitOf = (warnings?: PreviewWarning[] | null) => {
+  const warning = (warnings || []).find(isDailyLimitWarning) as
+    | { limit?: number }
+    | undefined;
+  return typeof warning?.limit === "number" && warning.limit > 0
+    ? warning.limit
+    : undefined;
+};
+
+/** "2,000" or "2000" → 2000; anything else (or 0) → undefined. */
+export const parseCount = (text: string) => {
+  const digits = text.replace(/[,\s]/g, "");
+  if (!/^\d+$/.test(digits)) return undefined;
+  const value = Number(digits);
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+};

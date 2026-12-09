@@ -88,7 +88,9 @@ export interface AudiencePreview {
   sendingNow?: number;
   leftOut?: AudienceLeftOut;
   /** Messaging-limit and safe-sending lines, as at draft creation. */
-  warnings?: Array<string | { code?: string; message?: string }>;
+  warnings?: Array<
+    string | { code?: string; message?: string; limit?: number }
+  >;
 }
 
 export interface BroadcastStats {

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dailyLimitOf,
   describeAudience,
   editableAudience,
   EMPTY_AUDIENCE,
   hasAudienceSelection,
-  leftOutLine
+  isDailyLimitWarning,
+  leftOutLine,
+  parseCount
 } from "@/lib/broadcastAudience";
 
 describe("broadcast audiences", () => {
@@ -68,5 +71,26 @@ describe("broadcast audiences", () => {
     expect(leftOutLine({ noPlan: 1, noNumber: 0 })).toBe(
       "1 left out: 1 not in your sending list"
     );
+  });
+
+  it("reads the daily limit from the server's warning", () => {
+    const warning = {
+      code: "META_LIMIT_EXCEEDED_WARNING",
+      message: "This broadcast targets 4812 recipients…",
+      limit: 2000
+    };
+    expect(isDailyLimitWarning(warning)).toBe(true);
+    expect(isDailyLimitWarning("A plain line")).toBe(false);
+    expect(dailyLimitOf(["A plain line", warning])).toBe(2000);
+    expect(dailyLimitOf([{ code: "TEMPLATE_HEALTH" }])).toBeUndefined();
+    expect(dailyLimitOf(undefined)).toBeUndefined();
+  });
+
+  it("reads how many people from what's typed", () => {
+    expect(parseCount("2,000")).toBe(2000);
+    expect(parseCount(" 150 ")).toBe(150);
+    expect(parseCount("")).toBeUndefined();
+    expect(parseCount("0")).toBeUndefined();
+    expect(parseCount("2k")).toBeUndefined();
   });
 });

@@ -75,10 +75,13 @@ import {
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useLiveFlows } from "@/hooks/useLiveFlows";
 import {
+  dailyLimitOf,
   describeAudience,
   editableAudience,
   hasAudienceSelection,
+  isDailyLimitWarning,
   leftOutLine,
+  parseCount,
   warningText
 } from "@/lib/broadcastAudience";
 import {
@@ -171,6 +174,22 @@ export function CreateBroadcastWizard({
   const [audience, setAudience] = useState<BroadcastAudience>(() =>
     editableAudience(duplicateFrom?.audience)
   );
+  // How many: everyone, or only the first N (a duplicate keeps its N).
+  const [howMany, setHowMany] = useState<"all" | "first">(
+    duplicateFrom?.audience?.limit ? "first" : "all"
+  );
+  const [firstText, setFirstText] = useState(
+    duplicateFrom?.audience?.limit ? String(duplicateFrom.audience.limit) : ""
+  );
+  const firstCount = parseCount(firstText);
+  // What's previewed and saved: the limit only when "Only the first" has a
+  // number, and never for specific people.
+  const sendAudience = useMemo<BroadcastAudience>(() => {
+    const rest = { ...audience, limit: undefined, order: undefined };
+    return howMany === "first" && firstCount && audience.mode !== "specific"
+      ? { ...rest, limit: firstCount, order: "active_first" }
+      : rest;
+  }, [audience, firstCount, howMany]);
   const [mappings, setMappings] = useState<Record<string, VariableMapping>>({});
   const [routePicks, setRoutePicks] = useState<Record<number, string>>({});
   // On by default; a duplicate keeps the original's choice.
@@ -265,11 +284,11 @@ export function CreateBroadcastWizard({
   const { contacts } = audienceSources;
 
   // Audience count, debounced so ticking several boxes doesn't spam it.
-  const [debouncedAudience, setDebouncedAudience] = useState(audience);
+  const [debouncedAudience, setDebouncedAudience] = useState(sendAudience);
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedAudience(audience), 400);
+    const timer = setTimeout(() => setDebouncedAudience(sendAudience), 400);
     return () => clearTimeout(timer);
-  }, [audience]);
+  }, [sendAudience]);
   const isAudienceReady = hasAudienceSelection(audience);
   const { data: countData, isFetching: isCounting } = useQuery({
     // With the sender, the backend also returns its messaging-limit warning;
@@ -297,6 +316,15 @@ export function CreateBroadcastWizard({
   const audienceLeftOut = isAudienceReady
     ? leftOutLine(countData?.data?.leftOut)
     : "";
+  // Past WhatsApp's daily limit it pauses and carries on by itself; said in
+  // one plain line instead of the server's longer warning.
+  const dailyLimit = isAudienceReady
+    ? dailyLimitOf(countData?.data?.warnings)
+    : undefined;
+  const showHowMany =
+    audience.mode !== "specific" &&
+    isAudienceReady &&
+    (howMany === "first" || (audienceCount ?? 0) > 1);
 
   // A few real contacts to preview personalised values with.
   const previewFilter =
@@ -387,7 +415,10 @@ export function CreateBroadcastWizard({
     (slot) => !isMappingComplete(mappings[slot.id])
   );
   const audienceWarnings = isAudienceReady
-    ? (countData?.data?.warnings || []).map(warningText).filter(Boolean)
+    ? (countData?.data?.warnings || [])
+        .filter((warning) => !isDailyLimitWarning(warning))
+        .map(warningText)
+        .filter(Boolean)
     : [];
   // Above Send: the same lines, less the template's health (said there).
   const reviewWarnings = isAudienceReady
@@ -396,7 +427,7 @@ export function CreateBroadcastWizard({
           (warning) =>
             !(
               typeof warning === "object" && warning?.code === "TEMPLATE_HEALTH"
-            )
+            ) && !isDailyLimitWarning(warning)
         )
         .map(warningText)
         .filter(Boolean)
@@ -417,6 +448,11 @@ export function CreateBroadcastWizard({
           ? "Choose at least one filter, or send to everyone."
           : "Choose who receives this.";
       if (audienceCount === 0) return "No contacts match this audience.";
+      if (showHowMany && howMany === "first") {
+        if (!firstCount) return "Say how many people get it.";
+        if (typeof audienceCount === "number" && firstCount >= audienceCount)
+          return "That's everyone. Choose Everyone, or a smaller number.";
+      }
       return "";
     }
     if (index === 2) {
@@ -455,7 +491,7 @@ export function CreateBroadcastWizard({
       const created = await createBroadcast({
         name: name.trim(),
         templateId,
-        audience: withReachedLeftOut(audience, pausedBroadcastId),
+        audience: withReachedLeftOut(sendAudience, pausedBroadcastId),
         components: built.components,
         phoneNumberId: senderId,
         retryOnRecipientEngagementLimit: isMarketing
@@ -722,6 +758,93 @@ export function CreateBroadcastWizard({
                   </div>
                 </section>
 
+                {showHowMany && (
+                  <section className="space-y-2 border-t pt-5">
+                    <h3 className="text-sm font-semibold">How many</h3>
+                    <div
+                      role="radiogroup"
+                      aria-label="How many"
+                      className="space-y-2"
+                    >
+                      <label
+                        className={cn(
+                          "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-white px-3.5 text-sm",
+                          howMany === "all" && "border-primary bg-primary/5"
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="broadcast-how-many"
+                          checked={howMany === "all"}
+                          onChange={() => setHowMany("all")}
+                          className="size-4 accent-primary"
+                        />
+                        <span className="flex-1">Everyone</span>
+                        {typeof audienceCount === "number" && (
+                          <span className="text-muted-foreground">
+                            {formatCount(audienceCount)}
+                          </span>
+                        )}
+                      </label>
+                      <div
+                        className={cn(
+                          "flex gap-3 rounded-lg border bg-white px-3.5 py-2.5 text-sm",
+                          howMany === "first" && "border-primary bg-primary/5"
+                        )}
+                      >
+                        <input
+                          id="broadcast-first-n"
+                          type="radio"
+                          name="broadcast-how-many"
+                          checked={howMany === "first"}
+                          onChange={() => {
+                            setHowMany("first");
+                            if (!firstText && dailyLimit)
+                              setFirstText(formatCount(dailyLimit));
+                          }}
+                          className="mt-2 size-4 accent-primary"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label
+                              htmlFor="broadcast-first-n"
+                              className="cursor-pointer"
+                            >
+                              Only the first
+                            </label>
+                            <Input
+                              value={firstText}
+                              inputMode="numeric"
+                              aria-label="How many people"
+                              placeholder="1,000"
+                              onFocus={() => setHowMany("first")}
+                              onChange={(event) => {
+                                setHowMany("first");
+                                setFirstText(
+                                  event.target.value.replace(/[^\d,]/g, "")
+                                );
+                              }}
+                              className="h-8 w-24 bg-white text-right"
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Most recently active first. You can send to the rest
+                            later.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    {dailyLimit && (
+                      <p className="flex gap-2 text-xs text-muted-foreground">
+                        <Info className="mt-0.5 size-3.5 shrink-0" />
+                        Past WhatsApp&apos;s daily limit for your account (
+                        {formatCount(dailyLimit)} new chats), it pauses and
+                        carries on by itself the next day.
+                      </p>
+                    )}
+                  </section>
+                )}
+
                 {audienceWarnings.map((warning) => (
                   <div
                     key={warning}
@@ -792,9 +915,11 @@ export function CreateBroadcastWizard({
                   {reviewRow(
                     "Audience",
                     <>
-                      {typeof audienceCount === "number"
-                        ? `${formatCount(audienceCount)} contacts`
-                        : "-"}{" "}
+                      {typeof audienceCount !== "number"
+                        ? "-"
+                        : sendAudience.limit
+                          ? `The first ${formatCount(Math.min(sendAudience.limit, audienceCount))} of ${formatCount(audienceCount)}, most recently active first`
+                          : `${formatCount(audienceCount)} contacts`}{" "}
                       <span className="text-muted-foreground">
                         ({describeAudience(audience)})
                       </span>
