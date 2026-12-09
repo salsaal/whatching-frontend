@@ -72,6 +72,7 @@ import AppLayout from "@/layouts/AppLayout";
 import { isSendingInWaves, isTemplatePaused } from "@/lib/broadcastSafety";
 import { formatRelative, formatWhen } from "@/lib/displayFormat";
 import { cn } from "@/lib/utils";
+import { useAudienceHandoffStore } from "@/stores/audienceHandoffStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const PAGE_SIZE = 30;
@@ -261,6 +262,10 @@ function BroadcastsPageContent() {
   const linkedTemplateId =
     typeof router.query.templateId === "string" ? router.query.templateId : "";
   const wantsNew = router.query.new === "1";
+  // From Contacts' "Use these": the filter it starts with (kept in memory).
+  const handoffFilter = useAudienceHandoffStore((state) => state.filter);
+  const setHandoffFilter = useAudienceHandoffStore((state) => state.setFilter);
+  const fromContacts = wantsNew && router.query.from === "contacts";
   const { data: duplicateData, isLoading: isDuplicateLoading } = useQuery({
     queryKey: ["broadcast-duplicate-source", duplicateId],
     queryFn: () => getBroadcastById(duplicateId, { limit: 1 }),
@@ -278,6 +283,7 @@ function BroadcastsPageContent() {
 
   const closeWizard = (open: boolean) => {
     setIsWizardOpen(open);
+    if (!open && fromContacts) setHandoffFilter(null);
     if (!open && (wantsNew || duplicateId)) {
       router.replace("/broadcasts", undefined, { shallow: true });
     }
@@ -708,8 +714,14 @@ function BroadcastsPageContent() {
           chooseNewTemplate={
             Boolean(duplicateId) && router.query.otherTemplate === "1"
           }
+          initialAudience={
+            fromContacts && handoffFilter
+              ? { mode: "filter", filter: handoffFilter }
+              : null
+          }
           onCreated={(broadcastId) => {
             setIsWizardOpen(false);
+            setHandoffFilter(null);
             router.push(`/broadcasts/${broadcastId}`);
           }}
         />

@@ -9,10 +9,13 @@ import {
 import { AxiosError } from "axios";
 import {
   ArrowLeft,
+  ChevronDown,
   Download,
+  Droplets,
   HelpCircle,
   Instagram,
   Loader2,
+  Megaphone,
   MoreHorizontal,
   Plus,
   Search,
@@ -41,6 +44,7 @@ import {
   updateSubscriber,
   updateTag
 } from "@/client-api/functions/subscribers";
+import type { Drip } from "@/client-api/types/drips.type";
 import {
   BulkContactActionPayload,
   ContactFilter,
@@ -67,6 +71,8 @@ import {
   useFilterSources
 } from "@/components/contacts/ContactFilterPanel";
 import { ContactPanel } from "@/components/contacts/ContactPanel";
+import { AddToDripDialog } from "@/components/drips/AddToDripDialog";
+import { DripAudienceDialog } from "@/components/drips/DripAudienceDialog";
 import {
   MakeRoomDialog,
   SendingListLine,
@@ -101,6 +107,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -126,6 +133,7 @@ import {
   emptyRules,
   type FilterRules,
   ruleChips,
+  rulesToAudienceFilter,
   rulesToListParams,
   toggleTagIn
 } from "@/lib/contactFilters";
@@ -135,6 +143,7 @@ import { describePermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { hasWorkspacePlan } from "@/lib/workspaces";
 import { useAuthStore } from "@/stores/authStore";
+import { useAudienceHandoffStore } from "@/stores/audienceHandoffStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type Channel = "all" | "whatsapp" | "instagram";
@@ -583,6 +592,24 @@ function ContactsPageContent() {
   });
   const panelCount = chips.length + (sendingListChip ? 1 : 0);
 
+  // ---------- "Use these": broadcast, drip or export the filtered list ----------
+  // Search text isn't part of an audience, so the menu waits until it's
+  // cleared; the Set aside tab never sends.
+  const canSend = can("broadcasts:manage") && channel !== "instagram";
+  const canUseThese =
+    tab === "auto" &&
+    !search.trim() &&
+    chips.length > 0 &&
+    !isLoading &&
+    totalMatching > 0;
+  const setHandoffFilter = useAudienceHandoffStore((state) => state.setFilter);
+  const sendBroadcastToThese = () => {
+    setHandoffFilter(rulesToAudienceFilter(rules));
+    void router.push("/broadcasts?new=1&from=contacts");
+  };
+  const [isDripPickerOpen, setIsDripPickerOpen] = useState(false);
+  const [dripTarget, setDripTarget] = useState<Drip | null>(null);
+
   const canAdd = canManageContacts && hasPlan;
   const addButton = canAdd ? (
     <Button onClick={openAdd}>
@@ -924,11 +951,54 @@ function ContactsPageContent() {
                   >
                     Clear all
                   </button>
-                  <p className="ml-auto text-xs text-muted-foreground">
-                    {isLoading
-                      ? "Counting…"
-                      : `${formatCount(totalMatching)} matching`}
-                  </p>
+                  {canUseThese ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="ml-auto h-8 bg-white"
+                        >
+                          Use these {formatCount(totalMatching)}
+                          <ChevronDown className="size-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-52">
+                        {canSend && (
+                          <>
+                            <DropdownMenuItem onSelect={sendBroadcastToThese}>
+                              <Megaphone className="size-4" />
+                              Send a broadcast
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => setIsDripPickerOpen(true)}
+                            >
+                              <Droplets className="size-4" />
+                              Add to a drip
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                          </>
+                        )}
+                        <DropdownMenuItem
+                          disabled={isExporting}
+                          onSelect={() => void runExport()}
+                        >
+                          {isExporting ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <Download className="size-4" />
+                          )}
+                          Export as a file
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    <p className="ml-auto text-xs text-muted-foreground">
+                      {isLoading
+                        ? "Counting…"
+                        : `${formatCount(totalMatching)} matching`}
+                    </p>
+                  )}
                 </div>
               )}
             </section>
@@ -1013,6 +1083,28 @@ function ContactsPageContent() {
         onCreateTag={onCreateTag}
         isCreatingTag={isCreatingTag}
       />
+
+      <AddToDripDialog
+        open={isDripPickerOpen}
+        onOpenChange={setIsDripPickerOpen}
+        count={totalMatching}
+        onPick={(drip) => {
+          setIsDripPickerOpen(false);
+          setDripTarget(drip);
+        }}
+      />
+      {dripTarget && (
+        <DripAudienceDialog
+          drip={dripTarget}
+          mode="add"
+          open={Boolean(dripTarget)}
+          onOpenChange={(open) => !open && setDripTarget(null)}
+          initialAudience={{
+            mode: "filter",
+            filter: rulesToAudienceFilter(rules)
+          }}
+        />
+      )}
 
       <ContactPanel
         contact={panelContact}

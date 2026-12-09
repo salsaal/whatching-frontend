@@ -24,14 +24,22 @@ globalThis.IntersectionObserver ??= class {
 } as unknown as typeof IntersectionObserver;
 Element.prototype.scrollIntoView ??= () => undefined;
 
+const routerPush = vi.hoisted(() => vi.fn());
 vi.mock("next/router", () => ({
   useRouter: () => ({
     pathname: "/contacts",
     query: {},
-    push: vi.fn(),
+    push: routerPush,
     replace: vi.fn()
   })
 }));
+const dripsApi = vi.hoisted(() => ({
+  listDrips: vi.fn(),
+  previewDripAudience: vi.fn(),
+  addDripContacts: vi.fn(),
+  startDrip: vi.fn()
+}));
+vi.mock("@/client-api/functions/drips", () => dripsApi);
 vi.mock("@/layouts/AppLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>
 }));
@@ -95,6 +103,9 @@ const { default: ContactsPage } = await import("@/pages/contacts");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
 const { useAuthStore } = await import("@/stores/authStore");
 const { useContactPacksPicker } = await import("@/hooks/useContactPacks");
+const { useAudienceHandoffStore } = await import(
+  "@/stores/audienceHandoffStore"
+);
 
 const person = (id: string, extra: Partial<Subscriber> = {}): Subscriber =>
   ({
@@ -340,6 +351,77 @@ describe("the Contacts page", () => {
         expect.not.objectContaining({ activity: "never" })
       )
     );
+  });
+
+  it("offers Use these once a filter is on and nothing is typed", async () => {
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")], 1234));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^VIP/ }));
+    const useThese = await screen.findByRole("button", {
+      name: "Use these 1,234"
+    });
+    // Search text isn't part of an audience: the menu waits for it to go.
+    fireEvent.change(screen.getByRole("textbox", { name: "Search contacts" }), {
+      target: { value: "Asha" }
+    });
+    expect(screen.queryByRole("button", { name: /^Use these/ })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search contacts" }), {
+      target: { value: "" }
+    });
+    fireEvent.keyDown(
+      await screen.findByRole("button", { name: "Use these 1,234" }),
+      { key: "Enter" }
+    );
+    expect(useThese).toBeTruthy();
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+    ).toEqual(["Send a broadcast", "Add to a drip", "Export as a file"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Send a broadcast" }));
+    expect(useAudienceHandoffStore.getState().filter).toEqual({
+      tagsAll: ["VIP"]
+    });
+    expect(routerPush).toHaveBeenCalledWith("/broadcasts?new=1&from=contacts");
+  });
+
+  it("adds the filtered people to a drip, through its Add people", async () => {
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")], 40));
+    dripsApi.listDrips.mockResolvedValue({
+      drips: [
+        { id: "d1", name: "Welcome", status: "active", state: "running" },
+        { id: "d2", name: "Old one", status: "archived", state: "ended" }
+      ],
+      defaults: null
+    });
+    dripsApi.previewDripAudience.mockResolvedValue({
+      matched: 40,
+      willJoin: 38,
+      stoppedOffers: 0,
+      usNumbers: 0,
+      cantMessage: 2,
+      warnings: []
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^VIP/ }));
+    fireEvent.keyDown(
+      await screen.findByRole("button", { name: "Use these 40" }),
+      { key: "Enter" }
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Add to a drip" })
+    );
+    // Only drips that can take people now.
+    fireEvent.click(await screen.findByRole("button", { name: /Welcome/ }));
+    expect(screen.queryByText("Old one")).toBeNull();
+    expect(await screen.findByText("Add people to this drip")).toBeTruthy();
+    await waitFor(() =>
+      expect(dripsApi.previewDripAudience).toHaveBeenCalledWith({
+        dripId: "d1",
+        audience: { mode: "filter", filter: { tagsAll: ["VIP"] } }
+      })
+    );
+    expect(
+      within(screen.getByRole("dialog")).getByText("Has VIP")
+    ).toBeTruthy();
   });
 
   it("asks for a plan before adding contacts", async () => {

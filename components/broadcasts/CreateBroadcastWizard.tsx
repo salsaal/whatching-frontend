@@ -136,6 +136,7 @@ export function CreateBroadcastWizard({
   initialTemplateId,
   duplicateFrom,
   chooseNewTemplate = false,
+  initialAudience,
   onCreated
 }: {
   open: boolean;
@@ -144,6 +145,8 @@ export function CreateBroadcastWizard({
   duplicateFrom?: Broadcast | null;
   /** "Send with another template": the copy starts with none chosen. */
   chooseNewTemplate?: boolean;
+  /** Who it starts with when not a duplicate (Contacts' "Use these"). */
+  initialAudience?: BroadcastAudience | null;
   onCreated: (broadcastId: string) => void;
 }) {
   const { can } = useCurrentMembership();
@@ -172,7 +175,7 @@ export function CreateBroadcastWizard({
     chooseNewTemplate && duplicateFrom ? duplicateFrom._id : null;
   // Older tag and ad audiences open as Filtered with the same tags or ads.
   const [audience, setAudience] = useState<BroadcastAudience>(() =>
-    editableAudience(duplicateFrom?.audience)
+    editableAudience(duplicateFrom?.audience || initialAudience)
   );
   // How many: everyone, or only the first N (a duplicate keeps its N).
   const [howMany, setHowMany] = useState<"all" | "first">(

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, Info, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -117,6 +117,8 @@ type DialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone?: (drip: Drip) => void;
+  /** Who's chosen when it opens, e.g. Contacts' filter ("Use these"). */
+  initialAudience?: BroadcastAudience;
 };
 
 /**
@@ -139,11 +141,16 @@ function AudienceDialog({
   mode,
   open,
   onOpenChange,
-  onDone
+  onDone,
+  initialAudience
 }: DialogProps) {
   const queryClient = useQueryClient();
   const business = useBusinessName();
-  const [audience, setAudience] = useState<BroadcastAudience>(EMPTY_AUDIENCE);
+  const [audience, setAudience] = useState<BroadcastAudience>(
+    initialAudience || EMPTY_AUDIENCE
+  );
+  const initialRef = useRef(initialAudience);
+  initialRef.current = initialAudience;
   const [consent, setConsent] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleValue>(DEFAULT_SCHEDULE);
   const [error, setError] = useState("");
@@ -159,7 +166,7 @@ function AudienceDialog({
   // Each opening starts fresh.
   useEffect(() => {
     if (!open) return;
-    setAudience(EMPTY_AUDIENCE);
+    setAudience(initialRef.current || EMPTY_AUDIENCE);
     setConsent(false);
     setSchedule(DEFAULT_SCHEDULE);
     setError("");
