@@ -10,6 +10,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Search,
+  Send,
   SlidersHorizontal,
   Trash2
 } from "lucide-react";
@@ -105,7 +106,8 @@ import {
   formatUntil,
   isReactionMessage,
   subscriberName,
-  subscriberSubtitle
+  subscriberSubtitle,
+  whatsappContactName
 } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -352,6 +354,16 @@ function ConversationsPageContent() {
   const canManageStatus = can("conversations:manage_status");
   const canDeleteConversation = canManageStatus;
 
+  // From Contacts: who the chats are with, even when there are none yet.
+  const { data: linkedContactData } = useQuery({
+    queryKey: ["subscriber", linkedContactId],
+    queryFn: () => getSubscriberById(linkedContactId),
+    enabled: Boolean(activeOrganization?._id && linkedContactId)
+  });
+  const linkedContact = linkedContactId
+    ? linkedContactData?.data.subscriber || null
+    : null;
+
   const { data: teamData } = useQuery({
     queryKey: ["team", activeOrganization?._id],
     queryFn: getTeam,
@@ -434,6 +446,19 @@ function ConversationsPageContent() {
   const selectedConversation =
     conversations.find((conversation) => conversation._id === selectedId) ||
     null;
+  const linkedContactName = conversations[0]
+    ? subscriberName(conversations[0])
+    : linkedContact
+      ? whatsappContactName(linkedContact)
+      : "this contact";
+  // A WhatsApp contact can be sent a template to start a chat.
+  const canStartWithLinkedContact =
+    Boolean(
+      linkedContact &&
+        (linkedContact.phoneNumber ||
+          linkedContact.waId ||
+          linkedContact.whatsappUsername)
+    ) && can("templates:send");
 
   const selectConversation = (conversationId: string) => {
     setSelectedId(conversationId);
@@ -1310,12 +1335,7 @@ function ConversationsPageContent() {
             {linkedContactId && (
               <div className="flex items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2 text-xs">
                 <span className="min-w-0 truncate">
-                  Chats with{" "}
-                  <b>
-                    {conversations[0]
-                      ? subscriberName(conversations[0])
-                      : "this contact"}
-                  </b>
+                  Chats with <b>{linkedContactName}</b>
                 </span>
                 <button
                   type="button"
@@ -1358,6 +1378,33 @@ function ConversationsPageContent() {
                     onSelect={() => selectConversation(conversation._id)}
                   />
                 ))
+              ) : linkedContactId ? (
+                <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
+                  <p>No chats with {linkedContactName} yet.</p>
+                  {canStartWithLinkedContact && linkedContact && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isPaused}
+                      onClick={() =>
+                        templateDialogRef.current?.open({
+                          mode: "contact",
+                          contact: {
+                            id: linkedContact._id,
+                            search:
+                              linkedContact.phoneNumber ||
+                              linkedContact.firstName ||
+                              ""
+                          },
+                          fresh: true
+                        })
+                      }
+                    >
+                      <Send className="size-4" />
+                      Send a template
+                    </Button>
+                  )}
+                </div>
               ) : (
                 <div className="p-6 text-center text-sm text-muted-foreground">
                   No conversations match these filters.
