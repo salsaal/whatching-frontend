@@ -7,6 +7,7 @@ import {
   EMPTY_AUDIENCE,
   hasAudienceSelection,
   isDailyLimitWarning,
+  LEFT_OUT_WORDS,
   leftOutLine,
   parseCount
 } from "@/lib/broadcastAudience";
@@ -65,11 +66,46 @@ describe("broadcast audiences", () => {
   it("says who is left out only when someone is", () => {
     expect(leftOutLine({})).toBe("");
     expect(leftOutLine(undefined)).toBe("");
-    expect(leftOutLine({ notAgreed: 120, setAside: 50, offersOff: 18 })).toBe(
-      "188 left out: 120 haven't agreed · 50 set aside · 18 turned offers off"
+    expect(leftOutLine({ noNumber: 0, setAside: 0 })).toBe("");
+  });
+
+  it("states the total once, then why, biggest first", () => {
+    // The owner's example (11 Dec), read as 345 + 1 + 1 + 343 before.
+    expect(
+      leftOutLine({ notAgreed: 1, notOnWhatsApp: 343, instagramOnly: 1 })
+    ).toBe(
+      "345 won't get it — 343 not on WhatsApp, 1 opted out, 1 Instagram only"
     );
-    expect(leftOutLine({ noPlan: 1, noNumber: 0 })).toBe(
-      "1 left out: 1 not in your sending list"
+    expect(leftOutLine({ notAgreed: 120, setAside: 50, offersOff: 18 })).toBe(
+      "188 won't get it — 120 opted out, 50 set aside, 18 turned offers off"
+    );
+    expect(
+      leftOutLine({ offersOff: 2, noNumber: 9, noPlan: 1200, setAside: 2 })
+    ).toBe(
+      "1,213 won't get it — 1,200 not in your sending list, 9 no phone number, 2 set aside, 2 turned offers off"
+    );
+  });
+
+  it("doesn't count a single reason twice", () => {
+    expect(leftOutLine({ noPlan: 1 })).toBe(
+      "1 won't get it — not in your sending list"
+    );
+    expect(leftOutLine({ setAside: 50 })).toBe("50 won't get it — set aside");
+  });
+
+  it("says each reason in the owner's words", () => {
+    const words = Object.fromEntries(LEFT_OUT_WORDS);
+    expect(words).toEqual({
+      notAgreed: "opted out",
+      setAside: "set aside",
+      offersOff: "turned offers off",
+      notOnWhatsApp: "not on WhatsApp",
+      instagramOnly: "Instagram only",
+      noNumber: "no phone number",
+      noPlan: "not in your sending list"
+    });
+    expect(leftOutLine({ instagramOnly: 3, noNumber: 2 })).toBe(
+      "5 won't get it — 3 Instagram only, 2 no phone number"
     );
   });
 

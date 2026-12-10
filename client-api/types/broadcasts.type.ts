@@ -77,8 +77,12 @@ export interface BroadcastAudience {
 /** Why people the audience matches won't get it; each person counted once. */
 export interface AudienceLeftOut {
   setAside?: number;
+  /** Opted out (isOptedIn is false only after someone opts out). */
   notAgreed?: number;
+  /** WhatsApp contacts known only by username. */
   noNumber?: number;
+  /** No phone, an Instagram account (backend 1df4feb). */
+  instagramOnly?: number;
   notOnWhatsApp?: number;
   offersOff?: number;
   noPlan?: number;

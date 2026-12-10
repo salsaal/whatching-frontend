@@ -117,28 +117,40 @@ export const editableAudience = (
   }
 };
 
-const LEFT_OUT_WORDS: Array<[keyof AudienceLeftOut, string]> = [
-  ["notAgreed", "haven't agreed"],
+// Why people won't get it, in the owner's words (11 Dec). Equal counts
+// keep this order.
+export const LEFT_OUT_WORDS: Array<[keyof AudienceLeftOut, string]> = [
+  ["notAgreed", "opted out"],
   ["setAside", "set aside"],
   ["offersOff", "turned offers off"],
-  ["noNumber", "no number"],
   ["notOnWhatsApp", "not on WhatsApp"],
+  ["instagramOnly", "Instagram only"],
+  ["noNumber", "no phone number"],
   ["noPlan", "not in your sending list"]
 ];
 
 /**
- * "188 left out: 120 haven't agreed · 50 set aside · 18 turned offers off",
- * or "" when nobody is left out.
+ * One sentence, the total once and then why, biggest first: "345 won't get
+ * it — 343 not on WhatsApp, 1 opted out, 1 Instagram only". With one
+ * reason it isn't counted twice: "50 won't get it — set aside". "" when
+ * nobody is left out.
  */
 export const leftOutLine = (leftOut?: AudienceLeftOut | null) => {
   const parts = LEFT_OUT_WORDS.map(
     ([key, words]) => [leftOut?.[key] || 0, words] as const
-  ).filter(([count]) => count > 0);
+  )
+    .filter(([count]) => count > 0)
+    // Array sort is stable, so equal counts keep the order above.
+    .sort((a, b) => b[0] - a[0]);
   const total = parts.reduce((sum, [count]) => sum + count, 0);
   if (!total) return "";
-  return `${formatCount(total)} left out: ${parts
-    .map(([count, words]) => `${formatCount(count)} ${words}`)
-    .join(" · ")}`;
+  const reasons =
+    parts.length === 1
+      ? parts[0][1]
+      : parts
+          .map(([count, words]) => `${formatCount(count)} ${words}`)
+          .join(", ");
+  return `${formatCount(total)} won't get it — ${reasons}`;
 };
 
 type PreviewWarning =
