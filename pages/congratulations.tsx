@@ -176,7 +176,7 @@ export default function CongratulationsPage() {
   const statusDescription = isTrial
     ? `Your ${planName || "Whatching"} trial is active for this workspace.`
     : startsLater
-      ? `Your ${planName || "Whatching"} plan${paidEvery ? `, paid ${paidEvery},` : ""} starts on ${formatDate(startsAt)}. You won't be charged until then.`
+      ? `Your ${planName || "Whatching"} plan${paidEvery ? `, paid ${paidEvery},` : ""} starts on ${formatDate(startsAt)}, with its first payment. The ₹5 taken to approve the autopay is refunded.`
       : isPrepaidUpgrade
         ? `Pro is active. Your autopay switches to Pro on ${formatDate(lastCheckout?.effectiveAt)}.`
         : isScheduledChange

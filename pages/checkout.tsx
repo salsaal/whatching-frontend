@@ -648,7 +648,11 @@ export default function CheckoutPage() {
               ]
             : isTrialSubscribe
               ? [
-                  { label: "Today", value: "Nothing to pay." },
+                  // Approving an autopay that starts later takes a refundable ₹5.
+                  {
+                    label: "Today",
+                    value: "A refundable ₹5 to approve the autopay."
+                  },
                   {
                     label: `From ${trialEndDate}`,
                     value: recurring,
@@ -740,8 +744,8 @@ export default function CheckoutPage() {
             </p>
           ) : isUpgrade ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              Paying by UPI AutoPay? You&apos;ll approve a new autopay for Pro
-              and see today&apos;s amount before you pay.
+              You&apos;ll approve a new autopay for Pro and see today&apos;s
+              amount before you pay.
             </p>
           ) : null}
           {period === "yearly" && !isTrialAction && (
