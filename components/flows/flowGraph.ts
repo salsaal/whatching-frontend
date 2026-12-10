@@ -1,6 +1,7 @@
+import type { BotBlockType } from "@/client-api/types/bot.type";
 import { Edge, Node } from "@xyflow/react";
 
-import { FORM_SUBMITTED_REPLY_ID } from "@/lib/flowBuilder";
+import { isOptionalNextStep } from "@/lib/flowBuilder";
 
 export type FlowPlatform = "WhatsApp" | "Instagram";
 
@@ -63,10 +64,11 @@ export const getRouteOptions = (
       .map((action, index) => ({
         id: String(action.actionId),
         label: label(action.label, `Option ${index + 1}`),
-        // A Send form block's "After they send it": unwired, the form's
-        // thank-you is sent, so it never leads nowhere.
-        ...(data.blockType === "form" &&
-        action.replyId === FORM_SUBMITTED_REPLY_ID
+        // "After they send it" / "After they share": unwired, the bot
+        // thanks the customer, so it never leads nowhere.
+        ...(isOptionalNextStep(data.blockType as BotBlockType, {
+          replyId: typeof action.replyId === "string" ? action.replyId : ""
+        })
           ? { optional: true }
           : {})
       }));

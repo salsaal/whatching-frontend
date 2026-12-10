@@ -31,7 +31,7 @@ import {
   InstagramQuickReply,
   InstagramTemplateButton
 } from "@/client-api/types/instagram.type";
-import { FORM_SUBMITTED_REPLY_ID } from "@/lib/flowBuilder";
+import { FORM_SUBMITTED_REPLY_ID, isOptionalNextStep } from "@/lib/flowBuilder";
 import { cn } from "@/lib/utils";
 
 type PreviewShellProps = {
@@ -289,6 +289,47 @@ function WhatsAppFormButton({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * Ask for location / Ask for address: the share button. In the simulator,
+ * tapping it plays the customer sharing, then goes where "After they
+ * share" leads.
+ */
+function WhatsAppShareButton({
+  blockType,
+  actions,
+  showRouteHandles = false
+}: {
+  blockType: "location_request" | "address_request";
+  actions: BotAction[];
+  showRouteHandles?: boolean;
+}) {
+  const routeOption = useRouteOption();
+  const isLocation = blockType === "location_request";
+  const next = actions.find((action) => isOptionalNextStep(blockType, action));
+  return (
+    <div
+      {...routeOption(
+        next?.actionId,
+        isLocation ? "Shares their location" : "Shares their address"
+      )}
+      className={cn(
+        "relative mt-2 border-t py-2 text-center text-xs font-medium text-[#027eb5]",
+        routeOptionClass
+      )}
+    >
+      {isLocation ? (
+        <LocateFixed className="mr-1 inline size-3.5" />
+      ) : (
+        <Navigation className="mr-1 inline size-3.5" />
+      )}
+      {isLocation ? "Send location" : "Share address"}
+      {showRouteHandles && next && (
+        <RouteSourceHandle id={next.actionId} platform="WhatsApp" />
+      )}
+    </div>
   );
 }
 
@@ -728,16 +769,11 @@ export function WhatsAppFlowBlockPreview({
                 <p className="px-1 pt-1 text-xs leading-relaxed text-slate-800">
                   {body}
                 </p>
-                <div className="mt-2 border-t py-2 text-center text-xs font-medium text-[#027eb5]">
-                  {blockType === "location_request" ? (
-                    <LocateFixed className="mr-1 inline size-3.5" />
-                  ) : (
-                    <Navigation className="mr-1 inline size-3.5" />
-                  )}
-                  {blockType === "location_request"
-                    ? "Send location"
-                    : "Share address"}
-                </div>
+                <WhatsAppShareButton
+                  blockType={blockType}
+                  actions={actions}
+                  showRouteHandles={showRouteHandles}
+                />
               </>
             )}
 

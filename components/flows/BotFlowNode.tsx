@@ -42,7 +42,8 @@ import {
 } from "@/client-api/types/bot.type";
 import { Badge } from "@/components/ui/badge";
 import {
-  FORM_SUBMITTED_REPLY_ID,
+  AFTER_STEPS,
+  isOptionalNextStep,
   formatDelay,
   getNodeOptions
 } from "@/lib/flowBuilder";
@@ -139,13 +140,13 @@ function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
   const isCarousel = data.blockType === "generic_carousel";
   const isList = data.blockType === "list";
   const isForm = data.blockType === "form";
-  // "After they send it" is optional: unconnected, the form's thank-you goes.
+  // "After they send it" / "After they share" are optional: unconnected,
+  // the bot thanks the customer.
+  const afterStep = AFTER_STEPS[data.blockType];
   const optionalActionIds = new Set(
-    isForm
-      ? data.actions
-          .filter((action) => action.replyId === FORM_SUBMITTED_REPLY_ID)
-          .map((action) => action.actionId)
-      : []
+    data.actions
+      .filter((action) => isOptionalNextStep(data.blockType, action))
+      .map((action) => action.actionId)
   );
   const formName =
     isForm && typeof data.content?.formName === "string"
@@ -287,7 +288,7 @@ function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
                     </span>
                   ) : optionalActionIds.has(option.actionId) ? (
                     <span className="shrink-0 text-[11px] text-muted-foreground">
-                      Sends the thank-you
+                      {afterStep?.unconnected}
                     </span>
                   ) : actions ? (
                     <button

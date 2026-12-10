@@ -146,6 +146,8 @@ import {
 } from "@/lib/flowStarter";
 import { cn } from "@/lib/utils";
 import {
+  AFTER_STEPS,
+  hasAfterStep,
   addMissingWires,
   assignActionReplyIds,
   cloneBlockOptions,
@@ -316,6 +318,25 @@ const lockedNodeIds = new Set([
   "node_opt_in",
   "node_opt_out"
 ]);
+/** Under "After they send it" / "After they share" on Next steps. */
+const afterStepNote = (blockType: BotBlockType, connected: boolean) => {
+  if (blockType === "form") {
+    return connected
+      ? "The chat carries on at that block. The form's own thank-you isn't sent."
+      : "Not connected: the form's thank-you message is sent, and the bot waits as usual.";
+  }
+  const what = blockType === "location_request" ? "location" : "address";
+  const saved =
+    blockType === "location_request"
+      ? "Their location is saved on the contact as “location” (a map link) and “location_address”."
+      : "Their address is saved on the contact as “address”, “pin_code” and “city”.";
+  return `${
+    connected
+      ? "The chat carries on at that block once they share."
+      : `Not connected: the bot says “Thanks, we've got your ${what}.” and waits as usual.`
+  } ${saved}`;
+};
+
 const isRoutingBlock = (type: BotBlockType) =>
   ["buttons", "list", "product_carousel", "generic_carousel"].includes(type);
 
@@ -530,7 +551,7 @@ const toReactNode = (rawNode: unknown): BuilderNode => {
   if (
     node.blockType === "generic_carousel" ||
     node.blockType === "list" ||
-    node.blockType === "form"
+    hasAfterStep(node.blockType)
   ) {
     // These options live only in the content (which also says what a tap
     // does), or are fixed (Send form's "After they send it"); keep the
@@ -602,7 +623,7 @@ const createNode = (
     overrides?.actions ||
     (blockType === "generic_carousel" ||
     blockType === "list" ||
-    blockType === "form"
+    hasAfterStep(blockType)
       ? getContentActions(blockType, content)
       : isRoutingBlock(blockType)
         ? [makeAction("Option 1")]
@@ -2245,7 +2266,7 @@ function FlowsBuilder() {
         const actions =
           nextData.blockType === "generic_carousel" ||
           nextData.blockType === "list" ||
-          nextData.blockType === "form"
+          hasAfterStep(nextData.blockType)
             ? getContentActions(nextData.blockType, content)
             : nextData.actions;
         return {
@@ -4747,9 +4768,11 @@ function PropertiesPanel({
           </TabsContent>
 
           <TabsContent value="next" className="space-y-4 p-4">
-            {blockType === "form" && nextOptions[0] ? (
+            {AFTER_STEPS[blockType] && nextOptions[0] ? (
               <div className="space-y-2 rounded-lg border p-3">
-                <p className="text-sm font-medium">After they send it</p>
+                <p className="text-sm font-medium">
+                  {AFTER_STEPS[blockType]?.label}
+                </p>
                 <FlowBlockPicker
                   value={targets[nextOptions[0].actionId]}
                   blocks={blockChoices}
@@ -4765,9 +4788,10 @@ function PropertiesPanel({
                   onClear={() => connectOption(nextOptions[0].actionId, null)}
                 />
                 <p className="text-xs text-muted-foreground">
-                  {targets[nextOptions[0].actionId]
-                    ? "The chat carries on at that block. The form's own thank-you isn't sent."
-                    : "Not connected: the form's thank-you message is sent, and the bot waits as usual."}
+                  {afterStepNote(
+                    blockType,
+                    Boolean(targets[nextOptions[0].actionId])
+                  )}
                 </p>
               </div>
             ) : nextOptions.length ? (

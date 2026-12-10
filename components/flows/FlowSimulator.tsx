@@ -58,6 +58,11 @@ const tapEndings: Record<string, string> = {
   escalate_to_agent: "The chat goes to your team here.",
   end_conversation: "The chat ends here."
 };
+// "After they share" with nothing connected: the backend's own thank-you.
+const shareThanks: Record<string, string> = {
+  location_shared: "The bot says “Thanks, we've got your location.”",
+  address_shared: "The bot says “Thanks, we've got your address.”"
+};
 const tapEndingFor = (node: Node | undefined, routeId: string | undefined) => {
   if (!node || !routeId) return undefined;
   const data = node.data as {
@@ -75,6 +80,8 @@ const tapEndingFor = (node: Node | undefined, routeId: string | undefined) => {
   const option = candidates.find(
     (item) => item.actionId === routeId || item.replyId === routeId
   );
+  const replyId = String(option?.replyId || "");
+  if (replyId in shareThanks) return shareThanks[replyId];
   const type = String(option?.type || option?.actionType || "");
   return tapEndings[type];
 };

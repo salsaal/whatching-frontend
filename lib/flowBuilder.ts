@@ -75,11 +75,49 @@ export const FORM_BUTTON_TEXT_MAX = 20;
 export const FORM_SUBMITTED_REPLY_ID = "form_submitted";
 export const FORM_SUBMITTED_LABEL = "After they send it";
 
-/** A Send form block's "After they send it" (optional, unlike buttons). */
+/**
+ * Ask for location / Ask for address: "After they share", the one next
+ * step once the customer shares. Optional: unconnected, the bot thanks them.
+ */
+export const LOCATION_SHARED_REPLY_ID = "location_shared";
+export const ADDRESS_SHARED_REPLY_ID = "address_shared";
+export const SHARED_LABEL = "After they share";
+
+/**
+ * Blocks with exactly one fixed, optional next step, taken after the
+ * customer does something (sends the form, shares a location or address).
+ * `unconnected` says what happens when it leads nowhere.
+ */
+export const AFTER_STEPS: Partial<
+  Record<BotBlockType, { replyId: string; label: string; unconnected: string }>
+> = {
+  form: {
+    replyId: FORM_SUBMITTED_REPLY_ID,
+    label: FORM_SUBMITTED_LABEL,
+    unconnected: "Sends the thank-you"
+  },
+  location_request: {
+    replyId: LOCATION_SHARED_REPLY_ID,
+    label: SHARED_LABEL,
+    unconnected: "Says thanks"
+  },
+  address_request: {
+    replyId: ADDRESS_SHARED_REPLY_ID,
+    label: SHARED_LABEL,
+    unconnected: "Says thanks"
+  }
+};
+
+/** A block whose options are only its one "After …" step. */
+export const hasAfterStep = (blockType: BotBlockType) =>
+  Boolean(AFTER_STEPS[blockType]);
+
+/** An "After they send it" / "After they share" (optional, unlike buttons). */
 export const isOptionalNextStep = (
   blockType: BotBlockType,
   action: Pick<BotAction, "replyId">
-) => blockType === "form" && action.replyId === FORM_SUBMITTED_REPLY_ID;
+) =>
+  Boolean(action.replyId) && AFTER_STEPS[blockType]?.replyId === action.replyId;
 
 export const slugifyTrigger = (value: string) =>
   value
@@ -515,13 +553,15 @@ export const getContentActions = (
     });
   }
 
-  // One next step, the same on every Send form block.
-  if (blockType === "form") {
+  // One next step, the same on every block of the kind (Send form, Ask for
+  // location, Ask for address).
+  const afterStep = AFTER_STEPS[blockType];
+  if (afterStep) {
     actions.push({
-      actionId: fallbackActionId(FORM_SUBMITTED_REPLY_ID),
+      actionId: fallbackActionId(afterStep.replyId),
       type: "go_to_trigger",
-      replyId: FORM_SUBMITTED_REPLY_ID,
-      label: FORM_SUBMITTED_LABEL
+      replyId: afterStep.replyId,
+      label: afterStep.label
     });
   }
 
@@ -786,7 +826,7 @@ export const cloneBlockOptions = (
 ): { content: BotCanvasNodeContent; actions: BotAction[] } => {
   const copied = JSON.parse(JSON.stringify(content)) as BotCanvasNodeContent;
   // Its one next step keeps its fixed reply ID; nothing is wired yet.
-  if (blockType === "form") {
+  if (hasAfterStep(blockType)) {
     return { content: copied, actions: getContentActions(blockType, copied) };
   }
   if (blockType === "list" || blockType === "generic_carousel") {
