@@ -362,9 +362,10 @@ export default function CheckoutPage() {
               ? `Pay ${formatCurrency(upfrontPaise / 100)} now for the rest of this billing month and Pro starts right away. Your autopay moves to Pro from ${formatDate(
                   effectiveAt
                 )}.`
-              : `Your payment method can't be changed mid-month, so the upgrade starts at your next renewal on ${formatDate(
+              : // Razorpay takes a refundable ₹5 to approve a new autopay.
+                `Approve the new autopay now (a refundable ₹5). Your new plan is charged from ${formatDate(
                   effectiveAt
-                )}. Approve it now.`,
+                )}.`,
             { duration: 10000 }
           );
         }
@@ -557,7 +558,12 @@ export default function CheckoutPage() {
           ]
         : isDowngrade
           ? [
-              { label: "Today", value: "Nothing to pay." },
+              // Razorpay can't change most plans in place (UPI, bank
+              // autopay, cards): a new autopay is approved instead.
+              {
+                label: "Today",
+                value: "Approve the new autopay (a refundable ₹5)."
+              },
               {
                 label: `From ${nextRenewal || "your next renewal"}`,
                 value: `${monthlyTotal} a month`,
@@ -566,7 +572,11 @@ export default function CheckoutPage() {
             ]
           : isTrialSubscribe
             ? [
-                { label: "Today", value: "Nothing to pay." },
+                // Approving an autopay that starts later takes a refundable ₹5.
+                {
+                  label: "Today",
+                  value: "A refundable ₹5 to approve the autopay."
+                },
                 {
                   label: `From ${trialEndDate}`,
                   value: `${monthlyTotal} a month`,
@@ -589,7 +599,7 @@ export default function CheckoutPage() {
         : isUpgrade
           ? `Upgrade to ${paidPlan.name}`
           : isDowngrade
-            ? `Move to ${paidPlan.name}${nextRenewal ? ` on ${nextRenewal}` : ""}`
+            ? "Continue to approve"
             : isTrialSubscribe
               ? `Set up ${paidPlan.name}`
               : monthlyTotal
@@ -653,8 +663,8 @@ export default function CheckoutPage() {
           )}
           {isUpgrade && (
             <p className="mt-3 text-xs text-muted-foreground">
-              Paying by UPI AutoPay? You&apos;ll approve a new autopay for Pro
-              and see today&apos;s amount before you pay.
+              You&apos;ll approve a new autopay for Pro and see today&apos;s
+              amount before you pay.
             </p>
           )}
           {paymentState === "grace" && (
@@ -728,7 +738,7 @@ export default function CheckoutPage() {
             Save your invoice details to continue.
           </p>
         )}
-        {isPaidAction && !isDowngrade && !proceedDisabled && (
+        {isPaidAction && !proceedDisabled && (
           <p className="text-center text-xs text-muted-foreground">
             A secure payment window opens to finish.
           </p>
