@@ -401,12 +401,13 @@ export type PaymentState = "ok" | "grace" | "ended";
 // working while the payment is retried); past_due with no tier or a lapsed grace
 // date -> "ended" (the backend job drops the tier shortly after the date).
 export const getPaymentState = (
-  organization: Organization | null | undefined
+  organization: Organization | null | undefined,
+  now = Date.now()
 ): PaymentState => {
   if (organization?.subscriptionStatus !== "past_due") return "ok";
   if ((organization.planTier || "none") === "none") return "ended";
   const graceUntil = organization.paymentGraceUntil;
-  if (graceUntil && new Date(graceUntil).getTime() <= Date.now()) {
+  if (graceUntil && new Date(graceUntil).getTime() <= now) {
     return "ended";
   }
   return "grace";

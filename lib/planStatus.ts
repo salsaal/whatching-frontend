@@ -192,7 +192,7 @@ export const getPlanStatus = (
   }
 
   // ---- No plan ---------------------------------------------------------------
-  const paymentState = getPaymentState(organization);
+  const paymentState = getPaymentState(organization, now);
   if (paymentState === "ended") {
     return status("ended", "No plan", {
       note: "Your last payment didn't go through, so your plan ended.",
