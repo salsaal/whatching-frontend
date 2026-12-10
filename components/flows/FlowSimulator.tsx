@@ -49,7 +49,34 @@ const instagramOperationLabels: Record<string, string> = {
   tag_subscriber: "Adds a tag",
   handoff_to_agent: "Hands the chat to a person",
   pause_automation: "Pauses automation",
-  end_flow: "Ends the conversation"
+  end_flow: "Ends the chat"
+};
+
+// What a tapped WhatsApp option does when it doesn't go to a block: found
+// on the block's actions, its list rows or its carousel buttons.
+const tapEndings: Record<string, string> = {
+  escalate_to_agent: "The chat goes to your team here.",
+  end_conversation: "The chat ends here."
+};
+const tapEndingFor = (node: Node | undefined, routeId: string | undefined) => {
+  if (!node || !routeId) return undefined;
+  const data = node.data as {
+    actions?: Array<Record<string, unknown>>;
+    content?: {
+      sections?: Array<{ rows?: Array<Record<string, unknown>> }>;
+      cards?: Array<{ buttons?: Array<Record<string, unknown>> }>;
+    };
+  };
+  const candidates = [
+    ...(data.actions || []),
+    ...(data.content?.sections || []).flatMap((section) => section.rows || []),
+    ...(data.content?.cards || []).flatMap((card) => card.buttons || [])
+  ];
+  const option = candidates.find(
+    (item) => item.actionId === routeId || item.replyId === routeId
+  );
+  const type = String(option?.type || option?.actionType || "");
+  return tapEndings[type];
 };
 
 // An Instagram block's "Then" step is sent straight after it. Capped like
@@ -139,10 +166,7 @@ export function FlowSimulator({
         : [
             {
               kind: "system",
-              text:
-                platform === "Instagram"
-                  ? "This flow has no main menu."
-                  : "This flow has no start block.",
+              text: "This flow has no start block.",
               key: nextKey()
             }
           ],
@@ -174,7 +198,10 @@ export function FlowSimulator({
           : [
               {
                 kind: "system" as const,
-                text: "This button has no next step.",
+                text:
+                  (platform !== "Instagram" &&
+                    tapEndingFor(nodeById.get(sourceNodeId), routeId)) ||
+                  "This button has no next step.",
                 key: nextKey()
               }
             ])

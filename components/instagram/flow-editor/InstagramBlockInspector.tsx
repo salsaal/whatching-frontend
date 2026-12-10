@@ -352,10 +352,11 @@ const repeatedLabels = (labels: string[]) => {
   );
 };
 
-const DuplicateNote = () => (
+const DuplicateNote = ({ onCard = false }: { onCard?: boolean }) => (
   <p className="text-[11px] text-destructive">
-    Another answer in this block has this label. Give each one a different
-    label.
+    {onCard
+      ? "Another button on this card has this label. Give each one a different label."
+      : "Another answer in this block has this label. Give each one a different label."}
   </p>
 );
 
@@ -365,6 +366,7 @@ function ButtonRows({
   readOnly,
   repeated,
   allowNone,
+  onCard,
   onChange
 }: {
   buttons: InstagramTemplateButton[];
@@ -374,6 +376,8 @@ function ButtonRows({
   repeated: Set<string>;
   /** Carousel cards may have no buttons. */
   allowNone: boolean;
+  /** A carousel card: labels only need to differ on the same card. */
+  onCard?: boolean;
   onChange: (buttons: InstagramTemplateButton[]) => void;
 }) {
   const update = (index: number, patch: Partial<InstagramTemplateButton>) =>
@@ -409,7 +413,9 @@ function ButtonRows({
                   }
                 />
                 <CharCounter value={label} max={IG_OPTION_LABEL_MAX} />
-                {!isUrl && repeated.has(matchText(label)) && <DuplicateNote />}
+                {!isUrl && repeated.has(matchText(label)) && (
+                  <DuplicateNote onCard={onCard} />
+                )}
               </div>
               <Button
                 type="button"
@@ -682,6 +688,11 @@ function ContentTab({
         <div className="space-y-3" data-issue-field="content.cards">
           {cards.map((card, cardIndex) => {
             const cardButtons = card.buttons || [];
+            // The same label is fine on different cards (a tap knows its
+            // card); only one card's own buttons must differ.
+            const cardLabels = cardButtons
+              .filter((button) => button.type !== "web_url")
+              .map((button) => button.label || button.title || "");
             return (
               <div
                 key={cardIndex}
@@ -761,8 +772,9 @@ function ContentTab({
                     buttons={cardButtons}
                     fieldPrefix={`content.cards.${cardIndex}.buttons`}
                     readOnly={readOnly}
-                    repeated={repeated}
+                    repeated={repeatedLabels(cardLabels)}
                     allowNone
+                    onCard
                     onChange={(next) =>
                       updateCard(cardIndex, { buttons: next })
                     }
@@ -778,7 +790,7 @@ function ContentTab({
                           ...cardButtons,
                           makeOption(
                             "generic_template",
-                            nextOptionLabel(optionLabels),
+                            nextOptionLabel(cardLabels),
                             usedIds()
                           ) as InstagramTemplateButton
                         ]
@@ -935,8 +947,11 @@ function PauseField({
             if (!event.target.value || !Number.isFinite(next) || next <= 0) {
               return;
             }
+            // The unit on screen is saved too, so "48 Hours" stays in
+            // hours instead of turning into "2 Days".
             updateContent({
               minutes: Math.max(1, Math.round(next * PAUSE_UNIT_MINUTES[unit])),
+              pauseUnit: unit,
               pauseMinutes: undefined
             });
           }}
@@ -1004,7 +1019,7 @@ function NextStepsTab({
           : node.data.blockType === "pause_automation"
             ? "Automated replies stop here for the time you set."
             : node.data.blockType === "end_flow"
-              ? "The conversation ends here."
+              ? "The chat ends here."
               : "This block doesn't lead anywhere by itself."}
       </p>
     );

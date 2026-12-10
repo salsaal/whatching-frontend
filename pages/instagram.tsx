@@ -21,6 +21,7 @@ import {
   InstagramTab
 } from "@/components/instagram/InstagramHome";
 import { InstagramFlowsList } from "@/components/instagram/InstagramFlowsList";
+import { InstagramPlanCard } from "@/components/instagram/InstagramPlanCard";
 import { InstagramSettingsTab } from "@/components/instagram/InstagramSettingsTab";
 import {
   AlertDialog,
@@ -156,7 +157,8 @@ export function InstagramPage() {
   const { data: canvasesData } = useQuery({
     queryKey: ["instagram-canvases", activeOrgId],
     queryFn: getInstagramCanvases,
-    enabled: Boolean(activeOrgId && isReady)
+    // Without Instagram on the plan the backend refuses it (403).
+    enabled: Boolean(activeOrgId && isReady && enabledForPlan)
   });
   const canvases = useMemo(
     () => canvasesData?.data.canvases || [],
@@ -380,16 +382,6 @@ export function InstagramPage() {
           </div>
         )}
 
-        {(activeTab === "comments" || activeTab === "dms") &&
-          isReady &&
-          !enabledForPlan && (
-            <div className="border-b bg-amber-50 px-5 py-2 text-xs text-amber-800">
-              Your current plan doesn&apos;t include Instagram automation. You
-              can keep building, but saving and switching on will be blocked
-              until you upgrade.
-            </div>
-          )}
-
         {!isReady ? (
           <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
             <section className="mx-auto max-w-6xl rounded-xl bg-white p-6 shadow-xs">
@@ -419,6 +411,11 @@ export function InstagramPage() {
                 </Button>
               </div>
             </section>
+          </div>
+        ) : !enabledForPlan && activeTab !== "settings" ? (
+          // Settings stays open: it's where Instagram is disconnected.
+          <div className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto p-4 sm:p-5">
+            <InstagramPlanCard />
           </div>
         ) : activeTab === "home" ? (
           <InstagramHome

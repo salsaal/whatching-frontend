@@ -1,4 +1,11 @@
-import { Fragment, memo, useEffect, useMemo } from "react";
+import {
+  createContext,
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useMemo
+} from "react";
 import {
   Handle,
   Node,
@@ -61,6 +68,15 @@ export interface BotFlowNodeData extends Record<string, unknown> {
 
 export type BotFlowReactNode = Node<BotFlowNodeData, "botBlock">;
 
+/**
+ * What a block on the editor's canvas can ask of the editor. Absent in
+ * read-only views (the diagram preview), where the chips stay plain text.
+ */
+export const FlowNodeActionsContext = createContext<{
+  /** Opens the block's Next steps at this option. */
+  chooseNextStep: (nodeId: string, actionId: string) => void;
+} | null>(null);
+
 const iconByType: Record<BotBlockType, React.ElementType> = {
   text: MessageSquareText,
   buttons: MousePointerClick,
@@ -79,7 +95,7 @@ const iconByType: Record<BotBlockType, React.ElementType> = {
 };
 
 const labelByType: Record<BotBlockType, string> = {
-  text: "Text",
+  text: "Message",
   buttons: "Buttons",
   list: "List menu",
   image: "Image",
@@ -89,7 +105,7 @@ const labelByType: Record<BotBlockType, string> = {
   location_request: "Ask for location",
   address_request: "Ask for address",
   contacts: "Contact card",
-  handoff_to_agent: "Hand to team",
+  handoff_to_agent: "Hand to a person",
   product_carousel: "Product carousel",
   generic_carousel: "Carousel",
   form: "Send form"
@@ -99,13 +115,14 @@ const labelByType: Record<BotBlockType, string> = {
 const terminalActions: Partial<
   Record<BotActionType, { label: string; icon: React.ElementType }>
 > = {
-  escalate_to_agent: { label: "Hand to team", icon: UserRound },
+  escalate_to_agent: { label: "Hand to a person", icon: UserRound },
   open_url: { label: "Open website", icon: ExternalLink },
   end_conversation: { label: "End chat", icon: CircleOff }
 };
 
 function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
   const updateNodeInternals = useUpdateNodeInternals();
+  const actions = useContext(FlowNodeActionsContext);
   const Icon = iconByType[data.blockType] || Bot;
   const isStartNode = Boolean(data.metadata?.isDefault);
   const followUp = data.followUp as
@@ -221,7 +238,7 @@ function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
 
       <div className="px-4 py-3">
         <p className="line-clamp-3 text-sm text-muted-foreground">
-          {data.summary || "Configure this block from the properties panel."}
+          {data.summary || "Click the block to set it up."}
         </p>
         {isForm && (
           <p className="mt-2 truncate text-xs font-medium text-foreground">
@@ -272,6 +289,18 @@ function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
                     <span className="shrink-0 text-[11px] text-muted-foreground">
                       Sends the thank-you
                     </span>
+                  ) : actions ? (
+                    <button
+                      type="button"
+                      // nodrag: a click here isn't the start of a drag.
+                      className="nodrag shrink-0 cursor-pointer rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-200"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        actions.chooseNextStep(id, option.actionId);
+                      }}
+                    >
+                      Choose next step
+                    </button>
                   ) : (
                     <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                       Choose next step

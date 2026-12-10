@@ -115,7 +115,7 @@ export function FlowCanvasToolbar({
           onClick={onArrange}
         />
         <ToolButton
-          label={wiresVisible ? "Hide wires" : "Show wires"}
+          label={wiresVisible ? "Hide connections" : "Show connections"}
           icon={Cable}
           pressed={wiresVisible}
           onClick={onToggleWires}

@@ -42,7 +42,8 @@ const filterByKeywords = (
 export type PickerBlock<T extends string> = {
   id: string;
   hidden?: boolean;
-  data: { label: string; blockType: T };
+  /** summary: the block's first words, shown under its name. */
+  data: { label: string; blockType: T; summary?: string };
 };
 
 export type PickerPalette<T extends string> = Array<{
@@ -120,6 +121,7 @@ export function FlowBlockPicker<
         keywords={[
           node.data.label,
           labelFor(node.data.blockType),
+          ...(node.data.summary ? [node.data.summary] : []),
           ...(isCurrent ? ["this block"] : [])
         ]}
         className={cn(isCurrent && "text-muted-foreground")}
@@ -129,11 +131,18 @@ export function FlowBlockPicker<
         }}
       >
         <Icon className="size-4 shrink-0" />
-        <span
-          className="min-w-0 flex-1 truncate"
-          title={name.length > LONG_NAME ? name : undefined}
-        >
-          {name}
+        <span className="min-w-0 flex-1">
+          <span
+            className="block truncate"
+            title={name.length > LONG_NAME ? name : undefined}
+          >
+            {name}
+          </span>
+          {!isCurrent && node.data.summary && (
+            <span className="block truncate text-xs text-muted-foreground">
+              {node.data.summary}
+            </span>
+          )}
         </span>
         {value === node.id && <Check className="size-4 shrink-0" />}
       </CommandItem>

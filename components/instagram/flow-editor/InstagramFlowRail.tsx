@@ -1,5 +1,5 @@
 import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { InstagramBlockType } from "@/client-api/types/instagram.type";
 import { Button } from "@/components/ui/button";
@@ -205,7 +205,14 @@ export function InstagramFlowRail({
   onAdd: (type: InstagramBlockType) => void;
   onSelectNode: (nodeId: string) => void;
 }) {
-  const [tab, setTab] = useState<"outline" | "add">("outline");
+  // Chosen once the flow has loaded: a small flow opens on Add, a bigger
+  // one on its blocks (as in the WhatsApp builder).
+  const [tab, setTab] = useState<"outline" | "add" | null>(null);
+  useEffect(() => {
+    if (tab === null && nodes.length > 0) {
+      setTab(nodes.length > 3 ? "outline" : "add");
+    }
+  }, [nodes.length, tab]);
 
   if (collapsed) {
     return (
@@ -247,14 +254,15 @@ export function InstagramFlowRail({
 
   return (
     <Tabs
-      value={tab}
+      value={tab ?? "add"}
       onValueChange={(value) => setTab(value as "outline" | "add")}
       className="gap-3"
     >
       <div className="flex items-center gap-1">
         <TabsList className="min-w-0 flex-1">
+          <TabsTrigger value="add">Add</TabsTrigger>
           <TabsTrigger value="outline" className="gap-1.5">
-            Outline · {nodes.length}
+            Blocks · {nodes.length}
             {issueCounts.errors > 0 && (
               <span
                 className="rounded-full bg-destructive px-1.5 text-[10px] font-semibold leading-4 text-white"
@@ -272,7 +280,6 @@ export function InstagramFlowRail({
               </span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="add">Add</TabsTrigger>
         </TabsList>
         <Button
           type="button"

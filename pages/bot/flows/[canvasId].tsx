@@ -20,7 +20,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Copy,
   CopyPlus,
   Eye,
   EyeOff,
@@ -83,7 +82,9 @@ import {
   BotFlowIssue
 } from "@/client-api/types/bot.type";
 import { MediaAsset } from "@/client-api/types/media.type";
-import BotFlowNode from "@/components/flows/BotFlowNode";
+import BotFlowNode, {
+  FlowNodeActionsContext
+} from "@/components/flows/BotFlowNode";
 import {
   FlowBlockLibrary,
   getBlockLabel
@@ -95,6 +96,7 @@ import { FlowPhonePreview } from "@/components/flows/FlowPhonePreview";
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
 import { FlowVersionHistoryDialog } from "@/components/flows/FlowVersionHistoryDialog";
 import { layoutFlow } from "@/components/flows/flowGraph";
+import { deletionText, deletionTitle } from "@/components/flows/flowWords";
 import FlowDiagramPreviewDialog from "@/components/flows/FlowDiagramPreviewDialog";
 import LocationPickerDialog from "@/components/location/LocationPickerDialog";
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
@@ -127,7 +129,6 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Tooltip,
@@ -232,7 +233,7 @@ const selectedFlowEdgeStyle = {
 };
 const actionTypeOptions: Array<{ value: BotActionType; label: string }> = [
   { value: "go_to_trigger", label: "Go to block" },
-  { value: "escalate_to_agent", label: "Hand to team" },
+  { value: "escalate_to_agent", label: "Hand to a person" },
   { value: "open_url", label: "Open website" },
   { value: "end_conversation", label: "End chat" }
 ];
@@ -441,9 +442,9 @@ const summarizeNode = (
     blockType === "document" ||
     blockType === "video"
   ) {
-    return content.mediaName
-      ? `Media: ${content.mediaName}`
-      : "Select media from the properties panel.";
+    const caption = String(content.caption || "").trim();
+    if (!content.mediaName && !content.mediaId) return "Choose a file to send.";
+    return caption || `File: ${content.mediaName || "chosen"}`;
   }
   if (blockType === "location") {
     if (!hasLocation(content)) return "Pick the location on the map.";
@@ -574,6 +575,19 @@ const toReactNode = (rawNode: unknown): BuilderNode => {
       summary: summarizeNode(node.blockType, content)
     }
   };
+};
+
+/** "Message", then "Message 2", "Message 3": names a button's target can be
+ * told apart by. */
+const numberedBlockName = (blockType: BotBlockType, nodes: BuilderNode[]) => {
+  const base = getBlockLabel(blockType);
+  const taken = new Set(
+    nodes.map((node) => (node.data.label || "").trim().toLowerCase())
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  let number = 2;
+  while (taken.has(`${base} ${number}`.toLowerCase())) number += 1;
+  return `${base} ${number}`;
 };
 
 const createNode = (
@@ -740,6 +754,12 @@ const applyDefaultMarker = (
     }
   }));
 };
+
+/** The block a flow begins at. */
+const isStartBlock = (node: BuilderNode) =>
+  Boolean(
+    (node.data.metadata as Record<string, unknown> | undefined)?.isDefault
+  );
 
 const decorateAutomaticFollowUps = (nodes: BuilderNode[]) =>
   nodes.map((node) => {
@@ -1108,7 +1128,9 @@ const buildEditorState = (draft?: BotCanvasDraftState | null) => {
 };
 
 // The backend's name for a flow nobody has named yet.
-const DEFAULT_FLOW_NAME = "Untitled Bot Canvas";
+const DEFAULT_FLOW_NAME = "Untitled flow";
+// Names the backend gave flows before; the rename hint treats them alike.
+const OLD_DEFAULT_FLOW_NAMES = ["Untitled Bot Canvas", "Primary Bot Canvas"];
 const RENAME_HINT_KEY = "whatching:flow-rename-hint-seen";
 const PREVIEW_OPEN_KEY = "whatching:flow-preview-open";
 const RAIL_COLLAPSED_KEY = "whatching:flow-rail-collapsed";
@@ -1129,6 +1151,8 @@ type SaveState = "idle" | "saving" | "saved" | "error";
 type FlowSnapshot = { nodes: BuilderNode[]; edges: Edge[]; signature: string };
 // Changes this close together (typing, nudging) share one undo step.
 const HISTORY_COALESCE_MS = 1000;
+/** WhatsApp's caption limit on images, videos and documents. */
+const MEDIA_CAPTION_MAX = 1024;
 const ARRANGE_DURATION_MS = 350;
 type FocusRequest = {
   nodeId: string;
@@ -1139,6 +1163,8 @@ type FocusRequest = {
   nonce: number;
 };
 type DraftConflict = {
+  /** The backend's words: who saved, or "…from another tab or window". */
+  message: string;
   details: BotDraftConflictDetails;
   /** What to retry after "Keep mine". */
   retry:
@@ -1278,6 +1304,8 @@ function FlowsBuilder() {
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  // Why the last save failed, in the server's words ("" when it gave none).
+  const [saveError, setSaveError] = useState("");
   const [lastSavedAt, setLastSavedAt] = useState<string>("");
   const [issues, setIssues] = useState<BotFlowIssue[]>([]);
   const [issuesOpen, setIssuesOpen] = useState(false);
@@ -1313,7 +1341,8 @@ function FlowsBuilder() {
   const [pendingVersion, setPendingVersion] = useState(0);
   const [nodeDeletionRequest, setNodeDeletionRequest] = useState<{
     ids: Set<string>;
-    label: string;
+    /** The blocks the client chose (not the follow-ups that go with them). */
+    names: string[];
     cascadesFollowUp: boolean;
     /** How customers reach the block now; these stop working. */
     reachedFrom?: string[];
@@ -1337,6 +1366,7 @@ function FlowsBuilder() {
   // The server's draftRevision our edits build on; sent as baseRevision.
   const draftRevisionRef = useRef<number | undefined>(undefined);
   const saveInFlightRef = useRef<Promise<boolean> | null>(null);
+  const autosaveTimerRef = useRef<number | undefined>(undefined);
   const conflictRef = useRef(false);
   const validateTimerRef = useRef<number | undefined>(undefined);
   const validateRequestRef = useRef(0);
@@ -1362,6 +1392,7 @@ function FlowsBuilder() {
   const {
     data: canvasData,
     isLoading: isCanvasLoading,
+    error: canvasError,
     refetch: refetchCanvas
   } = useQuery({
     queryKey: ["bot-canvas", orgId, canvasId],
@@ -1369,6 +1400,9 @@ function FlowsBuilder() {
     enabled: Boolean(orgId && canvasId),
     refetchOnMount: "always"
   });
+  // Nothing to edit until it loads: edits on an empty canvas would never
+  // be saved, so the blocks, Activate and Test stay off.
+  const loadFailed = Boolean(canvasError) && !canvasData;
 
   // Shown once, while the flow still has the default name.
   const [hasSeenRenameHint, setHasSeenRenameHint] = useState(true);
@@ -1537,6 +1571,8 @@ function FlowsBuilder() {
 
     return sourceNodes.map((node) => ({
       ...node,
+      // The Delete key passes these by, so nothing of theirs is removed.
+      deletable: !isLiveView && !node.data.locked && !isStartBlock(node),
       data: {
         ...node.data,
         targets: targetsByNode.get(node.id),
@@ -1609,9 +1645,13 @@ function FlowsBuilder() {
   );
 
   const openConflict = useCallback(
-    (details: BotDraftConflictDetails, retry: DraftConflict["retry"]) => {
+    (
+      { message, details }: Pick<DraftConflict, "message" | "details">,
+      retry: DraftConflict["retry"]
+    ) => {
       conflictRef.current = true;
-      setConflict({ details, retry });
+      setConflict({ message, details, retry });
+      setSaveError("");
       setSaveState("error");
     },
     []
@@ -1675,11 +1715,38 @@ function FlowsBuilder() {
       } else {
         clearCachedDraft(orgId, canvasId);
       }
+      setSaveError("");
       setSaveState("saved");
       setLastSavedAt(formatTime());
     },
     [canvasId, orgId]
   );
+
+  // Activate, Discard and Restore send the draft themselves. The pending
+  // autosave is cancelled and any save after waits for them, so two
+  // requests never go out on the same revision (the backend would call it
+  // a conflict and name the client themself).
+  const runAlone = useCallback(async <T,>(task: () => Promise<T>) => {
+    window.clearTimeout(autosaveTimerRef.current);
+    while (saveInFlightRef.current) {
+      await saveInFlightRef.current;
+    }
+    const run = task();
+    const done = run.then(
+      () => true,
+      () => false
+    );
+    saveInFlightRef.current = done;
+    try {
+      return await run;
+    } catch (error) {
+      // Edits it didn't send still save on their own.
+      if (hasPendingEditsRef.current) setPendingVersion((value) => value + 1);
+      throw error;
+    } finally {
+      if (saveInFlightRef.current === done) saveInFlightRef.current = null;
+    }
+  }, []);
 
   // The only save: autosave, the header's Retry and "Keep mine" all run
   // this. Saves never overlap, so each one sends the revision the last
@@ -1717,8 +1784,10 @@ function FlowsBuilder() {
       } catch (error) {
         const draftConflict = getDraftConflict(error);
         if (draftConflict) {
-          openConflict(draftConflict.details, { kind: "save" });
+          openConflict(draftConflict, { kind: "save" });
         } else {
+          // The server's reason (a plan or permission refusal) next to Retry.
+          setSaveError(getApiErrorMessage(error, ""));
           setSaveState("error");
         }
         return false;
@@ -1847,6 +1916,7 @@ function FlowsBuilder() {
   useEffect(() => {
     if (!pendingVersion || conflict) return;
     const timer = window.setTimeout(() => void saveNow(), 2500);
+    autosaveTimerRef.current = timer;
     return () => window.clearTimeout(timer);
   }, [conflict, pendingVersion, saveNow]);
 
@@ -1864,7 +1934,15 @@ function FlowsBuilder() {
           canvasId,
           draftState: draft,
           baseRevision: draftRevisionRef.current
-        }).catch(() => undefined);
+        }).catch((error) => {
+          // The edits stay in this browser; say why they didn't save.
+          toast.error(
+            getApiErrorMessage(
+              error,
+              "Your last edits to the flow couldn't be saved."
+            )
+          );
+        });
       const inFlight = saveInFlightRef.current;
       void (inFlight ? inFlight.then(send, send) : send());
     };
@@ -1906,6 +1984,15 @@ function FlowsBuilder() {
     [reactFlow]
   );
 
+  // The amber "Choose next step" chip on a block opens that option.
+  const nodeActions = useMemo(
+    () => ({
+      chooseNextStep: (nodeId: string, actionId: string) =>
+        focusNode(nodeId, { actionId, tab: "next" })
+    }),
+    [focusNode]
+  );
+
   const focusIssue = useCallback(
     (issue: BotFlowIssue) => {
       if (!issue.nodeId) return;
@@ -1926,37 +2013,64 @@ function FlowsBuilder() {
 
   // One request saves, checks and makes the flow live.
   const runGoLive = async () => {
-    while (saveInFlightRef.current) {
-      await saveInFlightRef.current;
-    }
-    if (conflictRef.current) return;
-    const draft = buildDraftState();
-    const signature = draftSignature(draft);
     const wasNeverLive = neverLive;
+    let signature = "";
     try {
-      const response = await publishBotCanvasDraftById({
-        canvasId,
-        draftState: draft,
-        baseRevision: draftRevisionRef.current
+      const response = await runAlone(async () => {
+        if (conflictRef.current) return null;
+        // The latest edits, even ones made while a save was going out.
+        const draft = latestDraftRef.current || buildDraftState();
+        signature = draftSignature(draft);
+        return publishBotCanvasDraftById({
+          canvasId,
+          draftState: draft,
+          baseRevision: draftRevisionRef.current
+        });
       });
+      if (!response) return;
       markSaved(
         signature,
         response.data?.canvas?.draftRevision ?? response.data?.draftRevision
       );
       setIssues(response.data?.validation?.issues || []);
       setAnalysis(response.data?.validation?.analysis);
-      await refetchCanvas();
+      const fresh = await refetchCanvas();
       queryClient.invalidateQueries({ queryKey: ["bot-status", orgId] });
       queryClient.invalidateQueries({ queryKey: ["bot-canvases", orgId] });
-      toast.success(
-        wasNeverLive
-          ? "Flow activated. Customers get it from their next message."
-          : "Changes applied. Customers get them from their next message."
-      );
+      queryClient.invalidateQueries({
+        queryKey: ["bot-canvas-detail", orgId, canvasId]
+      });
+      // Only promise replies when the flow is on a number and the bot is on.
+      const live = fresh.data?.data?.live;
+      const done = wasNeverLive ? "Flow activated." : "Changes applied.";
+      if (live && !live.botEnabled) {
+        toast.warning(`${done} The bot is off, so nobody gets it yet.`, {
+          action: {
+            label: "Bot settings",
+            onClick: () => void router.push("/bot/settings")
+          }
+        });
+      } else if (live && !(live.phoneNumbers || []).length) {
+        toast.success(
+          `${done} It isn't on a number yet. Choose a number to start using it.`,
+          {
+            action: {
+              label: "Choose a number",
+              onClick: () => void router.push("/bot/flows#flows-per-number")
+            }
+          }
+        );
+      } else {
+        toast.success(
+          wasNeverLive
+            ? "Flow activated. Customers get it from their next message."
+            : "Changes applied. Customers get them from their next message."
+        );
+      }
     } catch (error) {
       const draftConflict = getDraftConflict(error);
       if (draftConflict) {
-        openConflict(draftConflict.details, { kind: "apply" });
+        openConflict(draftConflict, { kind: "apply" });
         return;
       }
       const invalid = getFlowInvalid(error);
@@ -2037,22 +2151,21 @@ function FlowsBuilder() {
   const replaceDraft = async (
     target: { kind: "discard" } | { kind: "restore"; versionId: string }
   ) => {
-    while (saveInFlightRef.current) {
-      await saveInFlightRef.current;
-    }
-    if (conflictRef.current) return false;
     try {
-      const response =
-        target.kind === "discard"
-          ? await discardBotCanvasDraftById({
+      const response = await runAlone(async () => {
+        if (conflictRef.current) return null;
+        return target.kind === "discard"
+          ? discardBotCanvasDraftById({
               canvasId,
               baseRevision: draftRevisionRef.current
             })
-          : await restoreBotCanvasVersionById({
+          : restoreBotCanvasVersionById({
               canvasId,
               versionId: target.versionId,
               baseRevision: draftRevisionRef.current
             });
+      });
+      if (!response) return false;
       showServerDraft(response.data);
       setSaveState("saved");
       setLastSavedAt(formatTime());
@@ -2065,7 +2178,7 @@ function FlowsBuilder() {
     } catch (error) {
       const draftConflict = getDraftConflict(error);
       if (draftConflict) {
-        openConflict(draftConflict.details, target);
+        openConflict(draftConflict, target);
       } else {
         toast.error(
           getApiErrorMessage(
@@ -2207,7 +2320,7 @@ function FlowsBuilder() {
         toast.info("Go back to editing to add blocks.");
         return;
       }
-      const node = createNode(type, position);
+      const node = createNode(type, position, numberedBlockName(type, nodes));
       node.data.triggerKey = makeUniqueTrigger(node.data.triggerKey, nodes);
       setNodes((current) => [...current, node]);
       setSelectedNodeId(node.id);
@@ -2347,49 +2460,66 @@ function FlowsBuilder() {
     [addAutomaticFollowUp, addBlock, isLiveView, reactFlow]
   );
 
-  const deleteSelectedNode = () => {
+  // Every way of deleting blocks asks first; nothing (not even a
+  // connection) is removed until the client says Delete. The start block
+  // and the opt-in/opt-out blocks are left out, with the reason.
+  const askToDeleteBlocks = (ids: string[]) => {
     if (isLiveView) {
       toast.info("Go back to editing to delete blocks.");
       return;
     }
-    if (!selectedNode) return;
-    if (
-      Boolean(
-        (selectedNode.data.metadata as Record<string, unknown> | undefined)
-          ?.isDefault
-      )
-    ) {
+    const chosen = nodes.filter((node) => ids.includes(node.id));
+    if (chosen.some(isStartBlock)) {
       toast.error(
         "Choose another block as the start block before deleting this one."
       );
-      return;
+    } else if (chosen.some((node) => node.data.locked)) {
+      toast.error("This block can't be deleted.");
     }
-    if (selectedNode.data.locked) {
-      toast.error("System blocks cannot be deleted.");
-      return;
-    }
-    const followUpTarget = selectedNode.data.followUp?.enabled
-      ? nodes.find(
-          (node) =>
-            node.data.triggerKey ===
-            selectedNode.data.followUp?.targetTriggerKey
-        )
-      : undefined;
-    const cascadesFollowUp = Boolean(
-      followUpTarget?.data.metadata?.automaticFollowUpTarget
+    const removable = chosen.filter(
+      (node) => !isStartBlock(node) && !node.data.locked
     );
-    const nodeIdsToDelete = new Set([
-      selectedNode.id,
-      ...(cascadesFollowUp ? [followUpTarget!.id] : [])
-    ]);
-    setNodeDeletionRequest({
-      ids: nodeIdsToDelete,
-      label: selectedNode.data.label || "This block",
-      cascadesFollowUp,
-      reachedFrom: (analysis?.[selectedNode.id]?.entryPoints || []).map(
-        describeEntryPoint
-      )
+    if (!removable.length) return;
+    const cascadeIds = removable.flatMap((node) => {
+      const followUpTarget = node.data.followUp?.enabled
+        ? nodes.find(
+            (candidate) =>
+              candidate.data.triggerKey === node.data.followUp?.targetTriggerKey
+          )
+        : undefined;
+      return followUpTarget?.data.metadata?.automaticFollowUpTarget
+        ? [followUpTarget.id]
+        : [];
     });
+    setNodeDeletionRequest({
+      ids: new Set([...removable.map((node) => node.id), ...cascadeIds]),
+      names: removable.map((node) => node.data.label || "Untitled block"),
+      cascadesFollowUp: cascadeIds.length > 0,
+      reachedFrom:
+        removable.length === 1
+          ? (analysis?.[removable[0].id]?.entryPoints || []).map(
+              describeEntryPoint
+            )
+          : undefined
+    });
+  };
+
+  const deleteSelectedNode = () => {
+    if (selectedNode) askToDeleteBlocks([selectedNode.id]);
+  };
+
+  // The Delete key: React Flow would drop the blocks' connections before
+  // asking, so Cancel couldn't bring them back. Blocks go through the
+  // question; a connection on its own is removed straight away.
+  const handleBeforeDelete = async ({
+    nodes: doomed
+  }: {
+    nodes: BuilderNode[];
+    edges: Edge[];
+  }) => {
+    if (!doomed.length) return true;
+    askToDeleteBlocks(doomed.map((node) => node.id));
+    return false;
   };
 
   const commitNodeDeletion = (nodeIdsToDelete: Set<string>) => {
@@ -2407,94 +2537,16 @@ function FlowsBuilder() {
     );
   };
 
+  // Blocks are only removed by commitNodeDeletion, after the question.
   const handleNodesChange = useCallback(
     (changes: NodeChange<BuilderNode>[]) => {
-      const lockedNodeIds = new Set(
-        nodes.filter((node) => node.data.locked).map((node) => node.id)
-      );
-      const defaultNodeIds = new Set(
-        nodes
-          .filter((node) =>
-            Boolean(
-              (node.data.metadata as Record<string, unknown> | undefined)
-                ?.isDefault
-            )
-          )
-          .map((node) => node.id)
-      );
-      const defaultRemoval = changes.some(
-        (change) => change.type === "remove" && defaultNodeIds.has(change.id)
-      );
-      const lockedRemoval = changes.some(
-        (change) => change.type === "remove" && lockedNodeIds.has(change.id)
-      );
-
-      if (defaultRemoval) {
-        toast.error(
-          "Choose another block as the start block before deleting this one."
-        );
-      } else if (lockedRemoval) {
-        toast.error("System blocks cannot be deleted.");
-      }
-
-      const removableIds = changes
-        .filter(
-          (
-            change
-          ): change is Extract<NodeChange<BuilderNode>, { type: "remove" }> =>
-            change.type === "remove" &&
-            !defaultNodeIds.has(change.id) &&
-            !lockedNodeIds.has(change.id)
-        )
-        .map((change) => change.id);
-      // Node deletion (keyboard Delete/Backspace on the canvas) skips
-      // straight to removal otherwise -- route it through the same
-      // confirmation as the panel's delete button so a follow-up-linked
-      // node can't be cascade-deleted with zero warning.
-      if (removableIds.length) {
-        const removableIdSet = new Set(removableIds);
-        const cascadeIds = new Set<string>();
-        nodes.forEach((node) => {
-          const followUpTarget = node.data.followUp?.enabled
-            ? nodes.find(
-                (candidate) =>
-                  candidate.data.triggerKey ===
-                  node.data.followUp?.targetTriggerKey
-              )
-            : undefined;
-          if (
-            removableIdSet.has(node.id) &&
-            followUpTarget?.data.metadata?.automaticFollowUpTarget
-          ) {
-            cascadeIds.add(followUpTarget.id);
-          }
-        });
-        const allIds = new Set([...removableIdSet, ...cascadeIds]);
-        const label =
-          removableIds.length === 1
-            ? nodes.find((node) => node.id === removableIds[0])?.data.label ||
-              "This block"
-            : `${removableIds.length} blocks`;
-        setNodeDeletionRequest({
-          ids: allIds,
-          label,
-          cascadesFollowUp: cascadeIds.size > 0,
-          reachedFrom:
-            removableIds.length === 1
-              ? (analysis?.[removableIds[0]]?.entryPoints || []).map(
-                  describeEntryPoint
-                )
-              : undefined
-        });
-      }
-
       const allowedChanges = changes.filter(
         (change) => change.type !== "remove"
       );
       if (!allowedChanges.length) return;
       onNodesChange(allowedChanges);
     },
-    [analysis, nodes, onNodesChange]
+    [onNodesChange]
   );
 
   const selectMedia = (media: MediaAsset) => {
@@ -2616,10 +2668,14 @@ function FlowsBuilder() {
     actionId?: string
   ) => {
     const siblings = edges.filter((edge) => edge.source === source.id).length;
-    const node = createNode(type, {
-      x: source.position.x + 380,
-      y: source.position.y + siblings * 60
-    });
+    const node = createNode(
+      type,
+      {
+        x: source.position.x + 380,
+        y: source.position.y + siblings * 60
+      },
+      numberedBlockName(type, nodes)
+    );
     node.data.triggerKey = makeUniqueTrigger(node.data.triggerKey, nodes);
     setNodes((current) => [...current, node]);
     if (actionId) connectOption(source.id, actionId, node.id);
@@ -2826,6 +2882,16 @@ function FlowsBuilder() {
       ) {
         return;
       }
+      // The canvas skips blocks that can't be deleted; say why.
+      if (
+        (event.key === "Delete" || event.key === "Backspace") &&
+        !isLiveView &&
+        selectedNode &&
+        (isStartBlock(selectedNode) || selectedNode.data.locked)
+      ) {
+        askToDeleteBlocks([selectedNode.id]);
+        return;
+      }
       if (!(event.metaKey || event.ctrlKey) || isLiveView) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) {
@@ -2844,12 +2910,11 @@ function FlowsBuilder() {
   });
 
   const canvasName = canvasData?.data?.canvas?.name || "";
-  const isDefaultFlowName = !canvasName || canvasName === DEFAULT_FLOW_NAME;
+  const isDefaultFlowName =
+    !canvasName ||
+    canvasName === DEFAULT_FLOW_NAME ||
+    OLD_DEFAULT_FLOW_NAMES.includes(canvasName);
   const changeCount = draftChanges?.changedBlockCount ?? 0;
-  const conflictName = conflict?.details.updatedBy?.name || "Someone";
-  const conflictTime = conflict?.details.updatedAt
-    ? formatTime(conflict.details.updatedAt)
-    : "just now";
   const flowStatus = getFlowStatus(canvasData?.data?.live, draftChanges);
   const liveSince =
     hasLiveVersion && publishedState?.publishedAt
@@ -2947,8 +3012,16 @@ function FlowsBuilder() {
                   Saving…
                 </span>
               ) : saveState === "error" ? (
-                <span className="text-destructive">
-                  Couldn&apos;t save ·{" "}
+                <span className="flex items-center text-destructive">
+                  <span
+                    className="max-w-[18rem] truncate"
+                    title={saveError || undefined}
+                  >
+                    {saveError
+                      ? `Couldn't save: ${saveError}`
+                      : "Couldn't save"}
+                  </span>
+                  &nbsp;·&nbsp;
                   <button
                     type="button"
                     className="cursor-pointer font-medium underline-offset-2 hover:underline"
@@ -2963,7 +3036,7 @@ function FlowsBuilder() {
             </span>
             <Button
               variant="outline"
-              disabled={!visibleNodes.length}
+              disabled={!visibleNodes.length || loadFailed}
               onClick={() => setFlowPreviewOpen(true)}
             >
               <Play className="size-4" />
@@ -2975,6 +3048,7 @@ function FlowsBuilder() {
                 isGoingLive ||
                 isLiveView ||
                 isCanvasLoading ||
+                loadFailed ||
                 primaryAction.disabled
               }
             >
@@ -3073,7 +3147,7 @@ function FlowsBuilder() {
             )}
           >
             <FlowBlockLibrary
-              readOnly={isLiveView}
+              readOnly={isLiveView || loadFailed}
               nodes={visibleNodes}
               selectedNodeId={selectedNodeId}
               issueCounts={{
@@ -3093,90 +3167,109 @@ function FlowsBuilder() {
             className="relative min-h-[560px] bg-[radial-gradient(circle_at_1px_1px,rgba(15,23,42,0.08)_1px,transparent_0)] [background-size:24px_24px]"
             onDrop={handleDrop}
             onDragOver={(event) => {
-              if (isLiveView) return;
+              if (isLiveView || loadFailed) return;
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
             }}
           >
             {isCanvasLoading ? (
               <CanvasLoadingSkeleton />
+            ) : loadFailed ? (
+              <div className="flex h-full items-center justify-center p-6">
+                <div className="max-w-sm space-y-2 text-center text-sm">
+                  <p>Couldn&apos;t load this flow.</p>
+                  {getApiErrorMessage(canvasError, "") && (
+                    <p className="text-muted-foreground">
+                      {getApiErrorMessage(canvasError, "")}
+                    </p>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void refetchCanvas()}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              </div>
             ) : (
-              <ReactFlow
-                nodes={visibleNodes}
-                edges={visibleEdges}
-                nodeTypes={nodeTypes}
-                onInit={setReactFlow}
-                onNodesChange={
-                  isLiveView ? handleLiveNodesChange : handleNodesChange
-                }
-                onEdgesChange={isLiveView ? undefined : onEdgesChange}
-                onConnect={onConnect}
-                onNodeDragStart={() => {
-                  isDraggingRef.current = true;
-                }}
-                onNodeDragStop={() => {
-                  isDraggingRef.current = false;
-                }}
-                connectionLineType={ConnectionLineType.SmoothStep}
-                defaultEdgeOptions={{
-                  type: "smoothstep",
-                  style: flowEdgeStyle
-                }}
-                onlyRenderVisibleElements
-                onNodeClick={(_, node) => {
-                  setSelectedEdgeId(null);
-                  setSelectedNodeId(node.id);
-                  setRightPanelOpen(true);
-                }}
-                onPaneClick={() => {
-                  setSelectedNodeId(null);
-                  setSelectedEdgeId(null);
-                }}
-                onEdgeClick={(_, edge) => {
-                  setSelectedEdgeId(edge.id);
-                  setSelectedNodeId(null);
-                }}
-                fitView
-                minZoom={0.2}
-                maxZoom={1.4}
-                nodesDraggable={!isLiveView}
-                nodesConnectable={!isLiveView}
-                elementsSelectable
-                deleteKeyCode={
-                  isLiveView || selectedNode?.data.locked
-                    ? null
-                    : ["Backspace", "Delete"]
-                }
+              <FlowNodeActionsContext.Provider
+                value={isLiveView ? null : nodeActions}
               >
-                <Background />
-                <FlowCanvasToolbar
-                  readOnly={isLiveView}
-                  canUndo={historyState.canUndo}
-                  canRedo={historyState.canRedo}
-                  onUndo={() => stepHistory("undo")}
-                  onRedo={() => stepHistory("redo")}
-                  onZoomIn={() => void reactFlow?.zoomIn({ duration: 200 })}
-                  onZoomOut={() => void reactFlow?.zoomOut({ duration: 200 })}
-                  onFit={() =>
-                    void reactFlow?.fitView({ padding: 0.2, duration: 300 })
+                <ReactFlow
+                  nodes={visibleNodes}
+                  edges={visibleEdges}
+                  nodeTypes={nodeTypes}
+                  onInit={setReactFlow}
+                  onNodesChange={
+                    isLiveView ? handleLiveNodesChange : handleNodesChange
                   }
-                  onArrange={() => void autoArrange()}
-                  isArranging={isArranging}
-                  wiresVisible={wiresVisible}
-                  onToggleWires={() => setWiresVisible((value) => !value)}
-                  minimapVisible={minimapVisible}
-                  onToggleMinimap={() => setMinimapVisible((value) => !value)}
-                />
-                {minimapVisible && (
-                  <MiniMap
-                    zoomable
-                    pannable
-                    nodeStrokeWidth={3}
-                    style={{ width: 160, height: 110 }}
-                    className="!rounded-lg !border !bg-white/90 !shadow-sm"
+                  onEdgesChange={isLiveView ? undefined : onEdgesChange}
+                  onBeforeDelete={handleBeforeDelete}
+                  onConnect={onConnect}
+                  onNodeDragStart={() => {
+                    isDraggingRef.current = true;
+                  }}
+                  onNodeDragStop={() => {
+                    isDraggingRef.current = false;
+                  }}
+                  connectionLineType={ConnectionLineType.SmoothStep}
+                  defaultEdgeOptions={{
+                    type: "smoothstep",
+                    style: flowEdgeStyle
+                  }}
+                  onlyRenderVisibleElements
+                  onNodeClick={(_, node) => {
+                    setSelectedEdgeId(null);
+                    setSelectedNodeId(node.id);
+                    setRightPanelOpen(true);
+                  }}
+                  onPaneClick={() => {
+                    setSelectedNodeId(null);
+                    setSelectedEdgeId(null);
+                  }}
+                  onEdgeClick={(_, edge) => {
+                    setSelectedEdgeId(edge.id);
+                    setSelectedNodeId(null);
+                  }}
+                  fitView
+                  minZoom={0.2}
+                  maxZoom={1.4}
+                  nodesDraggable={!isLiveView}
+                  nodesConnectable={!isLiveView}
+                  elementsSelectable
+                  deleteKeyCode={isLiveView ? null : ["Backspace", "Delete"]}
+                >
+                  <Background />
+                  <FlowCanvasToolbar
+                    readOnly={isLiveView}
+                    canUndo={historyState.canUndo}
+                    canRedo={historyState.canRedo}
+                    onUndo={() => stepHistory("undo")}
+                    onRedo={() => stepHistory("redo")}
+                    onZoomIn={() => void reactFlow?.zoomIn({ duration: 200 })}
+                    onZoomOut={() => void reactFlow?.zoomOut({ duration: 200 })}
+                    onFit={() =>
+                      void reactFlow?.fitView({ padding: 0.2, duration: 300 })
+                    }
+                    onArrange={() => void autoArrange()}
+                    isArranging={isArranging}
+                    wiresVisible={wiresVisible}
+                    onToggleWires={() => setWiresVisible((value) => !value)}
+                    minimapVisible={minimapVisible}
+                    onToggleMinimap={() => setMinimapVisible((value) => !value)}
                   />
-                )}
-              </ReactFlow>
+                  {minimapVisible && (
+                    <MiniMap
+                      zoomable
+                      pannable
+                      nodeStrokeWidth={3}
+                      style={{ width: 160, height: 110 }}
+                      className="!rounded-lg !border !bg-white/90 !shadow-sm"
+                    />
+                  )}
+                </ReactFlow>
+              </FlowNodeActionsContext.Provider>
             )}
             {isLiveView && (
               <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-sky-50 px-4 py-2 text-sm text-sky-900">
@@ -3405,15 +3498,16 @@ function FlowsBuilder() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this block?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deletionTitle(nodeDeletionRequest?.names.length ?? 1)}
+            </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
                 <p>
-                  &quot;{nodeDeletionRequest?.label}&quot; and any wires
-                  pointing to it will be removed.
-                  {nodeDeletionRequest?.cascadesFollowUp
-                    ? " Its follow-up message will be deleted along with it."
-                    : ""}
+                  {deletionText(
+                    nodeDeletionRequest?.names ?? [],
+                    Boolean(nodeDeletionRequest?.cascadesFollowUp)
+                  )}
                 </p>
                 {nodeDeletionRequest?.reachedFrom &&
                   nodeDeletionRequest.reachedFrom.length > 0 && (
@@ -3452,10 +3546,14 @@ function FlowsBuilder() {
             <AlertDialogTitle>
               This flow changed while you were editing
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {conflictName} changed this flow at {conflictTime}. Reload their
-              version (your unsaved edits are lost), or keep yours (it
-              overwrites theirs).
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>{conflict?.message}</p>
+                <p>
+                  Reload the latest version (your unsaved edits here are lost),
+                  or keep yours (it replaces the saved one).
+                </p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -3465,7 +3563,7 @@ function FlowsBuilder() {
                 void reloadTheirVersion();
               }}
             >
-              Reload their version
+              Reload the latest
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={(event) => {
@@ -3549,6 +3647,13 @@ function PropertiesPanel({
   const handledFocusRef = useRef<number | null>(null);
   const [tab, setTab] = useState<PanelTab>("message");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [typeChangeRequest, setTypeChangeRequest] = useState<{
+    option: NextStepOption;
+    nextType: BotActionType;
+    title: string;
+    text: string;
+    confirm: string;
+  } | null>(null);
   useEffect(() => {
     try {
       setPreviewOpen(localStorage.getItem(PREVIEW_OPEN_KEY) === "1");
@@ -3710,7 +3815,60 @@ function PropertiesPanel({
     }));
   })().filter((option) => option.actionId);
 
+  // Switching between a website button and reply buttons changes other
+  // buttons too; ask first and say which.
   const setOptionType = (option: NextStepOption, nextType: BotActionType) => {
+    const switchingUrlMode =
+      (option.type === "open_url") !== (nextType === "open_url");
+    if (
+      switchingUrlMode &&
+      blockType === "buttons" &&
+      nextType === "open_url"
+    ) {
+      const others = node.data.actions
+        .filter((item) => item.actionId !== option.actionId)
+        .map((item) => `“${item.label?.trim() || "Untitled option"}”`);
+      if (others.length) {
+        const list =
+          others.length === 1
+            ? others[0]
+            : `${others.slice(0, -1).join(", ")} and ${others.at(-1)}`;
+        setTypeChangeRequest({
+          option,
+          nextType,
+          title: `Remove ${list}?`,
+          text: `A website button must be on its own. ${list} ${
+            others.length === 1 ? "is" : "are"
+          } removed, with ${others.length === 1 ? "its" : "their"} connections.`,
+          confirm: "Remove and continue"
+        });
+        return;
+      }
+    }
+    if (
+      switchingUrlMode &&
+      blockType === "generic_carousel" &&
+      option.buttonIndex !== undefined
+    ) {
+      const cardCount = getCarouselCards(content).length;
+      if (cardCount > 1) {
+        const kind = nextType === "open_url" ? "a website" : "a reply";
+        setTypeChangeRequest({
+          option,
+          nextType,
+          title: `Change button ${option.buttonIndex + 1} on every card?`,
+          text: `Every card needs the same kind of button in the same place, so button ${
+            option.buttonIndex + 1
+          } becomes ${kind} button on all ${cardCount} cards.`,
+          confirm: "Change all cards"
+        });
+        return;
+      }
+    }
+    applyOptionType(option, nextType);
+  };
+
+  const applyOptionType = (option: NextStepOption, nextType: BotActionType) => {
     if (blockType === "list") {
       updateListSections(
         getListSections(content).map((section) => ({
@@ -3910,11 +4068,7 @@ function PropertiesPanel({
               {(node.data.blockType === "text" ||
                 node.data.blockType === "buttons" ||
                 node.data.blockType === "list") && (
-                <Field
-                  label={
-                    node.data.blockType === "text" ? "Message" : "Body message"
-                  }
-                >
+                <Field label={"Message"}>
                   <Textarea
                     className="min-h-28"
                     value={String(content.text || content.bodyText || "")}
@@ -4080,12 +4234,33 @@ function PropertiesPanel({
               )}
 
               {["image", "document", "video"].includes(node.data.blockType) && (
-                <MediaField
-                  node={node}
-                  openMediaPicker={openMediaPicker}
-                  onUploaded={(media) => updateContent(mediaContentFor(media))}
-                  readOnly={readOnly}
-                />
+                <>
+                  <MediaField
+                    node={node}
+                    openMediaPicker={openMediaPicker}
+                    onUploaded={(media) =>
+                      updateContent(mediaContentFor(media))
+                    }
+                    readOnly={readOnly}
+                  />
+                  <Field label="Caption (optional)">
+                    <Textarea
+                      className="min-h-20"
+                      value={String(content.caption || "")}
+                      disabled={readOnly}
+                      maxLength={MEDIA_CAPTION_MAX}
+                      placeholder="Sent with the file"
+                      data-issue-field="content.caption"
+                      onChange={(event) =>
+                        updateContent({ caption: event.target.value })
+                      }
+                    />
+                    <CharCounter
+                      value={content.caption}
+                      max={MEDIA_CAPTION_MAX}
+                    />
+                  </Field>
+                </>
               )}
 
               {node.data.blockType === "location" && (
@@ -4442,7 +4617,7 @@ function PropertiesPanel({
                     />
                   </Field>
                   <JsonEditor
-                    label="Product sections JSON"
+                    label="Products, by section (advanced)"
                     value={content.sections || []}
                     onChange={(sections) =>
                       updateContent({
@@ -4597,6 +4772,39 @@ function PropertiesPanel({
               </div>
             ) : nextOptions.length ? (
               <div className="space-y-2">
+                <AlertDialog
+                  open={Boolean(typeChangeRequest)}
+                  onOpenChange={(open) => {
+                    if (!open) setTypeChangeRequest(null);
+                  }}
+                >
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        {typeChangeRequest?.title}
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {typeChangeRequest?.text}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => {
+                          if (typeChangeRequest) {
+                            applyOptionType(
+                              typeChangeRequest.option,
+                              typeChangeRequest.nextType
+                            );
+                          }
+                          setTypeChangeRequest(null);
+                        }}
+                      >
+                        {typeChangeRequest?.confirm}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
                 {nextOptions.map((option) => (
                   <div
                     key={option.actionId}
@@ -4739,7 +4947,7 @@ function PropertiesPanel({
                       </SelectTrigger>
                       <SelectContent>
                         {[
-                          ["text", "Text"],
+                          ["text", "Message"],
                           ["image", "Image"],
                           ["video", "Video"],
                           ["document", "Document"]
@@ -4825,55 +5033,30 @@ function PropertiesPanel({
 
             {!isSystemBlock && (
               <div className="rounded-lg border bg-muted/30 p-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium">Start block</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      The first message for new chats, and the reply when the
-                      bot doesn&apos;t understand.
-                    </p>
-                  </div>
-                  <Switch
-                    checked={isStart}
+                <p className="text-sm font-medium">
+                  {isStart ? "This is the start block" : "Start block"}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  The first message for new chats, and the reply when the bot
+                  doesn&apos;t understand.
+                  {isStart
+                    ? " To change it, open another block and make that the start block."
+                    : ""}
+                </p>
+                {!isStart && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
                     disabled={readOnly}
-                    onCheckedChange={(checked) => {
-                      if (checked) setDefaultNode(node.id);
-                    }}
-                  />
-                </div>
+                    onClick={() => setDefaultNode(node.id)}
+                  >
+                    Make this the start block
+                  </Button>
+                )}
               </div>
             )}
-
-            <Field label="Internal key">
-              <div className="flex gap-2">
-                <Input
-                  readOnly
-                  value={node.data.triggerKey}
-                  className="font-mono text-xs"
-                  aria-label="Internal key"
-                />
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  className="shrink-0"
-                  aria-label="Copy internal key"
-                  tooltip="Copy"
-                  onClick={() => {
-                    void navigator.clipboard
-                      ?.writeText(node.data.triggerKey)
-                      .then(() => toast.success("Internal key copied."))
-                      .catch(() => toast.error("Couldn't copy the key."));
-                  }}
-                >
-                  <Copy className="size-4" />
-                </Button>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                Templates, broadcasts and follow-ups use this key. It never
-                changes.
-              </p>
-            </Field>
 
             {/* The current version is for looking only: no checks, copies or
               deletes. */}
@@ -4932,7 +5115,9 @@ function PropertiesPanel({
                   </div>
                   {node.data.locked ? (
                     <p className="text-xs text-muted-foreground">
-                      System blocks can&apos;t be deleted.
+                      {["OPT_IN", "OPT_OUT"].includes(node.data.triggerKey)
+                        ? "Can't be deleted: it answers customers who opt in or out."
+                        : "Can't be deleted."}
                     </p>
                   ) : isStart ? (
                     <p className="text-xs text-muted-foreground">
@@ -5781,15 +5966,27 @@ function FollowUpDelayField({
         <Select
           value={unit}
           disabled={readOnly}
-          onValueChange={(value) =>
+          onValueChange={(value) => {
+            // The number stays and means the new unit: "2" Minutes → Hours
+            // sends after 2 hours, not after 2 minutes shown as 0.0333.
+            const shown =
+              Number(typed) > 0 ? Number(typed) : Number(savedValue);
+            const nextMinutes = Math.max(
+              1,
+              Math.round(value === "hours" ? shown * 60 : shown)
+            );
+            setTyped(String(shown));
             updateNode(node.id, (data) => ({
               ...data,
+              followUp: data.followUp
+                ? { ...data.followUp, delayMinutes: nextMinutes }
+                : data.followUp,
               metadata: {
                 ...data.metadata,
                 followUpDelayUnit: value
               }
-            }))
-          }
+            }));
+          }}
         >
           <SelectTrigger className="bg-white">
             <SelectValue />

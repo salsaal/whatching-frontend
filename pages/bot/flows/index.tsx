@@ -10,7 +10,6 @@ import {
   Loader2,
   Pencil,
   Plus,
-  RefreshCcw,
   Trash2,
   Workflow
 } from "lucide-react";
@@ -22,7 +21,10 @@ import {
   getBotCanvas,
   updateBotCanvas
 } from "@/client-api/functions/bot";
-import { BotCanvasRecord } from "@/client-api/types/bot.type";
+import {
+  BotCanvasDraftState,
+  BotCanvasRecord
+} from "@/client-api/types/bot.type";
 import { NumberFlowsPanel } from "@/components/bot/NumberFlowsPanel";
 import {
   AlertDialog,
@@ -58,6 +60,16 @@ import BotLayout from "@/components/bot/BotLayout";
 
 const formatDate = (value?: string) => formatWhen(value);
 
+/** Blocks as the editor shows them: follow-up messages live inside the
+ * block that sends them, so they aren't counted. */
+const countVisibleBlocks = (state?: BotCanvasDraftState | null) =>
+  (state?.nodes || []).filter(
+    (node) =>
+      !node.metadata?.automaticFollowUpTarget &&
+      !(node.metadata?.automaticFollowUp && !node.followUp?.enabled) &&
+      !node.metadata?.followUpSourceId
+  ).length;
+
 function FlowsPageContent() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -82,9 +94,7 @@ function FlowsPageContent() {
     numbers,
     effectiveCanvasFor,
     isLoading,
-    isError,
-    refetch,
-    isFetching
+    isError
   } = useLiveFlows();
   const { settings: botSettings } = useBotSettings();
   const canvasDetailQueries = useQueries({
@@ -92,7 +102,8 @@ function FlowsPageContent() {
       queryKey: ["bot-canvas-detail", activeOrganization?._id, canvas._id],
       queryFn: () => getBotCanvas(canvas._id),
       enabled: Boolean(activeOrganization?._id && canvas._id),
-      staleTime: 30_000
+      // Fresh each time the list opens, so block counts match the editor.
+      refetchOnMount: "always" as const
     }))
   });
   const canvasDetailById = new Map(
@@ -185,22 +196,9 @@ function FlowsPageContent() {
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
-                variant="outline"
-                className="cursor-pointer"
-                onClick={() => refetch()}
-              >
-                {isFetching ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCcw className="size-4" />
-                )}
-                Refresh
-              </Button>
-              <Button
-                type="button"
                 className="cursor-pointer"
                 disabled={isCreating}
-                onClick={() => createCanvasMutate({})}
+                onClick={() => createCanvasMutate({ name: "Untitled flow" })}
               >
                 {isCreating ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -245,12 +243,14 @@ function FlowsPageContent() {
               const isNewNumbersFlow =
                 defaultCanvas?._id === canvas._id && numbers.length >= 2;
               const detail = canvasDetailById.get(canvas._id);
-              const nodeCount =
-                canvas.publishedState?.nodes?.length ??
-                detail?.publishedState?.nodes?.length ??
-                (canvas as { canvas?: BotCanvasRecord }).canvas?.publishedState
-                  ?.nodes?.length ??
-                0;
+              // The blocks the client sees in the editor: the draft's,
+              // without the follow-up messages kept inside other blocks.
+              const nodeCount = countVisibleBlocks(
+                detail?.draftState ??
+                  canvas.draftState ??
+                  detail?.publishedState ??
+                  canvas.publishedState
+              );
               return (
                 <Card
                   key={canvas._id}
@@ -354,12 +354,14 @@ function FlowsPageContent() {
               <EmptyState
                 icon={Workflow}
                 title="No flows yet"
-                description="Create a canvas to start building WhatsApp automation."
+                description="Create your first flow: the messages and buttons customers get on WhatsApp."
                 action={
                   <Button
                     className="cursor-pointer"
                     disabled={isCreating}
-                    onClick={() => createCanvasMutate({})}
+                    onClick={() =>
+                      createCanvasMutate({ name: "Untitled flow" })
+                    }
                   >
                     <Plus className="size-4" />
                     Add flow
@@ -427,7 +429,7 @@ function FlowsPageContent() {
             <AlertDialogDescription>
               {deleteBlockedReason ||
                 deleteRefusal ||
-                `This deletes ${deleteCanvas?.name}. It's removed for good after 30 days.`}
+                `This deletes “${deleteCanvas?.name}”. You can't undo this.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

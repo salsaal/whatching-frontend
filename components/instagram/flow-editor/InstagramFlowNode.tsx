@@ -5,7 +5,14 @@ import {
   useUpdateNodeInternals
 } from "@xyflow/react";
 import { ExternalLink } from "lucide-react";
-import { Fragment, memo, useEffect, useMemo } from "react";
+import {
+  createContext,
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useMemo
+} from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -19,11 +26,21 @@ import {
   summarizeBlock
 } from "./instagramFlow";
 
+/**
+ * What a block on the editor's canvas can ask of the editor. Absent in
+ * read-only views (the Test diagram), where the chips stay plain text.
+ */
+export const IgNodeActionsContext = createContext<{
+  /** Opens the block's Next steps at this output. */
+  chooseNextStep: (nodeId: string, outputId: string) => void;
+} | null>(null);
+
 const handleClass = "!size-3.5 !border-2 !border-white !bg-primary !shadow-sm";
 
 /** A block on the canvas: like WhatsApp's, one row per output. */
 function InstagramFlowNode({ id, data, selected }: NodeProps<IgFlowNode>) {
   const updateNodeInternals = useUpdateNodeInternals();
+  const actions = useContext(IgNodeActionsContext);
   const Icon = getBlockIcon(data.blockType);
   const start = startOf(data);
   const outputs = useMemo(
@@ -158,6 +175,18 @@ function InstagramFlowNode({ id, data, selected }: NodeProps<IgFlowNode>) {
                         ? "Same as doesn't follow"
                         : "Optional"}
                     </span>
+                  ) : actions ? (
+                    <button
+                      type="button"
+                      // nodrag: a click here isn't the start of a drag.
+                      className="nodrag shrink-0 cursor-pointer rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-200"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        actions.chooseNextStep(id, output.id);
+                      }}
+                    >
+                      Choose next step
+                    </button>
                   ) : (
                     <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                       Choose next step

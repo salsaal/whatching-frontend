@@ -143,7 +143,7 @@ export const BLOCK_LABELS: Record<InstagramBlockType, string> = {
   tag_subscriber: "Add tag",
   handoff_to_agent: "Hand to a person",
   pause_automation: "Pause automation",
-  end_flow: "End conversation"
+  end_flow: "End chat"
 };
 
 export const START_LABELS: Record<IgStart, string> = {

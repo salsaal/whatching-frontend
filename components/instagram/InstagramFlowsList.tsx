@@ -8,7 +8,6 @@ import {
   Power,
   PowerOff,
   RefreshCcw,
-  Send,
   Trash2
 } from "lucide-react";
 import Link from "next/link";
@@ -66,6 +65,9 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
   const [renaming, setRenaming] = useState<InstagramCanvasRecord | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleting, setDeleting] = useState<InstagramCanvasRecord | null>(null);
+  const [confirmOff, setConfirmOff] = useState<InstagramCanvasRecord | null>(
+    null
+  );
   const [confirmOn, setConfirmOn] = useState<{
     canvas: InstagramCanvasRecord;
     current: InstagramCanvasRecord;
@@ -74,7 +76,9 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["instagram-canvases", orgId],
     queryFn: getInstagramCanvases,
-    enabled: Boolean(orgId)
+    enabled: Boolean(orgId),
+    // Saves and Activate in the editor change counts and status.
+    refetchOnMount: "always"
   });
   const { data: settingsData } = useQuery({
     queryKey: ["instagram-automation-settings", orgId],
@@ -264,6 +268,11 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
                       </span>
                     )}
                   </p>
+                  {!applied && (
+                    <p className="text-sm text-muted-foreground">
+                      Not answering yet. Open it and choose Activate.
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
@@ -273,29 +282,13 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
                       <Edit3 className="size-4" />
                       Edit
                     </Button>
-                    {!applied ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="cursor-pointer"
-                        tooltip="Apply this flow once before switching it on"
-                        onClick={() => router.push(`/instagram/${canvas._id}`)}
-                      >
-                        <Send className="size-4" />
-                        Open and activate
-                      </Button>
-                    ) : isOn ? (
+                    {!applied ? null : isOn ? (
                       <Button
                         type="button"
                         variant="outline"
                         className="cursor-pointer"
                         disabled={isSwitching}
-                        onClick={() =>
-                          setStatus({
-                            canvasId: canvas._id,
-                            status: "inactive"
-                          })
-                        }
+                        onClick={() => setConfirmOff(canvas)}
                       >
                         <PowerOff className="size-4" />
                         Switch off
@@ -327,26 +320,26 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
                       >
                         <Pencil className="size-4" />
                       </Button>
-                      {/* A disabled button gets no hover, so the tooltip sits
-                          on a wrapper. */}
-                      <span
-                        title={
-                          isOn ? "Switch it off before deleting" : "Delete"
+                      {/* Not disabled while on: a tap says why (a hover
+                          tooltip never shows on a phone). */}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="cursor-pointer text-muted-foreground hover:text-destructive"
+                        aria-label={`Delete ${canvas.name}`}
+                        title="Delete"
+                        disabled={isDeleting}
+                        onClick={() =>
+                          isOn
+                            ? toast.info(
+                                "Switch this flow off before deleting it."
+                              )
+                            : setDeleting(canvas)
                         }
-                        className="inline-flex"
                       >
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="cursor-pointer text-muted-foreground hover:text-destructive"
-                          aria-label={`Delete ${canvas.name}`}
-                          disabled={isOn || isDeleting}
-                          onClick={() => setDeleting(canvas)}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </span>
+                        <Trash2 className="size-4" />
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -430,8 +423,8 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this flow?</AlertDialogTitle>
             <AlertDialogDescription>
-              &ldquo;{deleting?.name}&rdquo; will be deleted and permanently
-              removed in 30 days.
+              This deletes &ldquo;{deleting?.name}&rdquo;. You can&apos;t undo
+              this.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -446,6 +439,37 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
             >
               {isDeleting && <Loader2 className="size-4 animate-spin" />}
               Delete flow
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(confirmOff)}
+        onOpenChange={(open) => !open && setConfirmOff(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Stop answering{" "}
+              {username ? `@${username}` : "your Instagram messages"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Nothing replies to DMs until a flow is switched on.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={() => {
+                if (confirmOff) {
+                  setStatus({ canvasId: confirmOff._id, status: "inactive" });
+                }
+                setConfirmOff(null);
+              }}
+            >
+              Switch off
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

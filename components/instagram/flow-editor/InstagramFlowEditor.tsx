@@ -67,6 +67,7 @@ import FlowDiagramPreviewDialog from "@/components/flows/FlowDiagramPreviewDialo
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
 import { FlowVersionHistoryDialog } from "@/components/flows/FlowVersionHistoryDialog";
 import { layoutFlow } from "@/components/flows/flowGraph";
+import { deletionText, deletionTitle } from "@/components/flows/flowWords";
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
 import { InlineEditableTitle } from "@/components/shared/InlineEditableTitle";
 import {
@@ -110,7 +111,8 @@ import {
   InstagramBlockInspector,
   MediaPickerTarget
 } from "./InstagramBlockInspector";
-import InstagramFlowNode from "./InstagramFlowNode";
+import InstagramFlowNode, { IgNodeActionsContext } from "./InstagramFlowNode";
+import { InstagramPlanCard } from "../InstagramPlanCard";
 import { BLOCK_DRAG_TYPE, InstagramFlowRail } from "./InstagramFlowRail";
 import {
   buildDraftState,
@@ -160,6 +162,18 @@ const DEFAULT_GREETINGS = ["hi", "hello", "menu", "start"];
 type SaveState = "idle" | "saving" | "saved" | "error";
 type Snapshot = { nodes: IgFlowNode[]; edges: Edge[]; signature: string };
 type CanvasMode = "draft" | "current";
+/** What "Keep mine" sends again after a conflict. */
+type ConflictRetry =
+  | { kind: "save" }
+  | { kind: "apply" }
+  | { kind: "discard" }
+  | { kind: "restore"; versionId: string };
+type DraftConflict = {
+  /** The backend's words: who saved, or "…from another tab or window". */
+  message: string;
+  details: BotDraftConflictDetails;
+  retry: ConflictRetry;
+};
 /** What to do once the owner agrees to switch the other flow off. */
 type SwitchConfirm = { kind: "activate" } | { kind: "switch-on" };
 
@@ -280,9 +294,10 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     }
   }, [issues]);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
-  const [conflict, setConflict] = useState<BotDraftConflictDetails | null>(
-    null
-  );
+  const [conflict, setConflict] = useState<DraftConflict | null>(null);
+  // Why the last save failed, in the server's words ("" when it gave none).
+  const [saveError, setSaveError] = useState("");
+  const [switchOffOpen, setSwitchOffOpen] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
   const [switchConfirm, setSwitchConfirm] = useState<SwitchConfirm | null>(
@@ -293,7 +308,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
   const [testOpen, setTestOpen] = useState(false);
   const [deletion, setDeletion] = useState<{
     ids: string[];
-    label: string;
+    names: string[];
     reachedFrom?: string[];
   } | null>(null);
   const [mediaPicker, setMediaPicker] = useState<MediaPickerTarget | null>(
@@ -321,6 +336,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
   // The server's draftRevision our edits build on; sent as baseRevision.
   const draftRevisionRef = useRef<number | undefined>(undefined);
   const saveInFlightRef = useRef<Promise<boolean> | null>(null);
+  const autosaveTimerRef = useRef<number | undefined>(undefined);
   const saveFailedRef = useRef(false);
   const conflictRef = useRef(false);
   const validateTimerRef = useRef<number | undefined>(undefined);
@@ -375,18 +391,19 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
   } = useQuery({
     queryKey: canvasQueryKey,
     queryFn: () => getInstagramCanvas(canvasId),
-    enabled: Boolean(orgId && canvasId && isReady),
+    // Without Instagram on the plan the backend refuses these (403).
+    enabled: Boolean(orgId && canvasId && isReady && enabledForPlan),
     refetchOnMount: "always"
   });
   const { data: settingsData } = useQuery({
     queryKey: ["instagram-automation-settings", orgId],
     queryFn: getInstagramAutomationSettings,
-    enabled: Boolean(orgId && isReady)
+    enabled: Boolean(orgId && isReady && enabledForPlan)
   });
   const { data: canvasesData } = useQuery({
     queryKey: ["instagram-canvases", orgId],
     queryFn: getInstagramCanvases,
-    enabled: Boolean(orgId && isReady)
+    enabled: Boolean(orgId && isReady && enabledForPlan)
   });
 
   const detail = canvasData?.data;
@@ -404,6 +421,9 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       ? settingsData.data.settings.greetingKeywords
       : DEFAULT_GREETINGS
   ).map((word) => word.toLowerCase());
+  // Off in Settings: no flow answers, whatever is switched on here.
+  const automationOff =
+    settingsData?.data.settings.isAutomationEnabled === false;
   const otherActiveFlow = (canvasesData?.data.canvases || []).find(
     (canvas) => canvas.status === "active" && canvas._id !== canvasId
   );
@@ -501,6 +521,8 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     );
     return viewNodes.map((node) => ({
       ...node,
+      // The Delete key passes the main menu by, so nothing of it is removed.
+      deletable: !isCurrentView && !isMainMenu(node.data),
       data: {
         ...node.data,
         targets: targetsByNode.get(node.id),
@@ -558,11 +580,18 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
   );
   useEffect(() => () => window.clearTimeout(validateTimerRef.current), []);
 
-  const openConflict = useCallback((details: BotDraftConflictDetails) => {
-    conflictRef.current = true;
-    setConflict(details);
-    setSaveState("error");
-  }, []);
+  const openConflict = useCallback(
+    (
+      { message, details }: Pick<DraftConflict, "message" | "details">,
+      retry: ConflictRetry
+    ) => {
+      conflictRef.current = true;
+      setConflict({ message, details, retry });
+      setSaveError("");
+      setSaveState("error");
+    },
+    []
+  );
 
   const markSaved = useCallback(
     (signature: string, revision: number | undefined) => {
@@ -576,6 +605,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       hasPendingEditsRef.current = stillPending;
       setHasUnsavedEdits(stillPending);
       if (stillPending) setPendingVersion((value) => value + 1);
+      setSaveError("");
       setSaveState("saved");
       setLastSavedAt(formatTime());
     },
@@ -611,9 +641,11 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       } catch (error) {
         const draftConflict = getDraftConflict(error);
         if (draftConflict) {
-          openConflict(draftConflict.details);
+          openConflict(draftConflict, { kind: "save" });
         } else {
           saveFailedRef.current = true;
+          // The server's reason (a plan or permission refusal) next to Retry.
+          setSaveError(getApiErrorMessage(error, ""));
           setSaveState("error");
         }
         return false;
@@ -626,6 +658,32 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       if (saveInFlightRef.current === run) saveInFlightRef.current = null;
     }
   }, [applyDraftChanges, canvasId, markSaved, openConflict, scheduleValidate]);
+
+  // Apply, Discard and Restore send the draft themselves. The pending
+  // autosave is cancelled and any save after waits for them, so two
+  // requests never go out on the same revision (the backend would call it
+  // a conflict).
+  const runAlone = useCallback(async <T,>(task: () => Promise<T>) => {
+    window.clearTimeout(autosaveTimerRef.current);
+    while (saveInFlightRef.current) {
+      await saveInFlightRef.current;
+    }
+    const run = task();
+    const done = run.then(
+      () => true,
+      () => false
+    );
+    saveInFlightRef.current = done;
+    try {
+      return await run;
+    } catch (error) {
+      // Edits it didn't send still save on their own.
+      if (hasPendingEditsRef.current) setPendingVersion((value) => value + 1);
+      throw error;
+    } finally {
+      if (saveInFlightRef.current === done) saveInFlightRef.current = null;
+    }
+  }, []);
 
   // ---- Undo / redo.
   const syncHistoryState = useCallback(() => {
@@ -734,6 +792,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
   useEffect(() => {
     if (!pendingVersion || conflict) return;
     const timer = window.setTimeout(() => void saveNow(), AUTOSAVE_DELAY_MS);
+    autosaveTimerRef.current = timer;
     return () => window.clearTimeout(timer);
   }, [conflict, pendingVersion, saveNow]);
 
@@ -765,7 +824,15 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
           canvasId,
           draftState: draft,
           baseRevision: draftRevisionRef.current
-        }).catch(() => undefined);
+        }).catch((error) => {
+          // The edits stay unsaved; say why.
+          toast.error(
+            getApiErrorMessage(
+              error,
+              "Your last edits to the flow couldn't be saved."
+            )
+          );
+        });
       const inFlight = saveInFlightRef.current;
       void (inFlight ? inFlight.then(send, send) : send());
     };
@@ -850,16 +917,31 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     queryClient.invalidateQueries({ queryKey: ["instagram-canvases"] });
   };
 
+  // DM automation off in Settings: nothing answers yet, so say that
+  // instead of promising replies.
+  const sayAutomationOff = (title: string) =>
+    toast.warning(title, {
+      description: "DM automation is off in Settings, so nothing replies yet.",
+      action: {
+        label: "Settings",
+        onClick: () => void router.push("/instagram?tab=settings")
+      }
+    });
+
   const switchOn = async (message?: string) => {
     setIsSwitching(true);
     try {
       await updateInstagramCanvasStatus({ canvasId, status: "active" });
-      toast.success(
-        message ||
-          (username
-            ? `Flow switched on. It answers @${username} now.`
-            : "Flow switched on.")
-      );
+      if (automationOff) {
+        sayAutomationOff(message ? "Flow activated." : "Flow switched on.");
+      } else {
+        toast.success(
+          message ||
+            (username
+              ? `Flow switched on. It answers @${username} now.`
+              : "Flow switched on.")
+        );
+      }
       await refreshAfterStatusChange();
       return true;
     } catch (error) {
@@ -885,18 +967,21 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
 
   // One request saves, checks and applies; Activate then switches it on.
   const runApply = async (activate: boolean) => {
-    while (saveInFlightRef.current) {
-      await saveInFlightRef.current;
-    }
-    if (conflictRef.current) return;
-    const draft = buildDraftState(nodesRef.current, edges);
-    const signature = draftSignature(draft);
+    let signature = "";
     try {
-      const response = await publishInstagramCanvasById({
-        canvasId,
-        draftState: draft,
-        baseRevision: draftRevisionRef.current
+      const response = await runAlone(async () => {
+        if (conflictRef.current) return null;
+        // The latest edits, even ones made while a save was going out.
+        const draft =
+          latestDraftRef.current || buildDraftState(nodesRef.current, edges);
+        signature = draftSignature(draft);
+        return publishInstagramCanvasById({
+          canvasId,
+          draftState: draft,
+          baseRevision: draftRevisionRef.current
+        });
       });
+      if (!response) return;
       markSaved(
         signature,
         response.data?.draftRevision ?? response.data?.canvas?.draftRevision
@@ -915,14 +1000,20 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
         );
         return;
       }
-      toast.success(
-        "Changes applied. People get them from their next message."
-      );
+      if (!isActive) {
+        toast.success("Changes applied. Switch the flow on to use them.");
+      } else if (automationOff) {
+        sayAutomationOff("Changes applied.");
+      } else {
+        toast.success(
+          "Changes applied. People get them from their next message."
+        );
+      }
       await refreshAfterStatusChange();
     } catch (error) {
       const draftConflict = getDraftConflict(error);
       if (draftConflict) {
-        openConflict(draftConflict.details);
+        openConflict(draftConflict, { kind: "apply" });
         return;
       }
       const invalid = getFlowInvalid(error);
@@ -977,22 +1068,21 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
   const replaceDraft = async (
     target: { kind: "discard" } | { kind: "restore"; versionId: string }
   ) => {
-    while (saveInFlightRef.current) {
-      await saveInFlightRef.current;
-    }
-    if (conflictRef.current) return false;
     try {
-      const response =
-        target.kind === "discard"
-          ? await discardInstagramCanvasDraftById({
+      const response = await runAlone(async () => {
+        if (conflictRef.current) return null;
+        return target.kind === "discard"
+          ? discardInstagramCanvasDraftById({
               canvasId,
               baseRevision: draftRevisionRef.current
             })
-          : await restoreInstagramCanvasVersionById({
+          : restoreInstagramCanvasVersionById({
               canvasId,
               versionId: target.versionId,
               baseRevision: draftRevisionRef.current
             });
+      });
+      if (!response) return false;
       showServerDraft(response.data || {});
       setSaveState("saved");
       setLastSavedAt(formatTime());
@@ -1005,7 +1095,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     } catch (error) {
       const draftConflict = getDraftConflict(error);
       if (draftConflict) {
-        openConflict(draftConflict.details);
+        openConflict(draftConflict, target);
       } else {
         toast.error(
           getApiErrorMessage(
@@ -1017,6 +1107,27 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
         );
       }
       return false;
+    }
+  };
+
+  // "Keep mine": build on their revision and send this editor's version.
+  const keepMyVersion = () => {
+    if (!conflict) return;
+    draftRevisionRef.current = conflict.details.draftRevision;
+    const { retry } = conflict;
+    conflictRef.current = false;
+    setConflict(null);
+    setSaveState("idle");
+    if (retry.kind === "apply") {
+      // Not apply(): its `conflict` is still the old one in this render.
+      setIsApplying(true);
+      void runApply(neverApplied).finally(() => setIsApplying(false));
+    } else if (retry.kind === "save") {
+      // The edits count as unsaved again, so the save sends them.
+      hasPendingEditsRef.current = true;
+      void saveNow();
+    } else {
+      void replaceDraft(retry);
     }
   };
 
@@ -1164,6 +1275,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     });
     selectNew(node);
     if (handle) connectOutput(source.id, handle, node.id);
+    return node;
   };
 
   // From the Add tab: after the selected block, wired from its first output
@@ -1180,7 +1292,26 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       const free = getOutputs(source.data).find(
         (output) => output.kind !== "url" && !wired.has(output.id)
       );
-      placeBlockNextTo(source, type, free?.id);
+      const node = placeBlockNextTo(source, type, free?.id);
+      if (free) {
+        // Said out loud, with a way back: it used to happen silently.
+        toast.success(`Connected after “${source.data.label}”`, {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              setEdges((current) =>
+                current.filter(
+                  (edge) =>
+                    !(
+                      edge.source === source.id &&
+                      edge.sourceHandle === free.id &&
+                      edge.target === node.id
+                    )
+                )
+              )
+          }
+        });
+      }
       return;
     }
     const bounds = document
@@ -1248,13 +1379,13 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       toast.error("Make another block the main menu before deleting this one.");
     }
     if (!removable.length) return;
-    const first = nodesRef.current.find((node) => node.id === removable[0]);
     setDeletion({
       ids: removable,
-      label:
-        removable.length === 1
-          ? first?.data.label || "This block"
-          : `${removable.length} blocks`,
+      names: removable.map(
+        (id) =>
+          nodesRef.current.find((node) => node.id === id)?.data.label ||
+          "Untitled block"
+      ),
       reachedFrom:
         removable.length === 1
           ? (analysis?.[removable[0]]?.entryPoints || []).map(
@@ -1277,7 +1408,21 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     );
   };
 
-  // Keyboard deletes go through the same confirmation as the panel's.
+  // The Delete key: React Flow would drop the blocks' connections before
+  // asking, so Cancel couldn't bring them back. Blocks go through the
+  // question; a connection on its own is removed straight away.
+  const handleBeforeDelete = async ({
+    nodes: doomed
+  }: {
+    nodes: IgFlowNode[];
+    edges: Edge[];
+  }) => {
+    if (!doomed.length) return true;
+    requestDeletion(doomed.map((node) => node.id));
+    return false;
+  };
+
+  // Blocks are only removed by commitDeletion, after the question.
   const handleNodesChange = useCallback(
     (changes: NodeChange<IgFlowNode>[]) => {
       if (conflictRef.current) {
@@ -1285,21 +1430,10 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
         if (allowed.length) onNodesChange(allowed);
         return;
       }
-      const removed = changes
-        .filter(
-          (
-            change
-          ): change is Extract<NodeChange<IgFlowNode>, { type: "remove" }> =>
-            change.type === "remove"
-        )
-        .map((change) => change.id);
-      if (removed.length) requestDeletion(removed);
       const rest = changes.filter((change) => change.type !== "remove");
       if (rest.length) onNodesChange(rest);
     },
-    // requestDeletion reads refs and analysis only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [analysis, onNodesChange]
+    [onNodesChange]
   );
 
   const onConnect = useCallback(
@@ -1496,6 +1630,16 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       ) {
         return;
       }
+      // The canvas skips the main menu; say why.
+      if (
+        (event.key === "Delete" || event.key === "Backspace") &&
+        !readOnly &&
+        selectedNode &&
+        isMainMenu(selectedNode.data)
+      ) {
+        requestDeletion([selectedNode.id]);
+        return;
+      }
       if (!(event.metaKey || event.ctrlKey) || readOnly) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) {
@@ -1513,7 +1657,29 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
+  // Display-only: the amber "Choose next step" chip opens Next steps there.
+  const nodeActions = useMemo(
+    () =>
+      readOnly
+        ? null
+        : {
+            chooseNextStep: (nodeId: string, outputId: string) =>
+              focusNode(nodeId, { actionId: outputId })
+          },
+    [focusNode, readOnly]
+  );
+
   // ---- Rendering.
+  if (!isStatusPending && isReady && !enabledForPlan) {
+    return (
+      <AppLayout hideHeader fullBleed>
+        <div className="flex h-dvh items-center justify-center bg-slate-50 p-6">
+          <InstagramPlanCard />
+        </div>
+      </AppLayout>
+    );
+  }
+
   if (!isStatusPending && !isReady) {
     return (
       <AppLayout hideHeader fullBleed>
@@ -1613,8 +1779,16 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
                   Saving…
                 </span>
               ) : saveState === "error" && !conflict ? (
-                <span className="text-destructive">
-                  Couldn&apos;t save ·{" "}
+                <span className="flex items-center text-destructive">
+                  <span
+                    className="max-w-[18rem] truncate"
+                    title={saveError || undefined}
+                  >
+                    {saveError
+                      ? `Couldn't save: ${saveError}`
+                      : "Couldn't save"}
+                  </span>
+                  &nbsp;·&nbsp;
                   <button
                     type="button"
                     className="cursor-pointer font-medium underline-offset-2 hover:underline"
@@ -1709,7 +1883,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
                 {isActive && (
                   <DropdownMenuItem
                     disabled={isSwitching}
-                    onSelect={() => void switchOff()}
+                    onSelect={() => setSwitchOffOpen(true)}
                   >
                     <PowerOff className="size-4" />
                     Switch off
@@ -1719,34 +1893,6 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
             </DropdownMenu>
           </div>
         </header>
-
-        {!enabledForPlan && (
-          <div className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-800">
-            Your current plan doesn&apos;t include Instagram automation. You can
-            keep building this flow, but saving and applying changes are blocked
-            until you upgrade.
-          </div>
-        )}
-
-        {conflict && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 border-b border-destructive/30 bg-red-50 px-4 py-2 text-sm text-red-900"
-          >
-            <span>
-              {conflict.updatedBy?.name || "Someone"} changed this flow after
-              you opened it.{" "}
-              <button
-                type="button"
-                className="cursor-pointer font-semibold underline underline-offset-2"
-                onClick={() => void reloadTheirVersion()}
-              >
-                Reload
-              </button>{" "}
-              to see their changes.
-            </span>
-          </div>
-        )}
 
         <div className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-800 lg:hidden">
           The flow builder is drag-and-drop and works best on a larger screen.
@@ -1809,75 +1955,78 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
                 </div>
               </div>
             ) : (
-              <ReactFlow
-                nodes={visibleNodes}
-                edges={visibleEdges}
-                nodeTypes={nodeTypes}
-                onInit={setReactFlow}
-                onNodesChange={
-                  isCurrentView ? handleCurrentNodesChange : handleNodesChange
-                }
-                onEdgesChange={readOnly ? undefined : onEdgesChange}
-                onConnect={onConnect}
-                onNodeDragStart={() => {
-                  isDraggingRef.current = true;
-                }}
-                onNodeDragStop={() => {
-                  isDraggingRef.current = false;
-                }}
-                connectionLineType={ConnectionLineType.SmoothStep}
-                defaultEdgeOptions={{ type: "smoothstep", style: edgeStyle }}
-                onlyRenderVisibleElements
-                onNodeClick={(_, node) => {
-                  setSelectedEdgeId(null);
-                  setSelectedNodeId(node.id);
-                }}
-                onPaneClick={() => {
-                  setSelectedNodeId(null);
-                  setSelectedEdgeId(null);
-                }}
-                onEdgeClick={(_, edge) => {
-                  if (readOnly) return;
-                  setSelectedEdgeId(edge.id);
-                  setSelectedNodeId(null);
-                }}
-                fitView
-                minZoom={0.2}
-                maxZoom={1.4}
-                nodesDraggable={!readOnly}
-                nodesConnectable={!readOnly}
-                elementsSelectable
-                deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
-              >
-                <Background />
-                <FlowCanvasToolbar
-                  readOnly={readOnly}
-                  canUndo={historyState.canUndo}
-                  canRedo={historyState.canRedo}
-                  onUndo={() => stepHistory("undo")}
-                  onRedo={() => stepHistory("redo")}
-                  onZoomIn={() => void reactFlow?.zoomIn({ duration: 200 })}
-                  onZoomOut={() => void reactFlow?.zoomOut({ duration: 200 })}
-                  onFit={() =>
-                    void reactFlow?.fitView({ padding: 0.2, duration: 300 })
+              <IgNodeActionsContext.Provider value={nodeActions}>
+                <ReactFlow
+                  nodes={visibleNodes}
+                  edges={visibleEdges}
+                  nodeTypes={nodeTypes}
+                  onInit={setReactFlow}
+                  onNodesChange={
+                    isCurrentView ? handleCurrentNodesChange : handleNodesChange
                   }
-                  onArrange={() => void autoArrange()}
-                  isArranging={isArranging}
-                  wiresVisible={wiresVisible}
-                  onToggleWires={() => setWiresVisible((value) => !value)}
-                  minimapVisible={minimapVisible}
-                  onToggleMinimap={() => setMinimapVisible((value) => !value)}
-                />
-                {minimapVisible && (
-                  <MiniMap
-                    zoomable
-                    pannable
-                    nodeStrokeWidth={3}
-                    style={{ width: 160, height: 110 }}
-                    className="!rounded-lg !border !bg-white/90 !shadow-sm"
+                  onEdgesChange={readOnly ? undefined : onEdgesChange}
+                  onBeforeDelete={handleBeforeDelete}
+                  onConnect={onConnect}
+                  onNodeDragStart={() => {
+                    isDraggingRef.current = true;
+                  }}
+                  onNodeDragStop={() => {
+                    isDraggingRef.current = false;
+                  }}
+                  connectionLineType={ConnectionLineType.SmoothStep}
+                  defaultEdgeOptions={{ type: "smoothstep", style: edgeStyle }}
+                  onlyRenderVisibleElements
+                  onNodeClick={(_, node) => {
+                    setSelectedEdgeId(null);
+                    setSelectedNodeId(node.id);
+                  }}
+                  onPaneClick={() => {
+                    setSelectedNodeId(null);
+                    setSelectedEdgeId(null);
+                  }}
+                  onEdgeClick={(_, edge) => {
+                    if (readOnly) return;
+                    setSelectedEdgeId(edge.id);
+                    setSelectedNodeId(null);
+                  }}
+                  fitView
+                  minZoom={0.2}
+                  maxZoom={1.4}
+                  nodesDraggable={!readOnly}
+                  nodesConnectable={!readOnly}
+                  elementsSelectable
+                  deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
+                >
+                  <Background />
+                  <FlowCanvasToolbar
+                    readOnly={readOnly}
+                    canUndo={historyState.canUndo}
+                    canRedo={historyState.canRedo}
+                    onUndo={() => stepHistory("undo")}
+                    onRedo={() => stepHistory("redo")}
+                    onZoomIn={() => void reactFlow?.zoomIn({ duration: 200 })}
+                    onZoomOut={() => void reactFlow?.zoomOut({ duration: 200 })}
+                    onFit={() =>
+                      void reactFlow?.fitView({ padding: 0.2, duration: 300 })
+                    }
+                    onArrange={() => void autoArrange()}
+                    isArranging={isArranging}
+                    wiresVisible={wiresVisible}
+                    onToggleWires={() => setWiresVisible((value) => !value)}
+                    minimapVisible={minimapVisible}
+                    onToggleMinimap={() => setMinimapVisible((value) => !value)}
                   />
-                )}
-              </ReactFlow>
+                  {minimapVisible && (
+                    <MiniMap
+                      zoomable
+                      pannable
+                      nodeStrokeWidth={3}
+                      style={{ width: 160, height: 110 }}
+                      className="!rounded-lg !border !bg-white/90 !shadow-sm"
+                    />
+                  )}
+                </ReactFlow>
+              </IgNodeActionsContext.Provider>
             )}
             {isCurrentView && (
               <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-sky-50 px-4 py-2 text-sm text-sky-900">
@@ -1910,7 +2059,9 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
             node={selectedNode}
             readOnly={readOnly}
             readOnlyNote={
-              conflict && !isCurrentView ? "Reload to keep editing." : undefined
+              conflict && !isCurrentView
+                ? "Choose a version to keep editing."
+                : undefined
             }
             updateNode={updateNode}
             blockChoices={viewNodes}
@@ -2045,13 +2196,12 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this block?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deletionTitle(deletion?.names.length ?? 1)}
+            </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
-                <p>
-                  &quot;{deletion?.label}&quot; and any wires pointing to it
-                  will be removed.
-                </p>
+                <p>{deletionText(deletion?.names ?? [], false)}</p>
                 {deletion?.reachedFrom && deletion.reachedFrom.length > 0 && (
                   <div>
                     <p>These will stop leading anywhere:</p>
@@ -2075,6 +2225,65 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
               }}
             >
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={switchOffOpen} onOpenChange={setSwitchOffOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Stop answering{" "}
+              {username ? `@${username}` : "your Instagram messages"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Nothing replies to DMs until a flow is switched on.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={() => void switchOff()}
+            >
+              Switch off
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {/* Autosave stays paused until one of these is chosen. */}
+      <AlertDialog open={Boolean(conflict)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              This flow changed while you were editing
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>{conflict?.message}</p>
+                <p>
+                  Reload the latest version (your unsaved edits here are lost),
+                  or keep yours (it replaces the saved one).
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={(event) => {
+                event.preventDefault();
+                void reloadTheirVersion();
+              }}
+            >
+              Reload the latest
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                keepMyVersion();
+              }}
+            >
+              Keep mine
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

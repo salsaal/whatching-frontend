@@ -54,11 +54,16 @@ const item = (type: InstagramBlockType, description: string): CatalogItem => ({
 /** The Add tab, and "Create a new block…" in the block picker. */
 export const blockCatalog: Array<{ group: string; items: CatalogItem[] }> = [
   {
-    group: "Send",
+    group: "Messages",
     items: [
       item("send_text", "A text message"),
       item("send_image", "An image from your media library"),
-      item("send_video", "A video from your media library"),
+      item("send_video", "A video from your media library")
+    ]
+  },
+  {
+    group: "Menus",
+    items: [
       item("quick_replies", "A message with up to 13 tappable answers"),
       item(
         "button_template",

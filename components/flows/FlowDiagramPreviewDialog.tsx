@@ -119,7 +119,7 @@ const instagramOperationMeta: Partial<
   tag_subscriber: { label: "Add tag", icon: Tags },
   handoff_to_agent: { label: "Hand to a person", icon: UserRound },
   pause_automation: { label: "Pause automation", icon: PauseCircle },
-  end_flow: { label: "End conversation", icon: CheckCircle2 }
+  end_flow: { label: "End chat", icon: CheckCircle2 }
 };
 
 // Instagram blocks that carry on to a "Then" step without waiting.
@@ -179,7 +179,7 @@ function MessagePreviewDiagramNode({ data }: NodeProps<MessagePreviewNode>) {
     <div className="nodrag nopan nowheel relative">
       {data.isStart && (
         <span className="absolute -top-6 left-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow-xs">
-          {data.platform === "Instagram" ? "Main menu" : "Start"}
+          Start
         </span>
       )}
       {data.isUnreachable && (

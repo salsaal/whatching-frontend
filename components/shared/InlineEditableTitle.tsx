@@ -83,7 +83,7 @@ export function InlineEditableTitle({
     >
       <span className="truncate">{value || placeholder}</span>
       {!disabled && (
-        <Pencil className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
+        <Pencil className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 [@media(hover:none)]:opacity-100" />
       )}
     </button>
   );
