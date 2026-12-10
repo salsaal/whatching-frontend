@@ -19,6 +19,8 @@ export const MAX_TOTAL_BUTTONS = 10;
 export const MAX_URL_BUTTONS = 2;
 export const MAX_PHONE_BUTTONS = 1;
 export const MAX_COPY_CODE_BUTTONS = 1;
+/** "Fill in a form": one per template. */
+export const MAX_FORM_BUTTONS = 1;
 export const MAX_CAROUSEL_CARD_BUTTONS = 2;
 export const MAX_BUTTON_LABEL = 25;
 export const MAX_FOOTER = 60;
@@ -115,6 +117,15 @@ export const buttonsFromTemplate = (
     if (button.type === "COPY_CODE") {
       return { type: "COPY_CODE", text: "", code: first };
     }
+    if (button.type === "FLOW") {
+      // Saved by Whatching with formId; read back from Meta with flow_id.
+      return {
+        type: "FLOW",
+        text: button.text || "",
+        ...(button.formId ? { formId: button.formId } : {}),
+        ...(button.flow_id !== undefined ? { flow_id: button.flow_id } : {})
+      };
+    }
     return { ...button };
   });
 
@@ -142,6 +153,17 @@ const cleanButtons = (buttons: ButtonDraft[], forPreview: boolean) =>
             type: "PHONE_NUMBER",
             text: button.text.trim(),
             phone_number: (button.phone_number || "").trim()
+          };
+        case "FLOW":
+          // The backend swaps formId for the form's ID at Meta.
+          return {
+            type: "FLOW",
+            text: button.text.trim(),
+            ...(button.formId
+              ? { formId: button.formId }
+              : button.flow_id !== undefined
+                ? { flow_id: button.flow_id }
+                : {})
           };
         case "COPY_CODE":
           // Meta takes the code as a plain string example; the label is fixed.
@@ -303,6 +325,13 @@ export const buttonProblems = (state: TemplateEditorState): string[] => {
     if (button.type === "COPY_CODE" && !button.code?.trim()) {
       problems.push("Add the offer code for the copy-code button");
     }
+    if (
+      button.type === "FLOW" &&
+      !button.formId &&
+      button.flow_id === undefined
+    ) {
+      problems.push("Choose the form the button opens");
+    }
   });
   const count = (type: string) =>
     buttons.filter((button) => button.type === type).length;
@@ -317,6 +346,8 @@ export const buttonProblems = (state: TemplateEditorState): string[] => {
     problems.push("Use at most 1 call button");
   if (count("COPY_CODE") > MAX_COPY_CODE_BUTTONS)
     problems.push("Use at most 1 copy-code button");
+  if (count("FLOW") > MAX_FORM_BUTTONS)
+    problems.push("A template can have one form button");
   return Array.from(new Set(problems));
 };
 

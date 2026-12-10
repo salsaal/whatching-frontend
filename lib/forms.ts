@@ -363,6 +363,12 @@ export const answersLine = (
   return `${formatCount(count)} answer${count === 1 ? "" : "s"}${last ? ` · last ${last}` : ""}`;
 };
 
+/** "Used by: appointment_offer, diwali_offer", or "" when no template uses it. */
+export const usedByLine = (form: Pick<WhatsAppForm, "usedByTemplates">) =>
+  form.usedByTemplates?.length
+    ? `Used by: ${form.usedByTemplates.join(", ")}`
+    : "";
+
 /** Can be sent in a chat on this WhatsApp account (its wabaId). */
 export const isReadyOn = (
   form: Pick<WhatsAppForm, "status" | "notReadyOn" | "readyEverywhere">,

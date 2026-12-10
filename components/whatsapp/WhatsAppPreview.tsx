@@ -5,6 +5,7 @@ import {
   Gift,
   ImageIcon,
   List,
+  ListChecks,
   MapPin,
   Phone,
   Play,
@@ -33,6 +34,11 @@ export interface WhatsAppPreviewProps {
   mediaName?: string;
   /** Carousel card images, by card index. */
   cardMediaUrls?: string[];
+  /**
+   * The form a "Fill in a form" button opens, by name; without it (or no
+   * match) the preview says "Opens a form".
+   */
+  formNameFor?: (button: TemplateButton) => string | null | undefined;
   compact?: boolean;
   wallpaper?: "light" | "dark";
   className?: string;
@@ -54,6 +60,7 @@ function ButtonIcon({ type }: { type: TemplateButton["type"] }) {
   if (type === "URL") return <ExternalLink className="size-3.5" />;
   if (type === "COPY_CODE") return <Copy className="size-3.5" />;
   if (type === "CATALOG") return <List className="size-3.5" />;
+  if (type === "FLOW") return <ListChecks className="size-3.5" />;
   return <Reply className="size-3.5" />;
 }
 
@@ -166,6 +173,7 @@ export function WhatsAppPreview({
   cardMediaUrls = [],
   compact = false,
   wallpaper = "light",
+  formNameFor,
   className
 }: WhatsAppPreviewProps) {
   const dark = wallpaper === "dark";
@@ -177,6 +185,9 @@ export function WhatsAppPreview({
   const offer = components.find(
     (component) => component.type === "LIMITED_TIME_OFFER"
   );
+  // "Fill in a form": which form it opens, under the buttons.
+  const formButton = buttons.find((button) => button.type === "FLOW");
+  const formButtonName = formButton ? formNameFor?.(formButton) : null;
   const carousel = components.find(
     (component) => component.type === "CAROUSEL"
   );
@@ -316,6 +327,16 @@ export function WhatsAppPreview({
           </div>
         ) : (
           <ButtonRows buttons={buttons} compact={compact} dark={dark} />
+        )}
+        {formButton && (
+          <p
+            className={cn(
+              "mt-1.5 px-1 text-[11px]",
+              dark ? "text-slate-400" : "text-slate-600"
+            )}
+          >
+            {formButtonName ? `Form: ${formButtonName}` : "Opens a form"}
+          </p>
         )}
       </div>
     </div>

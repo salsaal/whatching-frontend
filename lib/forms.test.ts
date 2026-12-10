@@ -18,7 +18,8 @@ import {
   isReadyOn,
   labelLimit,
   newField,
-  numbersOnAccount
+  numbersOnAccount,
+  usedByLine
 } from "./forms";
 
 // The backend's ready-made "Get a callback".
@@ -230,6 +231,16 @@ describe("how a form reads", () => {
         now
       )
     ).toBe("3 answers · last 3 Dec");
+  });
+
+  it("says which templates use it", () => {
+    expect(usedByLine(form())).toBe("");
+    expect(usedByLine(form({ usedByTemplates: ["appointment_offer"] }))).toBe(
+      "Used by: appointment_offer"
+    );
+    expect(
+      usedByLine(form({ usedByTemplates: ["appointment_offer", "diwali"] }))
+    ).toBe("Used by: appointment_offer, diwali");
   });
 
   it("can be sent on a number only once ready there", () => {

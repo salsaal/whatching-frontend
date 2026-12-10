@@ -118,6 +118,7 @@ import {
   mapDraftToTemplate
 } from "./templateUtils";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { useFormButtonChoices } from "@/hooks/useFormButtonChoices";
 import { useTemplateNumber } from "@/hooks/useTemplateNumber";
 
 const DEFAULT_FOOTER_TEXT = "Reply STOP to opt out";
@@ -427,6 +428,8 @@ export default function TemplateCreateForm({
   // Numbers on two or more WhatsApp Business accounts: a new template goes
   // to the chosen number's account. Edits stay on the template's own.
   const templateNumber = useTemplateNumber();
+  // "Fill in a form": forms published on this template's number.
+  const formButtons = useFormButtonChoices(templateNumber.number);
   const newTemplateNumber = isEditing
     ? {}
     : templateNumber.phoneNumberId
@@ -947,6 +950,7 @@ export default function TemplateCreateForm({
         mediaName={selectedMediaName}
         cardMediaUrls={carouselCards.map((card) => card.mediaUrl)}
         wallpaper={wallpaper}
+        formNameFor={formButtons.formNameFor}
       />
     </div>
   );
@@ -1520,6 +1524,7 @@ export default function TemplateCreateForm({
               onChange={changeButtons}
               isCarousel={format === "carousel"}
               disabled={!canEditFields}
+              formChoices={formButtons.choices}
             />
           </Section>
 

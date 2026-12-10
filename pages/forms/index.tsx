@@ -24,7 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
-import { answersLine } from "@/lib/forms";
+import { answersLine, usedByLine } from "@/lib/forms";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const MANAGE_REASON = "You need Templates → Manage access to make forms.";
@@ -110,7 +110,9 @@ function FormsList() {
                       <FormStatusChips form={form} />
                     </span>
                     <span className="mt-0.5 block text-sm text-muted-foreground">
-                      {answersLine(form)}
+                      {[answersLine(form), usedByLine(form)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" />

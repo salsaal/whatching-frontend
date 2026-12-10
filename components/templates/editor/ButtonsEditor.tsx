@@ -1,15 +1,33 @@
-import { Copy, GripVertical, Link2, Phone, Plus, Reply, X } from "lucide-react";
+import {
+  Copy,
+  GripVertical,
+  Link2,
+  ListChecks,
+  Phone,
+  Plus,
+  Reply,
+  X
+} from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { TemplateButtonType } from "@/client-api/types/templates.type";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
 import { groupTemplateButtons } from "@/components/templates/templateUtils";
 import { isStopPromotionsLabel, STOP_PROMOTIONS_LABEL } from "@/lib/drips";
 import { cn } from "@/lib/utils";
 import {
   ButtonDraft,
   MAX_BUTTON_LABEL,
+  MAX_FORM_BUTTONS,
   MAX_CAROUSEL_CARD_BUTTONS,
   MAX_COPY_CODE_BUTTONS,
   MAX_PHONE_BUTTONS,
@@ -21,8 +39,24 @@ const typeMeta: Record<string, { label: string; icon: React.ElementType }> = {
   QUICK_REPLY: { label: "Quick reply", icon: Reply },
   URL: { label: "Website", icon: Link2 },
   PHONE_NUMBER: { label: "Call", icon: Phone },
-  COPY_CODE: { label: "Copy code", icon: Copy }
+  COPY_CODE: { label: "Copy code", icon: Copy },
+  FLOW: { label: "Fill in a form", icon: ListChecks }
 };
+
+/** What a "Fill in a form" button can open, for this template's number. */
+export interface FormButtonChoices {
+  /** Forms are on the plan (Basic: no). */
+  enabled: boolean;
+  /** Published forms ready on the template's number. */
+  forms: Array<{ id: string; name: string }>;
+  /** The template's number, "+91 98765 43210". */
+  numberLabel?: string;
+  /** A synced button's form, from its ID at Meta (flow_id). */
+  formIdFor?: (button: ButtonDraft) => string | undefined;
+}
+
+export const FORM_BUTTON_PRICE_NOTE =
+  "Sending this template costs Meta's rate for its category. Filling in the form is free.";
 
 const emptyButton = (type: TemplateButtonType): ButtonDraft =>
   type === "URL"
@@ -40,7 +74,8 @@ export function ButtonsEditor({
   onChange,
   isCarousel,
   disabled,
-  structureLocked
+  structureLocked,
+  formChoices
 }: {
   buttons: ButtonDraft[];
   onChange: (next: ButtonDraft[]) => void;
@@ -48,6 +83,8 @@ export function ButtonsEditor({
   disabled?: boolean;
   /** Editing a submitted template: buttons can't be added or removed. */
   structureLocked?: boolean;
+  /** Offers "Fill in a form" when given (not on carousel cards). */
+  formChoices?: FormButtonChoices;
 }) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const count = (type: string) =>
@@ -101,6 +138,20 @@ export function ButtonsEditor({
               count("COPY_CODE") >= MAX_COPY_CODE_BUTTONS
                 ? "1 copy-code button max"
                 : undefined
+          }
+        ]),
+    ...(isCarousel || !formChoices
+      ? []
+      : [
+          {
+            type: "FLOW" as TemplateButtonType,
+            disabledReason: !formChoices.enabled
+              ? "Forms are on the Pro plan"
+              : count("FLOW") >= MAX_FORM_BUTTONS
+                ? "1 form button max"
+                : !formChoices.forms.length
+                  ? "Publish a form on this number first"
+                  : undefined
           }
         ])
   ];
@@ -230,6 +281,30 @@ export function ButtonsEditor({
                             aria-label="Phone number"
                           />
                         )}
+                        {button.type === "FLOW" && (
+                          <Select
+                            value={
+                              button.formId ||
+                              formChoices?.formIdFor?.(button) ||
+                              ""
+                            }
+                            disabled={disabled || structureLocked}
+                            onValueChange={(formId) =>
+                              update(index, { formId, flow_id: undefined })
+                            }
+                          >
+                            <SelectTrigger aria-label="Form the button opens">
+                              <SelectValue placeholder="Choose a form" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {(formChoices?.forms || []).map((form) => (
+                                <SelectItem key={form.id} value={form.id}>
+                                  {form.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
                         {button.type === "QUICK_REPLY" && (
                           <p className="self-center text-xs text-muted-foreground">
                             {isStopButton
@@ -237,6 +312,24 @@ export function ButtonsEditor({
                               : "The flow block it starts is picked when sending."}
                           </p>
                         )}
+                      </div>
+                    )}
+                    {button.type === "FLOW" && (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] text-muted-foreground">
+                          {formChoices?.numberLabel
+                            ? `Forms published on ${formChoices.numberLabel}, this template's number. `
+                            : "Forms published on this template's number. "}
+                          <Link
+                            href="/forms"
+                            className="font-medium text-primary underline"
+                          >
+                            Create a form
+                          </Link>
+                        </p>
+                        <p className="rounded-md bg-muted px-2.5 py-2 text-[11px] text-muted-foreground">
+                          {FORM_BUTTON_PRICE_NOTE}
+                        </p>
                       </div>
                     )}
                     {hasUrlVar && (

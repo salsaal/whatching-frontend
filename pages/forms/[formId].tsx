@@ -62,6 +62,7 @@ import AppLayout from "@/layouts/AppLayout";
 import {
   answersLine,
   canAddFieldType,
+  usedByLine,
   canChangeFieldType,
   FIELD_TYPES,
   FORM_LIMITS,
@@ -316,6 +317,11 @@ function FormEditor() {
                 {answersLine(form)}
               </span>
             </div>
+            {usedByLine(form) && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {usedByLine(form)}
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {canEdit && isDirty && (

@@ -31,7 +31,9 @@ export type TemplateButtonType =
   | "PHONE_NUMBER"
   | "QUICK_REPLY"
   | "COPY_CODE"
-  | "CATALOG";
+  | "CATALOG"
+  /** "Fill in a form": opens one of the workspace's WhatsApp forms. */
+  | "FLOW";
 
 export interface TemplateButton {
   type: TemplateButtonType;
@@ -42,6 +44,12 @@ export interface TemplateButton {
   triggerKey?: string;
   flowTriggerKey?: string;
   payload?: string;
+  /** FLOW, as Whatching saves it: the form it opens. */
+  formId?: string;
+  /** FLOW, as read back from Meta: the form's ID there (a number). */
+  flow_id?: string | number;
+  flow_action?: string;
+  navigate_screen?: string;
 }
 
 export interface TemplateQuickReplyRoute {

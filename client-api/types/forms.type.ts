@@ -60,6 +60,13 @@ export interface WhatsAppForm extends FormContent {
   publishErrors: Array<{ wabaId: string; message: string }>;
   responseCount: number;
   lastResponseAt: string | null;
+  /** Templates with a "Fill in a form" button that opens it. */
+  usedByTemplates?: string[];
+  /**
+   * Meta's IDs for this form, one per WhatsApp account, to name the form
+   * behind a template button read back from Meta (its flow_id).
+   */
+  metaFlowIds?: string[];
   createdAt?: string;
   updatedAt?: string;
 }
