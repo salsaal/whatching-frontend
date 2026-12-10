@@ -58,7 +58,19 @@ export type PlanStatusAction =
   /** Undo a cancellation (POST /billing/resume). */
   | { kind: "resume"; label: string }
   /** Keep the current plan: change-plan with it cancels a scheduled change. */
-  | { kind: "keep_current"; label: string; tier: "basic" | "pro" };
+  | { kind: "keep_current"; label: string; tier: "basic" | "pro" }
+  /**
+   * A yearly plan still to approve: the payment window with cards only
+   * (ApproveByCardButton), or Razorpay's own page (`href`) without the key.
+   */
+  | {
+      kind: "approve_card";
+      label: string;
+      subscriptionId: string;
+      /** "Basic plan, paid yearly" in the payment window. */
+      description: string;
+      href: string | null;
+    };
 
 export interface PlanStatus {
   key: PlanStatusKey;
@@ -286,18 +298,31 @@ export const getPlanStatus = (
   // Paying every 3 months or yearly from the renewal (Phase 3).
   const nextPeriod = waitingPeriodOf(organization);
   const current = paidTier(tier);
-  if (nextPeriod && pending && !pending.approved && pending.checkoutUrl) {
+  if (
+    nextPeriod &&
+    pending &&
+    !pending.approved &&
+    (nextPeriod === "yearly" || pending.checkoutUrl)
+  ) {
     const yearly = nextPeriod === "yearly";
     return status("upgrade_waiting", name, {
       note: yearly
         ? `Your ${tierName(pending.tier)} plan, paid yearly, starts on ${formatDate(pending.startsAt)} once you approve it with your card. Until then nothing changes.`
         : `Your ${tierName(pending.tier)} plan, paid ${PERIOD_WORD[nextPeriod]}, starts on ${formatDate(pending.startsAt)} once you approve the new autopay. Until then nothing changes.`,
       tone: "amber",
-      action: {
-        kind: "external",
-        label: yearly ? "Finish approving your yearly plan" : "Approve payment",
-        href: pending.checkoutUrl
-      }
+      action: yearly
+        ? {
+            kind: "approve_card",
+            label: "Finish approving your yearly plan",
+            subscriptionId: pending.subscriptionId,
+            description: `${tierName(pending.tier)} plan, paid yearly`,
+            href: pending.checkoutUrl
+          }
+        : {
+            kind: "external",
+            label: "Approve payment",
+            href: pending.checkoutUrl as string
+          }
     });
   }
   const scheduledChange = getScheduledPlanChange(organization, now);

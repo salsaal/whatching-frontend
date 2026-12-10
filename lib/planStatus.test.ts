@@ -211,8 +211,10 @@ describe("paying every 3 months or yearly from the renewal", () => {
       key: "upgrade_waiting",
       note: "Your Basic plan, paid yearly, starts on 26 Dec 2026 once you approve it with your card. Until then nothing changes.",
       action: {
-        kind: "external",
+        kind: "approve_card",
         label: "Finish approving your yearly plan",
+        subscriptionId: "sub_2",
+        description: "Basic plan, paid yearly",
         href: "https://rzp.io/i/y"
       }
     });

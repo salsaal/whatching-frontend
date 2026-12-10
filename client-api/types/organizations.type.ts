@@ -592,6 +592,11 @@ export interface BillingSummaryResponse {
       payments: UpcomingPayment[];
       next: UpcomingPayment | null;
     };
+    /**
+     * Razorpay's public key (backend 02a01bb), to open the payment window
+     * for a change still waiting for approval.
+     */
+    key?: string;
   };
 }
 

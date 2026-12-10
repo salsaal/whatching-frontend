@@ -21,6 +21,7 @@ import type {
   Invoice,
   UpcomingPayment
 } from "@/client-api/types/organizations.type";
+import { ApproveByCardButton } from "@/components/billing/ApproveByCardButton";
 import { InvoiceDetailsLine } from "@/components/billing/InvoiceDetails";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
 import { ContactPacksRow } from "@/components/billing/ContactPacks";
@@ -162,6 +163,9 @@ function YourPlan({
           </a>
         </Button>
       );
+    }
+    if (action.kind === "approve_card") {
+      return <ApproveByCardButton action={action} className="shrink-0" />;
     }
     return (
       <Button

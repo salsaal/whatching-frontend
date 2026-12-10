@@ -352,6 +352,7 @@ export const getPendingReplacement = (
     null;
   if (startsAt && !isFutureDate(startsAt, now)) return null;
   return {
+    subscriptionId: organization.pendingRazorpaySubscriptionId,
     tier: organization.pendingRazorpaySubscriptionTier || null,
     status: organization.pendingRazorpaySubscriptionStatus || null,
     startsAt,

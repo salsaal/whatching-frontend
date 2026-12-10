@@ -20,7 +20,9 @@ const router = vi.hoisted(() => ({
 const billing = vi.hoisted(() => ({ plans: [] as BillingPlan[] }));
 const api = vi.hoisted(() => ({
   purchaseSubscription: vi.fn(),
-  changeSubscriptionPlan: vi.fn()
+  changeSubscriptionPlan: vi.fn(),
+  getBillingSummary: vi.fn(),
+  syncBillingSubscription: vi.fn()
 }));
 const razorpay = vi.hoisted(() => ({
   options: [] as Array<Record<string, unknown>>
@@ -68,6 +70,8 @@ vi.mock("@/components/billing/BillingProfileForm", () => ({
 vi.mock("@/client-api/functions/organizations", () => ({
   purchaseSubscription: api.purchaseSubscription,
   changeSubscriptionPlan: api.changeSubscriptionPlan,
+  getBillingSummary: api.getBillingSummary,
+  syncBillingSubscription: api.syncBillingSubscription,
   getTeam: vi.fn(async () => ({ data: { team: [] } })),
   startFreeTrial: vi.fn()
 }));
@@ -89,6 +93,9 @@ vi.mock("@/lib/razorpayCheckout", () => ({
 
 const { default: PlansPage } = await import("@/pages/plans");
 const { default: CheckoutPage } = await import("@/pages/checkout");
+const { ApproveByCardButton } = await import(
+  "@/components/billing/ApproveByCardButton"
+);
 const { CARD_ONLY_CHECKOUT, YEARLY_BY_CARD } = await import(
   "@/lib/billingPeriods"
 );
@@ -192,6 +199,8 @@ beforeEach(() => {
   razorpay.options = [];
   api.purchaseSubscription.mockReset();
   api.changeSubscriptionPlan.mockReset();
+  api.getBillingSummary.mockReset();
+  api.syncBillingSubscription.mockReset();
   setOrganization();
 });
 afterEach(() => cleanup());
@@ -377,5 +386,43 @@ describe("Checkout", () => {
       period: "quarterly"
     });
     expect(razorpay.options).toHaveLength(0);
+  });
+});
+
+describe("Finish approving your yearly plan", () => {
+  const action = {
+    kind: "approve_card" as const,
+    label: "Finish approving your yearly plan",
+    subscriptionId: "sub_yearly",
+    description: "Basic plan, paid yearly",
+    href: "https://rzp.io/i/yearly"
+  };
+  const summary = (key?: string) => ({
+    data: { upcoming: { billedBy: "whatching", payments: [], next: null }, key }
+  });
+
+  it("opens the payment window with cards only", async () => {
+    api.getBillingSummary.mockResolvedValue(summary("rzp_test_key"));
+    renderPage(<ApproveByCardButton action={action} />);
+    const button = await screen.findByRole("button", {
+      name: "Finish approving your yearly plan"
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(razorpay.options).toHaveLength(1));
+    expect(razorpay.options[0]).toMatchObject({
+      key: "rzp_test_key",
+      subscription_id: "sub_yearly",
+      description: "Basic plan, paid yearly"
+    });
+    expect(razorpay.options[0].config).toBe(CARD_ONLY_CHECKOUT);
+  });
+
+  it("falls back to Razorpay's own page without the key", async () => {
+    api.getBillingSummary.mockResolvedValue(summary());
+    renderPage(<ApproveByCardButton action={action} />);
+    const link = await screen.findByRole("link", {
+      name: "Finish approving your yearly plan"
+    });
+    expect(link.getAttribute("href")).toBe("https://rzp.io/i/yearly");
   });
 });

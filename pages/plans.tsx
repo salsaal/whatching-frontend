@@ -8,6 +8,7 @@ import type {
   BillingPeriod,
   BillingPlan
 } from "@/client-api/types/organizations.type";
+import { ApproveByCardButton } from "@/components/billing/ApproveByCardButton";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,7 +38,11 @@ import {
   YEARLY_BY_CARD
 } from "@/lib/billingPeriods";
 import { formatCount } from "@/lib/displayFormat";
-import { getPlanStatus, type PlanStatus } from "@/lib/planStatus";
+import {
+  getPlanStatus,
+  type PlanStatus,
+  type PlanStatusAction
+} from "@/lib/planStatus";
 import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { storeAddonPriceLabel } from "@/lib/storeAddon";
 import { cn, formatTokenCount } from "@/lib/utils";
@@ -50,6 +55,11 @@ type PlanButton =
   | { kind: "link"; label: string; href: string; primary?: boolean }
   | { kind: "external"; label: string; href: string }
   | { kind: "action"; label: string; run: () => void }
+  /** A yearly plan still to approve, with cards only. */
+  | {
+      kind: "approve_card";
+      action: Extract<PlanStatusAction, { kind: "approve_card" }>;
+    }
   | { kind: "disabled"; label: string };
 
 /** The six differences, as rows of the compare view. */
@@ -159,6 +169,15 @@ function PlanButtonView({
   isBusy?: boolean;
   className?: string;
 }) {
+  if (button.kind === "approve_card") {
+    return (
+      <ApproveByCardButton
+        action={button.action}
+        size="default"
+        className={className}
+      />
+    );
+  }
   if (button.kind === "link") {
     return (
       <Button
@@ -392,13 +411,19 @@ export default function PlansPage() {
                 label: "Keep my current plan",
                 run: () => planActions.keepCurrent(tier)
               }
-            : isWaitingTarget(tier) && status.action?.kind === "external"
+            : isWaitingTarget(tier) && status.action?.kind === "approve_card"
               ? {
-                  kind: "external",
-                  label: status.action.label,
-                  href: status.action.href
+                  // The Yearly column says the rest.
+                  kind: "approve_card",
+                  action: { ...status.action, label: "Finish approving" }
                 }
-              : { kind: "disabled", label: "Waiting for approval" };
+              : isWaitingTarget(tier) && status.action?.kind === "external"
+                ? {
+                    kind: "external",
+                    label: status.action.label,
+                    href: status.action.href
+                  }
+                : { kind: "disabled", label: "Waiting for approval" };
         }
         return isCurrent
           ? { kind: "disabled", label: "Current plan" }
