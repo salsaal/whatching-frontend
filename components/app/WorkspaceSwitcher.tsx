@@ -94,7 +94,19 @@ export function WorkspaceSwitcher({
     enabled: Boolean(userId),
     staleTime: 60_000
   });
-  const workspaces = data?.data.organizations || organizations;
+  // The active workspace in the store is read again on every page and right
+  // after a payment syncs; this list can be a minute old. Its plan comes
+  // from the store, so a new plan shows at once, not "No plan" until a
+  // reload.
+  const workspaces = useMemo(
+    () =>
+      (data?.data.organizations || organizations).map((item) =>
+        item._id === activeOrganization?._id
+          ? { ...item, ...activeOrganization }
+          : item
+      ),
+    [activeOrganization, data, organizations]
+  );
   const active =
     workspaces.find((item) => item._id === activeOrganization?._id) ||
     activeOrganization;

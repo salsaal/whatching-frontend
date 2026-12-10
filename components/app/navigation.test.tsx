@@ -331,6 +331,25 @@ describe("the workspace switcher", () => {
     expect(useOrganizationStore.getState().activeOrganization?._id).toBe("w3");
   });
 
+  it("shows a new plan at once, not the list's older answer", async () => {
+    // The list was read before paying; the store has the synced workspace.
+    workspaces.list = [workspace({ planTier: "none" })];
+    useOrganizationStore.setState({
+      activeOrganization: workspace({ planTier: "basic" })
+    } as never);
+    withQueries(<WorkspaceSwitcher />);
+    const trigger = await screen.findByRole("button", {
+      name: "Workspace: Linen House. Switch workspace"
+    });
+    await waitFor(() =>
+      expect(within(trigger).getByText("Basic")).toBeTruthy()
+    );
+    openMenu(trigger);
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByText("Basic")).toBeTruthy();
+    expect(within(menu).queryByText("No plan")).toBe(null);
+  });
+
   it("offers search once there are 7 or more", async () => {
     workspaces.list = Array.from({ length: 7 }, (_, index) =>
       workspace({ _id: `w${index}`, name: `Shop ${index}` })
