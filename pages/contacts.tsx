@@ -541,19 +541,33 @@ function ContactsPageContent() {
   };
 
   // ---------- export ----------
+  // The file takes a few seconds to make: the menu stays open on
+  // "Preparing your file…" until the download starts.
   const [isExporting, setIsExporting] = useState(false);
-  const runExport = async () => {
+  const [openMenu, setOpenMenu] = useState<"more" | "these" | null>(null);
+  // Open/close for the two menus that export; closing waits for the file.
+  const menuProps = (menu: "more" | "these") => ({
+    open: openMenu === menu,
+    onOpenChange: (open: boolean) => {
+      if (isExporting) return;
+      setOpenMenu(open ? menu : null);
+    }
+  });
+  const runExport = async (menu: "more" | "these") => {
+    if (isExporting) return;
+    setOpenMenu(menu);
     setIsExporting(true);
     try {
       const file = await exportContacts({ ...filter, sort });
       downloadBlob(file.blob, file.filename);
+      setOpenMenu(null);
       const count = file.total ?? totalMatching;
       toast.success(
         `Exported ${formatCount(count)} contact${count === 1 ? "" : "s"}.`
       );
     } catch (error) {
       // Errors come back as JSON inside the blob.
-      let message = "The contacts couldn't be exported.";
+      let message = "We couldn't prepare the file. Try again.";
       const blob = (error as AxiosError<Blob>)?.response?.data;
       if (blob instanceof Blob) {
         try {
@@ -562,6 +576,7 @@ function ContactsPageContent() {
           // keep the general message
         }
       }
+      setOpenMenu(null);
       toast.error(message);
     } finally {
       setIsExporting(false);
@@ -661,7 +676,7 @@ function ContactsPageContent() {
             )}
           >
             {addButton}
-            <DropdownMenu>
+            <DropdownMenu {...menuProps("more")}>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" aria-label="More">
                   <MoreHorizontal className="size-4" />
@@ -677,14 +692,17 @@ function ContactsPageContent() {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={isExporting || totalMatching === 0}
-                  onSelect={() => void runExport()}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    void runExport("more");
+                  }}
                 >
                   {isExporting ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : (
                     <Download className="size-4" />
                   )}
-                  {exportLabel}
+                  {isExporting ? "Preparing your file…" : exportLabel}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setIsImportHelpOpen(true)}>
                   <HelpCircle className="size-4" />
@@ -952,7 +970,7 @@ function ContactsPageContent() {
                     Clear all
                   </button>
                   {canUseThese ? (
-                    <DropdownMenu>
+                    <DropdownMenu {...menuProps("these")}>
                       <DropdownMenuTrigger asChild>
                         <Button
                           variant="outline"
@@ -981,14 +999,19 @@ function ContactsPageContent() {
                         )}
                         <DropdownMenuItem
                           disabled={isExporting}
-                          onSelect={() => void runExport()}
+                          onSelect={(event) => {
+                            event.preventDefault();
+                            void runExport("these");
+                          }}
                         >
                           {isExporting ? (
                             <Loader2 className="size-4 animate-spin" />
                           ) : (
                             <Download className="size-4" />
                           )}
-                          Export as a file
+                          {isExporting
+                            ? "Preparing your file…"
+                            : "Export as a file"}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

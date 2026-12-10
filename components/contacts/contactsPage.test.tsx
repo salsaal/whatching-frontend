@@ -470,6 +470,35 @@ describe("the Contacts page", () => {
       })
     );
   });
+
+  it("stays on Preparing your file… until the download starts", async () => {
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")], 1234));
+    let finish: (value: unknown) => void = () => undefined;
+    api.exportContacts.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    renderPage();
+    await screen.findAllByText(/447700900101|7700 900101/);
+    fireEvent.keyDown(screen.getByRole("button", { name: "More" }), {
+      key: "Enter"
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: /Export 1,234 contacts/ })
+    );
+    const preparing = await screen.findByRole("menuitem", {
+      name: /Preparing your file…/
+    });
+    expect(preparing.getAttribute("aria-disabled")).toBe("true");
+    finish({ blob: new Blob(["x"]), filename: "c.csv", total: 1234 });
+    await waitFor(() =>
+      expect(screen.queryByText("Preparing your file…")).toBe(null)
+    );
+    expect(URL.createObjectURL).toHaveBeenCalled();
+  });
 });
 
 describe("the contact limit on Contacts", () => {
