@@ -326,12 +326,16 @@ export const getPlanStatus = (
     });
   }
   const scheduledChange = getScheduledPlanChange(organization, now);
-  const periodChangeAt = pending?.approved
-    ? pending.startsAt
-    : scheduledChange?.at;
-  if (nextPeriod && current && (pending?.approved || scheduledChange)) {
+  // Approved: the old autopay is stopped, so it can't be undone here.
+  if (nextPeriod && pending?.approved) {
+    return status("change_scheduled", name, {
+      note: `Changes to ${tierName(pending.tier)}, paid ${PERIOD_WORD[nextPeriod]}, on ${formatDate(pending.startsAt)}.`
+    });
+  }
+  // Changed in place (a card Razorpay can update): still undoable.
+  if (nextPeriod && current && scheduledChange) {
     return status("period_change", name, {
-      note: `Changes to ${tierName(pending?.approved ? pending.tier : scheduledChange?.tier)}, paid ${PERIOD_WORD[nextPeriod]}, on ${formatDate(periodChangeAt)}.`,
+      note: `Changes to ${tierName(scheduledChange.tier)}, paid ${PERIOD_WORD[nextPeriod]}, on ${formatDate(scheduledChange.at)}.`,
       action: { kind: "keep_current", label: "Cancel change", tier: current }
     });
   }

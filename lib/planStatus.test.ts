@@ -220,7 +220,7 @@ describe("paying every 3 months or yearly from the renewal", () => {
     });
   });
 
-  it("yearly approved: changes on the renewal, Cancel change", () => {
+  it("yearly approved: changes on the renewal, nothing to undo here", () => {
     expect(
       status({
         planTier: "pro",
@@ -234,9 +234,10 @@ describe("paying every 3 months or yearly from the renewal", () => {
         pendingRazorpaySubscriptionStartsAt: day(18)
       })
     ).toMatchObject({
-      key: "period_change",
+      key: "change_scheduled",
       note: "Changes to Basic, paid yearly, on 26 Dec 2026.",
-      action: { kind: "keep_current", label: "Cancel change", tier: "pro" }
+      // The old autopay is stopped once approved; the backend refuses.
+      action: null
     });
   });
 

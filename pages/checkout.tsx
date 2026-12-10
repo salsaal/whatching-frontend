@@ -412,13 +412,10 @@ export default function CheckoutPage() {
               ? `Pay ${formatCurrency(upfrontPaise / 100)} now for ${restOfPeriod} and Pro starts right away. Your autopay moves to Pro from ${formatDate(
                   effectiveAt
                 )}.`
-              : isPeriodChange && period === "yearly"
-                ? `Your yearly plan starts on ${formatDate(effectiveAt)}, when this period ends. Approve it with your card now; nothing is charged until then.`
-                : isPeriodChange
-                  ? `Your plan, paid ${PERIOD_WORD[period]}, starts on ${formatDate(effectiveAt)}. Approve the new autopay now; nothing is charged until then.`
-                  : `Your payment method can't be changed mid-month, so the upgrade starts at your next renewal on ${formatDate(
-                      effectiveAt
-                    )}. Approve it now.`,
+              : // Razorpay takes a refundable ₹5 to approve a new autopay.
+                isPeriodChange && period === "yearly"
+                ? `Approve your yearly plan with your card now (a refundable ₹5). It's charged from ${formatDate(effectiveAt)}, when this period ends.`
+                : `Approve the new autopay now (a refundable ₹5). Your new plan is charged from ${formatDate(effectiveAt)}.`,
             { duration: 10000 }
           );
         }
@@ -610,10 +607,12 @@ export default function CheckoutPage() {
         ? [
             {
               label: "Today",
+              // Razorpay can't change most plans in place (UPI, bank
+              // autopay, Indian cards): a new autopay is approved instead.
               value:
                 period === "yearly"
-                  ? "Approve with your card. Nothing is charged."
-                  : "Nothing to pay."
+                  ? "Approve with your card (a refundable ₹5)."
+                  : "Approve the new autopay (a refundable ₹5)."
             },
             {
               label: `From ${nextRenewal || "your next renewal"}`,
@@ -637,7 +636,10 @@ export default function CheckoutPage() {
             ]
           : isDowngrade
             ? [
-                { label: "Today", value: "Nothing to pay." },
+                {
+                  label: "Today",
+                  value: "Approve the new autopay (a refundable ₹5)."
+                },
                 {
                   label: `From ${nextRenewal || "your next renewal"}`,
                   value: recurring,
@@ -666,19 +668,15 @@ export default function CheckoutPage() {
       ? "Managed by Whatching"
       : isTrialAction
         ? "Start free trial"
-        : isPeriodChange
-          ? period === "yearly"
-            ? "Approve with your card"
-            : `Switch on ${nextRenewal || "your renewal"}`
+        : isPeriodChange || isDowngrade
+          ? "Continue to approve"
           : isUpgrade
             ? `Upgrade to ${paidPlan.name}`
-            : isDowngrade
-              ? `Move to ${paidPlan.name}${nextRenewal ? ` on ${nextRenewal}` : ""}`
-              : isTrialSubscribe
-                ? `Set up ${paidPlan.name}`
-                : monthlyTotal
-                  ? `Pay ${monthlyTotal}`
-                  : "Continue";
+            : isTrialSubscribe
+              ? `Set up ${paidPlan.name}`
+              : monthlyTotal
+                ? `Pay ${monthlyTotal}`
+                : "Continue";
   const blockedNote = isGranted
     ? grantBlockedMessage ||
       `Your plan is free from Whatching until ${formatDate(
@@ -822,13 +820,11 @@ export default function CheckoutPage() {
             Save your invoice details to continue.
           </p>
         )}
-        {isPaidAction &&
-          (isPeriodChange ? period === "yearly" : !isDowngrade) &&
-          !proceedDisabled && (
-            <p className="text-center text-xs text-muted-foreground">
-              A secure payment window opens to finish.
-            </p>
-          )}
+        {isPaidAction && !proceedDisabled && (
+          <p className="text-center text-xs text-muted-foreground">
+            A secure payment window opens to finish.
+          </p>
+        )}
 
         <AlertDialog
           open={isDowngradeConfirmOpen}

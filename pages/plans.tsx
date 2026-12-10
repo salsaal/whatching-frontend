@@ -436,9 +436,15 @@ export default function PlansPage() {
             : { kind: "disabled", label: "Waiting for approval" };
       case "upgrade_paid":
       case "change_scheduled":
+        // Approved changes can't be undone here (the old autopay is
+        // stopped), so no "Keep my current plan".
         return {
           kind: "disabled",
-          label: isCurrent ? "Current plan" : "Change on its way"
+          label: isCurrent
+            ? "Current plan"
+            : hasSwitch && nextPeriod && isWaitingTarget(tier)
+              ? `From ${formatDate(waitingSince)}`
+              : "Change on its way"
         };
       case "active":
       case "change_failed":
@@ -480,7 +486,7 @@ export default function PlansPage() {
     !isSamePeriod &&
     (status.key === "active" || status.key === "change_failed") &&
     buttonFor(plan).kind === "link"
-      ? `Starts on ${periodEnd}, when this period ends. Nothing is charged today.`
+      ? `Starts on ${periodEnd}, when this period ends.`
       : "";
 
   const trialOffered = (plan: BillingPlan) => {

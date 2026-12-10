@@ -249,9 +249,30 @@ describe("the Plans page", () => {
     const pay = screen.getAllByRole("link", { name: "Pay yearly" })[0];
     expect(pay.getAttribute("href")).toBe("/checkout?tier=basic&period=yearly");
     expect(
-      screen.getAllByText(
-        "Starts on 5 Jan 2027, when this period ends. Nothing is charged today."
-      ).length
+      screen.getAllByText("Starts on 5 Jan 2027, when this period ends.").length
+    ).toBeGreaterThan(0);
+  });
+
+  it("has nothing to undo once a change is approved", () => {
+    setOrganization({
+      scheduledPlanTier: "basic",
+      scheduledBillingPeriod: "quarterly",
+      scheduledPlanChangeAt: "2027-01-05T10:00:00Z",
+      pendingRazorpaySubscriptionId: "sub_next",
+      pendingRazorpaySubscriptionTier: "basic",
+      pendingRazorpaySubscriptionStatus: "authenticated",
+      pendingRazorpaySubscriptionStartsAt: "2027-01-05T10:00:00Z"
+    });
+    renderPage(<PlansPage />);
+    expect(screen.queryByRole("button", { name: "Keep my current plan" })).toBe(
+      null
+    );
+    expect(
+      screen.getAllByRole("button", { name: "Current plan" }).length
+    ).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("radio", { name: "Every 3 months" }));
+    expect(
+      screen.getAllByRole("button", { name: "From 5 Jan 2027" }).length
     ).toBeGreaterThan(0);
   });
 
@@ -348,13 +369,18 @@ describe("Checkout", () => {
     expect(
       screen.getByRole("heading", { name: "Switch to paying yearly" })
     ).toBeTruthy();
+    // Razorpay takes a refundable ₹5 to approve the new autopay.
     expect(
-      screen.getByText("Approve with your card. Nothing is charged.")
+      screen.getByText("Approve with your card (a refundable ₹5).")
     ).toBeTruthy();
+    expect(screen.queryByText(/nothing is charged/i)).toBe(null);
     expect(screen.getByText("₹29,721.84 a year")).toBeTruthy();
+    expect(
+      screen.getByText("A secure payment window opens to finish.")
+    ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Approve with your card" })
+      screen.getByRole("button", { name: "Continue to approve" })
     );
     await waitFor(() => expect(razorpay.options).toHaveLength(1));
     expect(api.changeSubscriptionPlan).toHaveBeenCalledWith({
@@ -365,7 +391,7 @@ describe("Checkout", () => {
     expect(razorpay.options[0].config).toBe(CARD_ONLY_CHECKOUT);
   });
 
-  it("moves to every 3 months with nothing to pay", async () => {
+  it("says an approval follows a change of period; shows the message if none does", async () => {
     router.query = { tier: "basic", period: "quarterly" };
     api.changeSubscriptionPlan.mockResolvedValue({
       message:
@@ -377,8 +403,12 @@ describe("Checkout", () => {
       }
     });
     renderPage(<CheckoutPage />);
+    expect(
+      screen.getByText("Approve the new autopay (a refundable ₹5).")
+    ).toBeTruthy();
+    // The rare card Razorpay can change in place: no window, just the message.
     fireEvent.click(
-      screen.getByRole("button", { name: "Switch on 5 Jan 2027" })
+      screen.getByRole("button", { name: "Continue to approve" })
     );
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     expect(api.changeSubscriptionPlan).toHaveBeenCalledWith({
@@ -386,6 +416,22 @@ describe("Checkout", () => {
       period: "quarterly"
     });
     expect(razorpay.options).toHaveLength(0);
+  });
+});
+
+describe("moving from Pro to Basic", () => {
+  it("says the approval and its refundable ₹5 come first", async () => {
+    setOrganization({ planTier: "pro" });
+    router.query = { tier: "basic" };
+    renderPage(<CheckoutPage />);
+    expect(screen.getByRole("heading", { name: "Move to Basic" })).toBeTruthy();
+    expect(
+      screen.getByText("Approve the new autopay (a refundable ₹5).")
+    ).toBeTruthy();
+    expect(screen.queryByText("Nothing to pay.")).toBe(null);
+    expect(
+      await screen.findByRole("button", { name: "Continue to approve" })
+    ).toBeTruthy();
   });
 });
 
