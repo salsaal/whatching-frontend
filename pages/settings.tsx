@@ -3,6 +3,7 @@
 import {
   ChevronRight,
   CreditCard,
+  KeyRound,
   LifeBuoy,
   Loader2,
   Settings,
@@ -44,6 +45,8 @@ const settingsLinks: Array<{
   description: string;
   icon: typeof Settings;
   ownerOnly: boolean;
+  /** Owners and admins, not agents. */
+  ownerOrAdminOnly?: boolean;
   permission?: string;
 }> = [
   {
@@ -76,6 +79,14 @@ const settingsLinks: Array<{
     ownerOnly: true
   },
   {
+    href: "/settings/api-keys",
+    title: "API keys",
+    description: "Send messages and login codes from your website or app.",
+    icon: KeyRound,
+    ownerOnly: false,
+    ownerOrAdminOnly: true
+  },
+  {
     href: "/settings/help",
     title: "Help & support",
     description:
@@ -93,10 +104,12 @@ export default function SettingsPage() {
   const clearOrganizations = useOrganizationStore(
     (state) => state.clearOrganizations
   );
-  const { isOwner, can } = useCurrentMembership();
+  const { isOwner, isOwnerOrAdmin, can } = useCurrentMembership();
   const visibleSettingsLinks = settingsLinks.filter(
     (item) =>
-      (!item.ownerOnly || isOwner) && (!item.permission || can(item.permission))
+      (!item.ownerOnly || isOwner) &&
+      (!item.ownerOrAdminOnly || isOwnerOrAdmin) &&
+      (!item.permission || can(item.permission))
   );
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");

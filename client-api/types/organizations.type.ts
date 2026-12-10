@@ -548,6 +548,8 @@ export interface BillingPlan {
     instagram: boolean;
     forms: boolean;
     storeIncluded: boolean;
+    /** Settings → API keys (Pro and Enterprise). */
+    api?: boolean;
   };
 }
 

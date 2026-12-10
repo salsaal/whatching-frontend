@@ -377,3 +377,11 @@ export const FORM_ENDPOINTS = {
   RESPONSES: (formId: string) => `${FORMS_BASE}/${formId}/responses`,
   EXPORT: (formId: string) => `${FORMS_BASE}/${formId}/responses/export`
 };
+
+// Settings → API keys (owner/admin; backend branch public-api).
+export const API_KEY_ENDPOINTS = {
+  LIST: `${ORGANIZATIONS_BASE}/api-keys`,
+  CREATE: `${ORGANIZATIONS_BASE}/api-keys`,
+  DELETE: (keyId: string) => `${ORGANIZATIONS_BASE}/api-keys/${keyId}`,
+  LOGIN_CODE_TEMPLATE: `${ORGANIZATIONS_BASE}/api-keys/login-code-template`
+};
