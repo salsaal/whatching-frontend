@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BillingPlan } from "@/client-api/types/organizations.type";
 
-// Paying every 3 months or yearly (Phase 3) on Plans and Checkout.
+// Paying quarterly or yearly (Phase 3) on Plans and Checkout.
 
 const router = vi.hoisted(() => ({
   query: {} as Record<string, string>,
@@ -222,13 +222,12 @@ describe("the Plans page", () => {
     expect(screen.queryByRole("radiogroup")).toBe(null);
   });
 
-  it("starts on the workspace's period and shows each period's price", () => {
+  it("opens on Yearly, even for a monthly plan, and shows each period's price", () => {
+    // The workspace pays monthly; the owner wants Yearly first (11 Dec).
     renderPage(<PlansPage />);
-    const monthly = screen.getByRole("radio", { name: "Monthly" });
-    expect(monthly.getAttribute("aria-checked")).toBe("true");
-    expect(screen.queryByText(YEARLY_BY_CARD)).toBe(null);
-
-    fireEvent.click(screen.getByRole("radio", { name: "Yearly" }));
+    expect(
+      screen.getByRole("radio", { name: "Yearly" }).getAttribute("aria-checked")
+    ).toBe("true");
     expect(screen.getAllByText("₹2,099/month").length).toBeGreaterThan(0);
     expect(
       screen.getAllByText("₹25,188 billed yearly + GST").length
@@ -236,11 +235,16 @@ describe("the Plans page", () => {
     expect(screen.getAllByText("Save ₹4,800").length).toBeGreaterThan(0);
     expect(screen.getByText(YEARLY_BY_CARD)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Every 3 months" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Quarterly" }));
     expect(
-      screen.getAllByText("₹6,897 billed every 3 months + GST").length
+      screen.getAllByText("₹6,897 billed quarterly + GST").length
     ).toBeGreaterThan(0);
     expect(screen.getAllByText("Save ₹600").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/every 3 months/i)).toBe(null);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Monthly" }));
+    expect(screen.getAllByText("₹2,499/month").length).toBeGreaterThan(0);
+    expect(screen.queryByText(YEARLY_BY_CARD)).toBe(null);
   });
 
   it("offers the same plan paid differently, from the renewal", () => {
@@ -267,10 +271,15 @@ describe("the Plans page", () => {
     expect(screen.queryByRole("button", { name: "Keep my current plan" })).toBe(
       null
     );
+    // It opens on Yearly; the plan paid now is monthly.
+    fireEvent.click(screen.getByRole("radio", { name: "Monthly" }));
     expect(
       screen.getAllByRole("button", { name: "Current plan" }).length
     ).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("radio", { name: "Every 3 months" }));
+    expect(screen.queryByRole("button", { name: "Keep my current plan" })).toBe(
+      null
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Quarterly" }));
     expect(
       screen.getAllByRole("button", { name: "From 5 Jan 2027" }).length
     ).toBeGreaterThan(0);
@@ -319,7 +328,7 @@ describe("Checkout", () => {
     expect(razorpay.options[0].config).toBe(CARD_ONLY_CHECKOUT);
   });
 
-  it("keeps every 3 months open to UPI and bank autopay", async () => {
+  it("keeps quarterly open to UPI and bank autopay", async () => {
     setOrganization(noPlan);
     router.query = { tier: "pro", period: "quarterly", intent: "subscribe" };
     api.purchaseSubscription.mockResolvedValue({
@@ -395,7 +404,7 @@ describe("Checkout", () => {
     router.query = { tier: "basic", period: "quarterly" };
     api.changeSubscriptionPlan.mockResolvedValue({
       message:
-        "Your Basic plan, paid every 3 months, starts on 5 Jan 2027 when this period ends.",
+        "Your Basic plan, paid quarterly, starts on 5 Jan 2027 when this period ends.",
       data: {
         outcome: "period_change_scheduled",
         scheduled: true,

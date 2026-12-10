@@ -295,7 +295,7 @@ export const getPlanStatus = (
       note: `You're on Pro, paid until ${formatDate(prepaid.until)}.`
     });
   }
-  // Paying every 3 months or yearly from the renewal (Phase 3).
+  // Paying quarterly or yearly from the renewal (Phase 3).
   const nextPeriod = waitingPeriodOf(organization);
   const current = paidTier(tier);
   if (
@@ -329,13 +329,13 @@ export const getPlanStatus = (
   // Approved: the old autopay is stopped, so it can't be undone here.
   if (nextPeriod && pending?.approved) {
     return status("change_scheduled", name, {
-      note: `Changes to ${tierName(pending.tier)}, paid ${PERIOD_WORD[nextPeriod]}, on ${formatDate(pending.startsAt)}.`
+      note: `Changes to ${tierName(pending.tier)}, ${PERIOD_WORD[nextPeriod]}, on ${formatDate(pending.startsAt)}.`
     });
   }
   // Changed in place (a card Razorpay can update): still undoable.
   if (nextPeriod && current && scheduledChange) {
     return status("period_change", name, {
-      note: `Changes to ${tierName(scheduledChange.tier)}, paid ${PERIOD_WORD[nextPeriod]}, on ${formatDate(scheduledChange.at)}.`,
+      note: `Changes to ${tierName(scheduledChange.tier)}, ${PERIOD_WORD[nextPeriod]}, on ${formatDate(scheduledChange.at)}.`,
       action: { kind: "keep_current", label: "Cancel change", tier: current }
     });
   }

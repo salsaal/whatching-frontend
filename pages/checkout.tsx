@@ -179,7 +179,7 @@ export default function CheckoutPage() {
       }
     : null;
   const monthlyTotal = priceParts ? formatPaise(priceParts.chargePaise) : "";
-  // "₹2,948.82 a month", "₹8,138.46 every 3 months", "₹29,721.84 a year".
+  // "₹2,948.82 a month", "₹8,138.46 a quarter", "₹29,721.84 a year".
   const recurring = `${monthlyTotal} ${PERIOD_EVERY[period]}`;
   const gstHint = priceParts
     ? `${formatPaise(priceParts.pricePaise)} + ${formatPaise(priceParts.gstPaise)} GST`

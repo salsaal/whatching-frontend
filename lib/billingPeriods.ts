@@ -1,4 +1,4 @@
-// Paying monthly, every 3 months or yearly (backend Phase 3). Prices come
+// Paying monthly, quarterly or yearly (backend Phase 3). Prices come
 // from GET /billing/plans; this file only picks them and says them. When
 // the backend offers monthly only (production until the owner's go), every
 // page looks as it did before: no switch, no period words.
@@ -24,21 +24,21 @@ export const isBillingPeriod = (value: unknown): value is BillingPeriod =>
 /** The switch on the Plans page. */
 export const PERIOD_OPTION: Record<BillingPeriod, string> = {
   monthly: "Monthly",
-  quarterly: "Every 3 months",
+  quarterly: "Quarterly",
   yearly: "Yearly"
 };
 
-/** "paid every 3 months", "billed yearly". Never "quarterly". */
+/** "paid quarterly", "billed yearly" (owner, 11 Dec: not "every 3 months"). */
 export const PERIOD_WORD: Record<BillingPeriod, string> = {
   monthly: "monthly",
-  quarterly: "every 3 months",
+  quarterly: "quarterly",
   yearly: "yearly"
 };
 
-/** After an amount: "₹8,138.46 every 3 months", "₹29,721.84 a year". */
+/** After an amount: "₹8,138.46 a quarter", "₹29,721.84 a year". */
 export const PERIOD_EVERY: Record<BillingPeriod, string> = {
   monthly: "a month",
-  quarterly: "every 3 months",
+  quarterly: "a quarter",
   yearly: "a year"
 };
 
@@ -66,7 +66,7 @@ export const waitingPeriodOf = (
 };
 
 /**
- * "paid yearly" for a plan Razorpay bills every 3 months or yearly; null
+ * "paid yearly" for a plan Razorpay bills quarterly or yearly; null
  * for monthly, Shopify, or no subscription (nothing to say).
  */
 export const paidPeriodText = (
@@ -121,7 +121,7 @@ export const offeredPeriods = (plans: BillingPlan[]): BillingPeriod[] =>
   );
 
 /**
- * The Monthly · Every 3 months · Yearly switch: only when there's a choice,
+ * The Monthly · Quarterly · Yearly switch: only when there's a choice,
  * and never for a workspace Shopify bills (Shopify stays monthly).
  */
 export const showsPeriodSwitch = (

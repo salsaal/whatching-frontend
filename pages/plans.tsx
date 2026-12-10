@@ -121,7 +121,7 @@ const ROWS: Array<{
 ];
 
 /**
- * Monthly · Every 3 months · Yearly, above the plans. Only when the backend
+ * Monthly · Quarterly · Yearly, above the plans. Only when the backend
  * offers more than monthly (see showsPeriodSwitch).
  */
 function PeriodSwitch({
@@ -316,8 +316,9 @@ export default function PlansPage() {
   const preferDirectSubscribe = trialUnavailable || hasUsedTrial;
   const periodEnd = formatDate(organization?.subscriptionCurrentPeriodEnd);
 
-  // How often to pay: the switch starts on the workspace's own period. With
-  // monthly only, period stays "monthly" and nothing below changes.
+  // How often to pay: the switch opens on Yearly (owner, 11 Dec), else on
+  // the workspace's own period. With monthly only, period stays "monthly"
+  // and nothing below changes.
   const periods = offeredPeriods(plans);
   const hasSwitch = showsPeriodSwitch(plans, organization);
   const currentPeriod = periodOf(organization);
@@ -325,9 +326,11 @@ export default function PlansPage() {
     ? "monthly"
     : chosenPeriod && periods.includes(chosenPeriod)
       ? chosenPeriod
-      : periods.includes(currentPeriod)
-        ? currentPeriod
-        : "monthly";
+      : periods.includes("yearly")
+        ? "yearly"
+        : periods.includes(currentPeriod)
+          ? currentPeriod
+          : "monthly";
   // A plan paid now has a period; a trial or no plan has none yet.
   const paysNow = Boolean(organization?.razorpaySubscriptionId);
   const isSamePeriod = !hasSwitch || !paysNow || period === currentPeriod;

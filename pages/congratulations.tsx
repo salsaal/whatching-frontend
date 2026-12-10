@@ -168,7 +168,7 @@ export default function CongratulationsPage() {
   const planName =
     queryPlan?.name || lastCheckout?.planName || activeOrganization?.planTier;
   const wentThroughRazorpay = lastCheckout?.wentThroughRazorpay !== false;
-  // "every 3 months" or "yearly"; null for monthly (worded as before).
+  // "quarterly" or "yearly"; null for monthly (worded as before).
   const paidEvery =
     isBillingPeriod(lastCheckout?.period) && lastCheckout.period !== "monthly"
       ? PERIOD_WORD[lastCheckout.period]
@@ -302,8 +302,8 @@ export default function CongratulationsPage() {
                       ? "Total"
                       : paidEvery === "yearly"
                         ? "Yearly total"
-                        : paidEvery
-                          ? `Total ${paidEvery}`
+                        : paidEvery === "quarterly"
+                          ? "Quarterly total"
                           : "Monthly total"}
                   </p>
                   <p className="mt-1 font-heading text-xl font-semibold">

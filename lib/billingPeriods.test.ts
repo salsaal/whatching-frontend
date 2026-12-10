@@ -125,7 +125,7 @@ const org = (extra: Partial<Organization> = {}) =>
     ...extra
   }) as Organization;
 
-describe("the Monthly · Every 3 months · Yearly switch", () => {
+describe("the Monthly · Quarterly · Yearly switch", () => {
   it("shows when the backend offers more than monthly", () => {
     expect(offeredPeriods([basic, pro, enterprise])).toEqual([
       "monthly",
@@ -167,7 +167,7 @@ describe("the price lines", () => {
   it("leads with the price a month, then the exact bill, then the saving in rupees", () => {
     expect(periodPriceText(basic, "quarterly")).toEqual({
       price: "₹2,299/month",
-      note: "₹6,897 billed every 3 months + GST",
+      note: "₹6,897 billed quarterly + GST",
       saving: "Save ₹600"
     });
     expect(periodPriceText(basic, "yearly")).toEqual({
@@ -177,7 +177,7 @@ describe("the price lines", () => {
     });
     expect(periodPriceText(pro, "quarterly")).toEqual({
       price: "₹3,699/month",
-      note: "₹11,097 billed every 3 months + GST",
+      note: "₹11,097 billed quarterly + GST",
       saving: "Save ₹900"
     });
     expect(periodPriceText(pro, "yearly").price).toBe("₹3,399/month");
@@ -186,12 +186,13 @@ describe("the price lines", () => {
     );
   });
 
-  it("never says quarterly or a percentage", () => {
+  it("says quarterly, and the saving in rupees, never as a percentage", () => {
     const text = JSON.stringify([
       periodPriceText(basic, "quarterly"),
       periodPriceText(pro, "yearly")
     ]);
-    expect(text).not.toMatch(/quarter|%/i);
+    expect(text).not.toMatch(/every 3 months|%/i);
+    expect(text).toMatch(/billed quarterly/);
   });
 
   it("keeps Enterprise as a custom price", () => {
@@ -217,7 +218,7 @@ describe("the payment window", () => {
     });
   });
 
-  it("leaves every 3 months and monthly as they are", () => {
+  it("leaves quarterly and monthly as they are", () => {
     expect(checkoutOptionsFor(planPeriod(basic, "quarterly"))).toEqual({});
     expect(checkoutOptionsFor(planPeriod(basic, "monthly"))).toEqual({});
     expect(checkoutOptionsFor(null)).toEqual({});
@@ -230,7 +231,7 @@ describe("the workspace's period", () => {
       "paid yearly"
     );
     expect(paidPeriodText(org({ billingPeriod: "quarterly" }))).toBe(
-      "paid every 3 months"
+      "paid quarterly"
     );
     expect(paidPeriodText(org({ billingPeriod: "monthly" }))).toBe(null);
     expect(paidPeriodText(org())).toBe(null);

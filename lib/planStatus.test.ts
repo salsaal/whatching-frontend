@@ -178,7 +178,7 @@ describe("Your plan, state by state", () => {
   });
 });
 
-describe("paying every 3 months or yearly from the renewal", () => {
+describe("paying quarterly or yearly from the renewal", () => {
   it("a change of period with the card on file: Cancel change", () => {
     expect(
       status({
@@ -189,7 +189,7 @@ describe("paying every 3 months or yearly from the renewal", () => {
       })
     ).toMatchObject({
       key: "period_change",
-      note: "Changes to Basic, paid every 3 months, on 26 Dec 2026.",
+      note: "Changes to Basic, quarterly, on 26 Dec 2026.",
       action: { kind: "keep_current", label: "Cancel change", tier: "basic" }
     });
   });
@@ -235,7 +235,7 @@ describe("paying every 3 months or yearly from the renewal", () => {
       })
     ).toMatchObject({
       key: "change_scheduled",
-      note: "Changes to Basic, paid yearly, on 26 Dec 2026.",
+      note: "Changes to Basic, yearly, on 26 Dec 2026.",
       // The old autopay is stopped once approved; the backend refuses.
       action: null
     });
