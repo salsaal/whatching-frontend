@@ -236,3 +236,28 @@ describe("files not saved without a plan", () => {
     membership.isOwnerOrAdmin = true;
   });
 });
+
+describe("another business's automatic reply", () => {
+  it("is labelled, with why on hover", () => {
+    show(
+      message({
+        payload: {
+          text: "Thank you for contacting us! We will get back to you."
+        },
+        autoReply: true
+      })
+    );
+    const label = screen.getByText("Automatic reply");
+    expect(label.getAttribute("title")).toBe(
+      "Sent automatically by their WhatsApp. The bot didn't answer it."
+    );
+    expect(
+      screen.getByText("Thank you for contacting us! We will get back to you.")
+    ).toBeTruthy();
+  });
+
+  it("isn't labelled otherwise", () => {
+    show(message({ payload: { text: "Yes please, size M" } }));
+    expect(screen.queryByText("Automatic reply")).toBe(null);
+  });
+});

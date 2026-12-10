@@ -177,6 +177,7 @@ export const sendConversationReply = async ({
   if (payload.replyToMessageId) {
     formData.append("replyToMessageId", payload.replyToMessageId);
   }
+  if (payload.confirmRepeat) formData.append("confirmRepeat", "true");
 
   const res = await api.post<SendConversationReplyResponse>(
     CONVERSATION_ENDPOINTS.REPLY(conversationId),

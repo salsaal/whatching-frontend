@@ -4,7 +4,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -214,5 +215,92 @@ describe("each chat's own unsent text", () => {
     expect(box().value).toBe("");
     rerender(composer(client, "c1"));
     expect(box().value).toBe("See you at 5");
+  });
+});
+
+describe("the same message to many chats", () => {
+  // A number that also runs the WhatsApp Business app (backend
+  // app-number safeguards): the server asks before the 10th.
+  const repeated = {
+    response: {
+      status: 409,
+      data: {
+        code: "REPEATED_MESSAGE",
+        message:
+          "You've sent this same message to 9 chats in the last 10 minutes. Sending the same message to many chats quickly can get the WhatsApp Business app on this number restricted. Use a broadcast instead, or send it anyway."
+      }
+    }
+  };
+  const text = "Just making sure this reached a person";
+
+  it("asks first; Cancel keeps the text in the box", async () => {
+    sendConversationReply.mockRejectedValue(repeated);
+    const client = seededClient();
+    renderComposer(client);
+
+    const box = typeAndSend(text);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByText(
+        /You've sent this same message to 9 chats in the last 10 minutes/
+      )
+    ).toBeTruthy();
+    expect(toastError).not.toHaveBeenCalled();
+    expect(threadTexts(client)).toEqual([]);
+    expect(box.value).toBe(text);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBe(null));
+    expect(box.value).toBe(text);
+    expect(sendConversationReply).toHaveBeenCalledTimes(1);
+  });
+
+  it("Send anyway sends the same reply again, saying it's meant", async () => {
+    sendConversationReply
+      .mockRejectedValueOnce(repeated)
+      .mockResolvedValueOnce({
+        status: "success",
+        data: {
+          message: {
+            _id: "m10",
+            direction: "outbound",
+            status: "queued",
+            payload: { text },
+            sentAt: "2026-12-11T10:00:00.000Z",
+            createdAt: "2026-12-11T10:00:00.000Z"
+          } as ChatMessage
+        }
+      });
+    const client = seededClient();
+    renderComposer(client);
+
+    const box = typeAndSend(text);
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send anyway" })
+    );
+
+    await waitFor(() => expect(sendConversationReply).toHaveBeenCalledTimes(2));
+    expect(sendConversationReply.mock.calls[0][0].payload.confirmRepeat).toBe(
+      undefined
+    );
+    expect(sendConversationReply.mock.calls[1][0]).toMatchObject({
+      conversationId: "c1",
+      payload: { text, confirmRepeat: true }
+    });
+    expect(box.value).toBe("");
+    await waitFor(() => expect(threadTexts(client)).toEqual([text]));
+  });
+
+  it("other refusals still show as before", async () => {
+    sendConversationReply.mockRejectedValue({
+      response: { status: 409, data: { message: "This chat is closed." } }
+    });
+    renderComposer(seededClient());
+    typeAndSend("Hello");
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("This chat is closed.")
+    );
+    expect(screen.queryByRole("alertdialog")).toBe(null);
   });
 });

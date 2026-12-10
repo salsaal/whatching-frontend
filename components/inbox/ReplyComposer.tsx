@@ -31,6 +31,16 @@ import type {
 import type { MediaAsset } from "@/client-api/types/media.type";
 import type { QuickReply } from "@/client-api/types/quickReplies.type";
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
@@ -57,6 +67,16 @@ import { useOrganizationStore } from "@/stores/organizationStore";
 export interface ReplyComposerHandle {
   focus: () => void;
 }
+
+/** The server asks before the same text goes to many chats quickly. */
+export const REPEATED_MESSAGE_CODE = "REPEATED_MESSAGE";
+
+type ReplyDraft = {
+  text: string;
+  attachment: File | null;
+  media: MediaAsset | null;
+  replyTarget: ChatMessage | null;
+};
 
 /** The reply box under the chat: text, files, quick replies and templates. */
 export function ReplyComposer({
@@ -134,6 +154,14 @@ export function ReplyComposer({
   const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const setReplyTarget = onReplyTargetChange;
+  // "You've sent this same message to 9 chats…": the reply waits for
+  // Send anyway; its text is back in the box meanwhile.
+  const [repeatWarning, setRepeatWarning] = useState<{
+    conversationId: string;
+    payload: SendConversationReplyPayload;
+    draft: ReplyDraft;
+    message: string;
+  } | null>(null);
 
   useImperativeHandle(
     ref,
@@ -154,12 +182,7 @@ export function ReplyComposer({
       conversationId: string;
       payload: SendConversationReplyPayload;
       pendingId: string;
-      draft: {
-        text: string;
-        attachment: File | null;
-        media: MediaAsset | null;
-        replyTarget: ChatMessage | null;
-      };
+      draft: ReplyDraft;
     }) => sendConversationReply({ conversationId: forConversationId, payload }),
     meta: { showToast: false },
     onSuccess: async (response, { conversationId: sentTo, pendingId }) => {
@@ -169,8 +192,8 @@ export function ReplyComposer({
       await onSent();
     },
     onError: (
-      error: AxiosError<{ message?: string }>,
-      { conversationId: sentTo, pendingId, draft }
+      error: AxiosError<{ message?: string; code?: string }>,
+      { conversationId: sentTo, pendingId, draft, payload }
     ) => {
       updateThread(sentTo, (data) => removeThreadMessage(data, pendingId));
       // The text goes back to its own chat, unless something new is there.
@@ -179,6 +202,21 @@ export function ReplyComposer({
         setAttachment((current) => current || draft.attachment);
         setSelectedMedia((current) => current || draft.media);
         if (draft.replyTarget) setReplyTarget(draft.replyTarget);
+      }
+      const answer = error.response?.data;
+      if (
+        error.response?.status === 409 &&
+        answer?.code === REPEATED_MESSAGE_CODE
+      ) {
+        setRepeatWarning({
+          conversationId: sentTo,
+          payload,
+          draft,
+          message:
+            answer.message ||
+            "You've sent this same message to many chats in the last few minutes. Use a broadcast instead, or send it anyway."
+        });
+        return;
       }
       toast.error(
         error.response?.data?.message ||
@@ -206,20 +244,19 @@ export function ReplyComposer({
       (quickReplies?.length === 0 && slash?.query === ""));
   const canSendMediaReply = canReply;
 
-  const submitReply = () => {
-    if (!selectedId) return;
-    if (!replyText.trim() && !attachment && !selectedMedia) {
-      toast.error("Type a reply, attach a file, or choose media.");
-      return;
-    }
-    const text = replyText.trim();
+  // The reply shows in its chat with a clock, then goes.
+  const queueReply = (
+    to: string,
+    payload: SendConversationReplyPayload,
+    draft: ReplyDraft
+  ) => {
     pendingCountRef.current += 1;
     const pending = makePendingReply({
       id: `${Date.now()}-${pendingCountRef.current}`,
-      conversationId: selectedId,
-      text,
-      fileName: attachment?.name || selectedMedia?.name,
-      replyToMessageId: replyTarget?._id,
+      conversationId: to,
+      text: payload.text || "",
+      fileName: draft.attachment?.name || draft.media?.name,
+      replyToMessageId: payload.replyToMessageId,
       sender: currentUser?._id
         ? {
             _id: currentUser._id,
@@ -229,30 +266,51 @@ export function ReplyComposer({
         : null
     });
     onSending?.();
-    updateThread(selectedId, (data) => addThreadMessage(data, pending));
+    updateThread(to, (data) => addThreadMessage(data, pending));
+    sendReply({ conversationId: to, payload, pendingId: pending._id, draft });
+  };
+
+  const submitReply = () => {
+    if (!selectedId) return;
+    if (!replyText.trim() && !attachment && !selectedMedia) {
+      toast.error("Type a reply, attach a file, or choose media.");
+      return;
+    }
+    const text = replyText.trim();
     const draft = {
       text: replyText,
       attachment,
       media: selectedMedia,
       replyTarget
     };
+    const payload = {
+      text,
+      caption: attachment || selectedMedia ? text : undefined,
+      mediaId: selectedMedia?._id,
+      attachment,
+      replyToMessageId: replyTarget?._id
+    };
     setReplyText("");
     setReplyTarget(null);
     setAttachment(null);
     setSelectedMedia(null);
     setSlash(null);
-    sendReply({
-      conversationId: selectedId,
-      payload: {
-        text,
-        caption: attachment || selectedMedia ? text : undefined,
-        mediaId: selectedMedia?._id,
-        attachment,
-        replyToMessageId: replyTarget?._id
-      },
-      pendingId: pending._id,
-      draft
-    });
+    queueReply(selectedId, payload, draft);
+  };
+
+  // Send anyway: the same reply again, saying it's meant. What went back
+  // in the box goes with it (unless they've typed something else since).
+  const sendAnyway = () => {
+    if (!repeatWarning) return;
+    const { conversationId: to, payload, draft } = repeatWarning;
+    setRepeatWarning(null);
+    setDraft(draftKeyFor(to), (current) =>
+      current === draft.text ? "" : current
+    );
+    if (to === conversationIdRef.current && draft.replyTarget) {
+      setReplyTarget(null);
+    }
+    queueReply(to, { ...payload, confirmRepeat: true }, draft);
   };
 
   const handleReply = (event: FormEvent) => {
@@ -612,6 +670,27 @@ export function ReplyComposer({
           </Button>
         </div>
       </form>
+      <AlertDialog
+        open={Boolean(repeatWarning)}
+        onOpenChange={(open) => {
+          if (!open) setRepeatWarning(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Send the same message again?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {repeatWarning?.message}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={sendAnyway}>
+              Send anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <MediaPickerDialog
         open={isMediaPickerOpen}
         selectedMediaId={selectedMedia?._id}

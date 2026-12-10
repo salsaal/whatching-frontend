@@ -304,6 +304,11 @@ export interface ChatMessage {
     eventType: string | null;
     message: string | null;
   } | null;
+  /**
+   * Another business's automatic answer to our template (backend app-number
+   * safeguards): the bot doesn't answer it and drips don't stop for it.
+   */
+  autoReply?: boolean;
   replyContext?: {
     messageId: string | null;
     metaMessageId: string | null;
@@ -439,6 +444,8 @@ export interface SendConversationReplyPayload {
   mediaId?: string;
   attachment?: File | null;
   replyToMessageId?: string;
+  /** "Send anyway" after the same-message warning (REPEATED_MESSAGE). */
+  confirmRepeat?: boolean;
 }
 
 export interface SendConversationReplyResponse {

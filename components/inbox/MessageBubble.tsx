@@ -150,6 +150,10 @@ const renderOutboundStatusIcon = (status: ChatMessage["status"]) => {
 
   return <CheckCheck className="size-3" aria-label="Sent" />;
 };
+export const AUTO_REPLY_LABEL = "Automatic reply";
+export const AUTO_REPLY_HINT =
+  "Sent automatically by their WhatsApp. The bot didn't answer it.";
+
 export function MessageBubble({
   message,
   channel,
@@ -676,7 +680,9 @@ export function MessageBubble({
     : storeCart
       ? `Store · Cart reminder${storeCart.step ? ` ${storeCart.step}` : ""}`
       : null;
-  const topLabel = storeLabel || senderLabel;
+  // Another business's automatic answer to our template.
+  const isAutoReply = !isOutbound && Boolean(message.autoReply);
+  const topLabel = isAutoReply ? AUTO_REPLY_LABEL : storeLabel || senderLabel;
   if (!topLabel) return row;
   return (
     <div className="flex flex-col gap-1">
@@ -685,6 +691,7 @@ export function MessageBubble({
           "px-1 text-[11px] font-medium text-muted-foreground",
           isOutbound ? "self-end" : "self-start"
         )}
+        title={isAutoReply ? AUTO_REPLY_HINT : undefined}
       >
         {topLabel}
       </p>
