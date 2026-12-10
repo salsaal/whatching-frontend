@@ -108,6 +108,27 @@ export const planPeriod = (
   return null;
 };
 
+/**
+ * "Save 7%" on the switch (owner, 11 Dec): what a period saves against
+ * paying monthly for as long, rounded down, the smaller of Basic's and
+ * Pro's so it's true for both. 0 for monthly or when nothing is saved.
+ */
+export const periodSavingPercent = (
+  plans: BillingPlan[],
+  period: BillingPeriod
+) => {
+  if (period === "monthly") return 0;
+  const percents = plans.flatMap((plan) => {
+    const option = planPeriod(plan, period);
+    const monthly = planPeriod(plan, "monthly");
+    if (!option || !monthly?.pricePaise || !option.months) return [];
+    // Whole numbers, so 60000 of 749700 is 8, never 7.99… by rounding.
+    const full = monthly.pricePaise * option.months;
+    return [Math.floor((option.savingPaise * 100) / full)];
+  });
+  return percents.length ? Math.max(0, Math.min(...percents)) : 0;
+};
+
 /** The periods Basic or Pro can be bought for, in order; monthly always. */
 export const offeredPeriods = (plans: BillingPlan[]): BillingPeriod[] =>
   BILLING_PERIODS.filter(

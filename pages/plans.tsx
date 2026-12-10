@@ -33,6 +33,7 @@ import {
   PERIOD_WORD,
   periodOf,
   periodPriceText,
+  periodSavingPercent,
   showsPeriodSwitch,
   waitingPeriodOf,
   YEARLY_BY_CARD
@@ -127,10 +128,13 @@ const ROWS: Array<{
 function PeriodSwitch({
   periods,
   value,
+  savings,
   onChange
 }: {
   periods: BillingPeriod[];
   value: BillingPeriod;
+  /** "Save 7%" per period; none when 0. */
+  savings: Partial<Record<BillingPeriod, number>>;
   onChange: (period: BillingPeriod) => void;
 }) {
   return (
@@ -139,23 +143,45 @@ function PeriodSwitch({
       aria-label="How often to pay"
       className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg border bg-white p-1 sm:inline-grid"
     >
-      {periods.map((period) => (
-        <button
-          key={period}
-          type="button"
-          role="radio"
-          aria-checked={value === period}
-          onClick={() => onChange(period)}
-          className={cn(
-            "cursor-pointer rounded-md px-2 py-2 text-sm font-medium whitespace-nowrap sm:px-4",
-            value === period
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {PERIOD_OPTION[period]}
-        </button>
-      ))}
+      {periods.map((period) => {
+        const isOn = value === period;
+        const saving = savings[period] || 0;
+        return (
+          <button
+            key={period}
+            type="button"
+            role="radio"
+            aria-checked={isOn}
+            aria-label={
+              saving
+                ? `${PERIOD_OPTION[period]}, save ${saving}%`
+                : PERIOD_OPTION[period]
+            }
+            onClick={() => onChange(period)}
+            className={cn(
+              "flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md px-2 py-1.5 text-sm font-medium whitespace-nowrap sm:flex-row sm:gap-1.5 sm:px-4 sm:py-2",
+              isOn
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {PERIOD_OPTION[period]}
+            {saving > 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  "rounded-full px-1.5 py-px text-[10px] leading-4 font-semibold",
+                  isOn
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-primary/10 text-primary"
+                )}
+              >
+                Save {saving}%
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -529,6 +555,12 @@ export default function PlansPage() {
             <PeriodSwitch
               periods={periods}
               value={period}
+              savings={Object.fromEntries(
+                periods.map((option) => [
+                  option,
+                  periodSavingPercent(plans, option)
+                ])
+              )}
               onChange={setChosenPeriod}
             />
             {period === "yearly" && (

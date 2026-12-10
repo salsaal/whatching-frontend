@@ -4,7 +4,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -226,7 +227,9 @@ describe("the Plans page", () => {
     // The workspace pays monthly; the owner wants Yearly first (11 Dec).
     renderPage(<PlansPage />);
     expect(
-      screen.getByRole("radio", { name: "Yearly" }).getAttribute("aria-checked")
+      screen
+        .getByRole("radio", { name: "Yearly, save 15%" })
+        .getAttribute("aria-checked")
     ).toBe("true");
     expect(screen.getAllByText("₹2,099/month").length).toBeGreaterThan(0);
     expect(
@@ -235,7 +238,7 @@ describe("the Plans page", () => {
     expect(screen.getAllByText("Save ₹4,800").length).toBeGreaterThan(0);
     expect(screen.getByText(YEARLY_BY_CARD)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Quarterly" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Quarterly, save 7%" }));
     expect(
       screen.getAllByText("₹6,897 billed quarterly + GST").length
     ).toBeGreaterThan(0);
@@ -247,9 +250,36 @@ describe("the Plans page", () => {
     expect(screen.queryByText(YEARLY_BY_CARD)).toBe(null);
   });
 
+  it("says what quarterly and yearly save, as the smaller of the two plans", () => {
+    renderPage(<PlansPage />);
+    const switcher = screen.getByRole("radiogroup", {
+      name: "How often to pay"
+    });
+    // Basic saves 8.0% quarterly and Pro 7.5%: 7%. Yearly 16.0% and 15.0%: 15%.
+    expect(within(switcher).getByText("Save 7%")).toBeTruthy();
+    expect(within(switcher).getByText("Save 15%")).toBeTruthy();
+    expect(
+      within(switcher).getByRole("radio", { name: "Monthly" }).textContent
+    ).toBe("Monthly");
+    // The rupees stay on each plan.
+    expect(screen.getAllByText("Save ₹4,800").length).toBeGreaterThan(0);
+  });
+
+  it("has no percent when a period saves nothing", () => {
+    billing.plans = [
+      plan("basic", 249900, [
+        period("monthly", 1, 249900, 0),
+        period("quarterly", 3, 249900, 0)
+      ])
+    ];
+    renderPage(<PlansPage />);
+    const quarterly = screen.getByRole("radio", { name: "Quarterly" });
+    expect(quarterly.textContent).toBe("Quarterly");
+  });
+
   it("offers the same plan paid differently, from the renewal", () => {
     renderPage(<PlansPage />);
-    fireEvent.click(screen.getByRole("radio", { name: "Yearly" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yearly, save 15%" }));
     const pay = screen.getAllByRole("link", { name: "Pay yearly" })[0];
     expect(pay.getAttribute("href")).toBe("/checkout?tier=basic&period=yearly");
     expect(
@@ -279,7 +309,7 @@ describe("the Plans page", () => {
     expect(screen.queryByRole("button", { name: "Keep my current plan" })).toBe(
       null
     );
-    fireEvent.click(screen.getByRole("radio", { name: "Quarterly" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Quarterly, save 7%" }));
     expect(
       screen.getAllByRole("button", { name: "From 5 Jan 2027" }).length
     ).toBeGreaterThan(0);
@@ -289,7 +319,9 @@ describe("the Plans page", () => {
     setOrganization({ billingPeriod: "yearly" });
     renderPage(<PlansPage />);
     expect(
-      screen.getByRole("radio", { name: "Yearly" }).getAttribute("aria-checked")
+      screen
+        .getByRole("radio", { name: "Yearly, save 15%" })
+        .getAttribute("aria-checked")
     ).toBe("true");
     expect(screen.getByText(/, paid yearly\./)).toBeTruthy();
   });

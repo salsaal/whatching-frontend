@@ -9,6 +9,7 @@ import {
   offeredPeriods,
   paidPeriodText,
   periodPriceText,
+  periodSavingPercent,
   planPeriod,
   showsPeriodSwitch,
   waitingPeriodOf
@@ -259,5 +260,23 @@ describe("the workspace's period", () => {
       )
     ).toBe(null);
     expect(waitingPeriodOf(org({ scheduledBillingPeriod: null }))).toBe(null);
+  });
+});
+
+describe("the percent on the switch", () => {
+  it("rounds down and takes the smaller of Basic and Pro", () => {
+    // Basic 8.0% and Pro 7.5% quarterly; 16.0% and 15.0% yearly.
+    expect(periodSavingPercent([basic, pro, enterprise], "quarterly")).toBe(7);
+    expect(periodSavingPercent([basic, pro, enterprise], "yearly")).toBe(15);
+    expect(periodSavingPercent([basic], "quarterly")).toBe(8);
+  });
+
+  it("is 0 for monthly, for a period that saves nothing, or none offered", () => {
+    expect(periodSavingPercent([basic, pro], "monthly")).toBe(0);
+    expect(periodSavingPercent(monthlyOnly, "yearly")).toBe(0);
+    const noSaving = basePlan("basic", {
+      periods: [basic.periods![0], { ...basic.periods![1], savingPaise: 0 }]
+    });
+    expect(periodSavingPercent([noSaving], "quarterly")).toBe(0);
   });
 });
