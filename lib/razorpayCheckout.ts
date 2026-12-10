@@ -21,6 +21,17 @@ export type RazorpayCheckoutOptions = {
   };
   notes?: Record<string, string>;
   theme?: { color?: string };
+  /** Which payment methods show, e.g. cards only for a yearly plan. */
+  config?: {
+    display: {
+      blocks: Record<
+        string,
+        { name: string; instruments: Array<{ method: string }> }
+      >;
+      sequence: string[];
+      preferences: { show_default_blocks: boolean };
+    };
+  };
   handler?: (response: RazorpayCheckoutResponse) => void;
   modal?: {
     confirm_close?: boolean;

@@ -500,6 +500,25 @@ export interface SyncContactPacksResponse {
   data: { contactPacks: unknown; organization: Organization };
 }
 
+/** How often a plan is paid (backend Phase 3). */
+export type BillingPeriod = "monthly" | "quarterly" | "yearly";
+
+/** One way to pay for Basic or Pro. Paise; before GST unless it says charge. */
+export interface BillingPlanPeriod {
+  period: BillingPeriod;
+  months: number;
+  /** The headline price a month, ending in …99. */
+  perMonthPaise: number;
+  /** Billed each period: perMonthPaise × months. */
+  pricePaise: number;
+  /** That bill with GST, to the paisa. */
+  chargePaise: number;
+  /** Against paying monthly for as long; shown in rupees. */
+  savingPaise: number;
+  /** Yearly: the payment window shows cards only. */
+  cardOnly: boolean;
+}
+
 /** One plan from GET /billing/plans. Prices in paise; null limits: no limit. */
 export interface BillingPlan {
   tier: "basic" | "pro" | "enterprise";
@@ -511,6 +530,11 @@ export interface BillingPlan {
   /** What's charged each month, GST included; null if it couldn't be read. */
   chargePaise: number | null;
   gstPercent: number;
+  /**
+   * Monthly, every 3 months, yearly: only the periods offered, monthly
+   * always. Missing from older answers (monthly only).
+   */
+  periods?: BillingPlanPeriod[];
   limits: {
     broadcastContacts: number | null;
     whatsappNumbers: number | null;
@@ -583,6 +607,8 @@ export interface SyncStoreAddonResponse {
 }
 
 export type ChangePlanOutcome =
+  /** A new period from the renewal, card on file: nothing to pay. */
+  | "period_change_scheduled"
   | "upgraded"
   | "upgrade_pending"
   | "downgrade_scheduled"
@@ -613,6 +639,8 @@ export interface ChangePlanResponse {
     effectiveAt?: string | null;
     planTier?: string;
     requestedPlanTier?: "basic" | "pro";
+    billingPeriod?: BillingPeriod;
+    requestedBillingPeriod?: BillingPeriod;
     [key: string]: unknown;
   };
 }

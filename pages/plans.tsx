@@ -4,7 +4,10 @@ import { Check, ExternalLink, Minus, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import type { BillingPlan } from "@/client-api/types/organizations.type";
+import type {
+  BillingPeriod,
+  BillingPlan
+} from "@/client-api/types/organizations.type";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,11 +19,23 @@ import AppLayout from "@/layouts/AppLayout";
 import {
   buildPlanAction,
   formatDate,
-  formatPaise,
   getFreePlan,
+  getPendingReplacement,
   getPlanByTier,
+  getScheduledPlanChange,
   PLAN_SHARED_FEATURES
 } from "@/lib/billing";
+import {
+  offeredPeriods,
+  paidPeriodText,
+  PERIOD_OPTION,
+  PERIOD_WORD,
+  periodOf,
+  periodPriceText,
+  showsPeriodSwitch,
+  waitingPeriodOf,
+  YEARLY_BY_CARD
+} from "@/lib/billingPeriods";
 import { formatCount } from "@/lib/displayFormat";
 import { getPlanStatus, type PlanStatus } from "@/lib/planStatus";
 import { isShopifyLinked } from "@/lib/shopifyBilling";
@@ -95,14 +110,45 @@ const ROWS: Array<{
   }
 ];
 
-const priceText = (plan: BillingPlan) => {
-  if (plan.byRequest) return { price: "Custom price", note: "Set up for you" };
-  if (!plan.pricePaise) return { price: "—", note: "" };
-  return {
-    price: `${formatPaise(plan.pricePaise)}/month`,
-    note: `+ GST (${formatPaise(plan.chargePaise)} a month in all)`
-  };
-};
+/**
+ * Monthly · Every 3 months · Yearly, above the plans. Only when the backend
+ * offers more than monthly (see showsPeriodSwitch).
+ */
+function PeriodSwitch({
+  periods,
+  value,
+  onChange
+}: {
+  periods: BillingPeriod[];
+  value: BillingPeriod;
+  onChange: (period: BillingPeriod) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="How often to pay"
+      className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg border bg-white p-1 sm:inline-grid"
+    >
+      {periods.map((period) => (
+        <button
+          key={period}
+          type="button"
+          role="radio"
+          aria-checked={value === period}
+          onClick={() => onChange(period)}
+          className={cn(
+            "cursor-pointer rounded-md px-2 py-2 text-sm font-medium whitespace-nowrap sm:px-4",
+            value === period
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          {PERIOD_OPTION[period]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function PlanButtonView({
   button,
@@ -153,7 +199,14 @@ function PlanButtonView({
   );
 }
 
-function StatusLine({ plan }: { plan: PlanStatus }) {
+function StatusLine({
+  plan,
+  paidPeriod
+}: {
+  plan: PlanStatus;
+  /** "paid yearly"; null for monthly. */
+  paidPeriod: string | null;
+}) {
   return (
     <p className="text-sm text-muted-foreground">
       {plan.key === "no_plan" ||
@@ -164,7 +217,8 @@ function StatusLine({ plan }: { plan: PlanStatus }) {
         <>
           You&apos;re on{" "}
           <span className="font-medium text-foreground">{plan.planName}</span>
-          {plan.tag ? ` (${plan.tag.toLowerCase()})` : ""}.
+          {plan.tag ? ` (${plan.tag.toLowerCase()})` : ""}
+          {paidPeriod ? `, ${paidPeriod}` : ""}.
         </>
       )}{" "}
       {plan.note && plan.key !== "no_plan" ? `${plan.note} ` : ""}
@@ -188,6 +242,7 @@ export default function PlansPage() {
   const { plans, isLoading, isError, refetch } = useBillingPlans();
   const planActions = usePlanActions();
   const [phoneTier, setPhoneTier] = useState<"basic" | "pro">("pro");
+  const [chosenPeriod, setChosenPeriod] = useState<BillingPeriod | null>(null);
 
   if (!isMembershipLoading && !isOwner) {
     return (
@@ -242,6 +297,34 @@ export default function PlansPage() {
   const preferDirectSubscribe = trialUnavailable || hasUsedTrial;
   const periodEnd = formatDate(organization?.subscriptionCurrentPeriodEnd);
 
+  // How often to pay: the switch starts on the workspace's own period. With
+  // monthly only, period stays "monthly" and nothing below changes.
+  const periods = offeredPeriods(plans);
+  const hasSwitch = showsPeriodSwitch(plans, organization);
+  const currentPeriod = periodOf(organization);
+  const period: BillingPeriod = !hasSwitch
+    ? "monthly"
+    : chosenPeriod && periods.includes(chosenPeriod)
+      ? chosenPeriod
+      : periods.includes(currentPeriod)
+        ? currentPeriod
+        : "monthly";
+  // A plan paid now has a period; a trial or no plan has none yet.
+  const paysNow = Boolean(organization?.razorpaySubscriptionId);
+  const isSamePeriod = !hasSwitch || !paysNow || period === currentPeriod;
+  const periodQuery = hasSwitch ? `&period=${period}` : "";
+  const nextPeriod = waitingPeriodOf(organization);
+  const pendingChange = getPendingReplacement(organization);
+  const scheduledChange = getScheduledPlanChange(organization);
+  const waitingTier =
+    status.key === "downgrade"
+      ? scheduledChange?.tier
+      : pendingChange?.tier || scheduledChange?.tier;
+  const waitingSince = pendingChange?.startsAt || scheduledChange?.at;
+  // The plan and period a waiting change moves to.
+  const isWaitingTarget = (tier: string) =>
+    tier === waitingTier && period === (nextPeriod || currentPeriod);
+
   const buttonFor = (plan: BillingPlan): PlanButton => {
     if (plan.byRequest) {
       return {
@@ -251,10 +334,10 @@ export default function PlansPage() {
       };
     }
     const tier = plan.tier as "basic" | "pro";
-    const isCurrent = tier === currentTier;
+    const isCurrent = tier === currentTier && isSamePeriod;
     switch (status.key) {
       case "free":
-        return isCurrent
+        return tier === currentTier
           ? {
               kind: "disabled",
               label:
@@ -284,11 +367,39 @@ export default function PlansPage() {
               label: `Keep ${plan.name}`,
               run: () => planActions.keepCurrent(tier)
             }
-          : {
-              kind: "disabled",
-              label: `From ${formatDate(organization?.scheduledPlanChangeAt)}`
-            };
+          : hasSwitch && !isWaitingTarget(tier)
+            ? { kind: "disabled", label: "Change on its way" }
+            : {
+                kind: "disabled",
+                label: `From ${formatDate(organization?.scheduledPlanChangeAt)}`
+              };
+      // A new period from the renewal: keeping the current plan cancels it.
+      case "period_change":
+        return isCurrent
+          ? {
+              kind: "action",
+              label: "Keep my current plan",
+              run: () => planActions.keepCurrent(tier)
+            }
+          : isWaitingTarget(tier)
+            ? { kind: "disabled", label: `From ${formatDate(waitingSince)}` }
+            : { kind: "disabled", label: "Change on its way" };
       case "upgrade_waiting":
+        if (nextPeriod) {
+          return isCurrent
+            ? {
+                kind: "action",
+                label: "Keep my current plan",
+                run: () => planActions.keepCurrent(tier)
+              }
+            : isWaitingTarget(tier) && status.action?.kind === "external"
+              ? {
+                  kind: "external",
+                  label: status.action.label,
+                  href: status.action.href
+                }
+              : { kind: "disabled", label: "Waiting for approval" };
+        }
         return isCurrent
           ? { kind: "disabled", label: "Current plan" }
           : status.action?.kind === "external"
@@ -317,16 +428,35 @@ export default function PlansPage() {
     const action = buildPlanAction(definition, organization, {
       preferDirectSubscribe
     });
+    // Another period from the renewal: the same plan paid differently, or
+    // a move that waits for the renewal too (no "Upgrade" now).
+    const label =
+      action.kind !== "change" || isSamePeriod
+        ? action.label
+        : tier === currentTier
+          ? `Pay ${PERIOD_WORD[period]}`
+          : `Move to ${plan.name}`;
     return {
       kind: "link",
-      label: action.label,
+      label,
       href:
         action.kind === "change"
-          ? `/checkout?tier=${tier}`
-          : `/checkout?tier=${tier}${action.kind === "subscribe" ? "&intent=subscribe" : ""}`,
+          ? `/checkout?tier=${tier}${periodQuery}`
+          : `/checkout?tier=${tier}${action.kind === "subscribe" ? "&intent=subscribe" : ""}${action.kind === "trial" ? "" : periodQuery}`,
       primary: tier === "pro" || isCurrent
     };
   };
+
+  // Under the button when paying differently starts at the renewal.
+  const periodChangeHint = (plan: BillingPlan) =>
+    !plan.byRequest &&
+    hasSwitch &&
+    paysNow &&
+    !isSamePeriod &&
+    (status.key === "active" || status.key === "change_failed") &&
+    buttonFor(plan).kind === "link"
+      ? `Starts on ${periodEnd}, when this period ends. Nothing is charged today.`
+      : "";
 
   const trialOffered = (plan: BillingPlan) => {
     const definition = getPlanByTier(plan.tier);
@@ -351,9 +481,29 @@ export default function PlansPage() {
             {currentTier === "none" ? "Choose a plan" : "Change plan"}
           </h1>
           <div className="mt-1">
-            <StatusLine plan={status} />
+            <StatusLine
+              plan={status}
+              paidPeriod={paidPeriodText(organization)}
+            />
           </div>
         </div>
+
+        {hasSwitch && !isLoading && !isError && (
+          // The yearly line sits beside the switch on wider screens, so
+          // picking Yearly doesn't push the plans down.
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <PeriodSwitch
+              periods={periods}
+              value={period}
+              onChange={setChosenPeriod}
+            />
+            {period === "yearly" && (
+              <p className="text-xs text-muted-foreground sm:max-w-xs">
+                {YEARLY_BY_CARD}
+              </p>
+            )}
+          </div>
+        )}
 
         {isLoading ? (
           <Skeleton className="h-80" />
@@ -379,8 +529,12 @@ export default function PlansPage() {
                       <span className="sr-only">Plan</span>
                     </th>
                     {plans.map((plan) => {
-                      const { price, note } = priceText(plan);
-                      const isCurrent = plan.tier === currentTier;
+                      const { price, note, saving } = periodPriceText(
+                        plan,
+                        period
+                      );
+                      const isCurrent =
+                        plan.tier === currentTier && isSamePeriod;
                       return (
                         <th
                           key={plan.tier}
@@ -403,6 +557,11 @@ export default function PlansPage() {
                           <p className="min-h-5 text-xs text-muted-foreground">
                             {note}
                           </p>
+                          {hasSwitch && (
+                            <p className="min-h-4 text-xs font-medium text-primary">
+                              {saving}
+                            </p>
+                          )}
                           <PlanButtonView
                             className="mt-3 w-full"
                             button={buttonFor(plan)}
@@ -410,11 +569,16 @@ export default function PlansPage() {
                           />
                           {trialOffered(plan) && (
                             <Link
-                              href={`/checkout?tier=${plan.tier}&intent=subscribe`}
+                              href={`/checkout?tier=${plan.tier}&intent=subscribe${periodQuery}`}
                               className="mt-2 block text-center text-xs text-muted-foreground hover:text-primary hover:underline"
                             >
                               Used a trial before? Subscribe instead
                             </Link>
+                          )}
+                          {periodChangeHint(plan) && (
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              {periodChangeHint(plan)}
+                            </p>
                           )}
                         </th>
                       );
@@ -432,7 +596,9 @@ export default function PlansPage() {
                           key={plan.tier}
                           className={cn(
                             "p-4 py-3",
-                            plan.tier === currentTier && "bg-primary/5"
+                            plan.tier === currentTier &&
+                              isSamePeriod &&
+                              "bg-primary/5"
                           )}
                         >
                           {row.value(plan)}
@@ -470,7 +636,9 @@ export default function PlansPage() {
                     )}
                   >
                     {plan.name}
-                    {plan.tier === currentTier ? " (yours)" : ""}
+                    {plan.tier === currentTier && isSamePeriod
+                      ? " (yours)"
+                      : ""}
                   </button>
                 ))}
               </div>
@@ -480,11 +648,16 @@ export default function PlansPage() {
                   className="rounded-lg border bg-white p-4 shadow-xs"
                 >
                   <p className="font-heading text-2xl font-semibold">
-                    {priceText(phonePlan).price}
+                    {periodPriceText(phonePlan, period).price}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {priceText(phonePlan).note}
+                    {periodPriceText(phonePlan, period).note}
                   </p>
+                  {periodPriceText(phonePlan, period).saving && (
+                    <p className="text-xs font-medium text-primary">
+                      {periodPriceText(phonePlan, period).saving}
+                    </p>
+                  )}
                   <dl className="mt-3 divide-y text-sm">
                     {ROWS.map((row) => (
                       <div
@@ -509,11 +682,16 @@ export default function PlansPage() {
                   />
                   {trialOffered(phonePlan) && (
                     <Link
-                      href={`/checkout?tier=${phonePlan.tier}&intent=subscribe`}
+                      href={`/checkout?tier=${phonePlan.tier}&intent=subscribe${periodQuery}`}
                       className="mt-2 block text-center text-xs text-muted-foreground hover:text-primary hover:underline"
                     >
                       Used a trial before? Subscribe instead
                     </Link>
+                  )}
+                  {periodChangeHint(phonePlan) && (
+                    <p className="mt-2 text-center text-xs text-muted-foreground">
+                      {periodChangeHint(phonePlan)}
+                    </p>
                   )}
                 </div>
               )}

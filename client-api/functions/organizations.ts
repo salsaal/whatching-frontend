@@ -19,6 +19,7 @@ import {
   VerifyAiTokenTopupPayload,
   VerifyAiTokenTopupResponse,
   BillingHistoryResponse,
+  BillingPeriod,
   BillingProfile,
   BillingProfileResponse,
   CancelStoreAddonResponse,
@@ -391,8 +392,10 @@ export const updateTeamMemberPermissions = async ({
   );
 };
 
+/** `period` is left out unless chosen: monthly. */
 export const purchaseSubscription = async (payload: {
   tier: "basic" | "pro";
+  period?: BillingPeriod;
 }): Promise<SubscribeResponse> => {
   const res = await api.post<SubscribeResponse>(
     ORGANIZATION_ENDPOINTS.BILLING_SUBSCRIBE,
@@ -411,8 +414,10 @@ export const startFreeTrial = async (payload: {
   return res.data;
 };
 
+/** `period` left out keeps how often they pay now. */
 export const changeSubscriptionPlan = async (payload: {
   tier: "basic" | "pro";
+  period?: BillingPeriod;
 }): Promise<ChangePlanResponse> => {
   const res = await api.post<ChangePlanResponse>(
     ORGANIZATION_ENDPOINTS.BILLING_CHANGE_PLAN,

@@ -562,6 +562,8 @@ export const getChangeKind = (
     case "upgrade_pending":
       return "upgrade";
     case "downgrade_scheduled":
+    // A new period from the renewal: scheduled the same way.
+    case "period_change_scheduled":
       return "downgrade";
     case "replacement_pending":
     case "replacement_requires_authorization":

@@ -1,0 +1,381 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { BillingPlan } from "@/client-api/types/organizations.type";
+
+// Paying every 3 months or yearly (Phase 3) on Plans and Checkout.
+
+const router = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+  push: vi.fn()
+}));
+const billing = vi.hoisted(() => ({ plans: [] as BillingPlan[] }));
+const api = vi.hoisted(() => ({
+  purchaseSubscription: vi.fn(),
+  changeSubscriptionPlan: vi.fn()
+}));
+const razorpay = vi.hoisted(() => ({
+  options: [] as Array<Record<string, unknown>>
+}));
+
+vi.mock("next/router", () => ({ useRouter: () => router }));
+vi.mock("@/layouts/AppLayout", () => ({
+  default: ({ children }: { children: ReactNode }) => <>{children}</>
+}));
+vi.mock("@/hooks/useCurrentMembership", () => ({
+  useCurrentMembership: () => ({ isOwner: true, isLoading: false })
+}));
+vi.mock("@/hooks/useHasUsedFreeTrial", () => ({
+  useHasUsedFreeTrial: () => ({ hasUsedTrial: true })
+}));
+vi.mock("@/hooks/usePlanActions", () => ({
+  usePlanActions: () => ({
+    resume: vi.fn(),
+    keepCurrent: vi.fn(),
+    isBusy: false
+  })
+}));
+vi.mock("@/hooks/useBillingPlans", () => ({
+  useBillingPlans: () => ({
+    plans: billing.plans,
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+    storeAddon: null,
+    planFor: (tier?: string | null) =>
+      billing.plans.find((plan) => plan.tier === tier)
+  })
+}));
+vi.mock("@/components/billing/InvoiceDetails", () => ({
+  useInvoiceDetails: () => ({
+    isLoading: false,
+    isComplete: true,
+    profile: { legalName: "Linen House", billingEmail: "a@linen.test" }
+  }),
+  InvoiceDetailsLine: () => null
+}));
+vi.mock("@/components/billing/BillingProfileForm", () => ({
+  default: () => null
+}));
+vi.mock("@/client-api/functions/organizations", () => ({
+  purchaseSubscription: api.purchaseSubscription,
+  changeSubscriptionPlan: api.changeSubscriptionPlan,
+  getTeam: vi.fn(async () => ({ data: { team: [] } })),
+  startFreeTrial: vi.fn()
+}));
+vi.mock("@/client-api/functions/subscribers", () => ({
+  getContactLimit: vi.fn(async () => ({
+    data: { contactLimit: { counted: 0 } }
+  }))
+}));
+vi.mock("@/lib/razorpayCheckout", () => ({
+  loadRazorpayCheckout: async () => {
+    window.Razorpay = class {
+      constructor(options: Record<string, unknown>) {
+        razorpay.options.push(options);
+      }
+      open() {}
+    } as never;
+  }
+}));
+
+const { default: PlansPage } = await import("@/pages/plans");
+const { default: CheckoutPage } = await import("@/pages/checkout");
+const { CARD_ONLY_CHECKOUT, YEARLY_BY_CARD } = await import(
+  "@/lib/billingPeriods"
+);
+const { useOrganizationStore } = await import("@/stores/organizationStore");
+
+const period = (
+  name: "monthly" | "quarterly" | "yearly",
+  months: number,
+  perMonthPaise: number,
+  savingPaise: number
+) => ({
+  period: name,
+  months,
+  perMonthPaise,
+  pricePaise: perMonthPaise * months,
+  chargePaise: Math.round(perMonthPaise * months * 1.18),
+  savingPaise,
+  cardOnly: name === "yearly"
+});
+
+const plan = (
+  tier: "basic" | "pro",
+  monthly: number,
+  periods: ReturnType<typeof period>[]
+) =>
+  ({
+    tier,
+    name: tier === "basic" ? "Basic" : "Pro",
+    byRequest: false,
+    pricePaise: monthly,
+    chargePaise: Math.round(monthly * 1.18),
+    gstPercent: 18,
+    periods,
+    limits: {
+      broadcastContacts: tier === "basic" ? 10000 : 25000,
+      whatsappNumbers: tier === "basic" ? 1 : 2,
+      teamMembers: tier === "basic" ? 2 : 5,
+      aiTokensPerMonth: 1000000
+    },
+    features: {
+      broadcastsAndDrips: true,
+      aiReplies: true,
+      flowBuilder: true,
+      instagram: tier === "pro",
+      forms: false,
+      storeIncluded: false
+    }
+  }) as BillingPlan;
+
+const allPeriods = [
+  plan("basic", 249900, [
+    period("monthly", 1, 249900, 0),
+    period("quarterly", 3, 229900, 60000),
+    period("yearly", 12, 209900, 480000)
+  ]),
+  plan("pro", 399900, [
+    period("monthly", 1, 399900, 0),
+    period("quarterly", 3, 369900, 90000),
+    period("yearly", 12, 339900, 720000)
+  ])
+];
+const monthlyOnly = [
+  plan("basic", 249900, [period("monthly", 1, 249900, 0)]),
+  plan("pro", 399900, [period("monthly", 1, 399900, 0)])
+];
+
+const setOrganization = (extra: object = {}) =>
+  useOrganizationStore.setState({
+    activeOrganization: {
+      _id: "org-1",
+      name: "Linen House",
+      planTier: "basic",
+      subscriptionStatus: "active",
+      razorpaySubscriptionId: "sub_1",
+      billingPeriod: "monthly",
+      subscriptionCurrentPeriodEnd: "2027-01-05T10:00:00Z",
+      billingProvider: "razorpay",
+      ...extra
+    }
+  } as never);
+
+const renderPage = (page: ReactNode) =>
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({
+          defaultOptions: {
+            queries: { retry: false },
+            mutations: { retry: false }
+          }
+        })
+      }
+    >
+      {page}
+    </QueryClientProvider>
+  );
+
+beforeEach(() => {
+  billing.plans = allPeriods;
+  router.query = {};
+  razorpay.options = [];
+  api.purchaseSubscription.mockReset();
+  api.changeSubscriptionPlan.mockReset();
+  setOrganization();
+});
+afterEach(() => cleanup());
+
+describe("the Plans page", () => {
+  it("has no switch with monthly only, and reads as before", () => {
+    billing.plans = monthlyOnly;
+    renderPage(<PlansPage />);
+    expect(screen.queryByRole("radiogroup")).toBe(null);
+    expect(screen.getAllByText("₹2,499/month").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("+ GST (₹2,948.82 a month in all)").length
+    ).toBeGreaterThan(0);
+  });
+
+  it("has no switch for a workspace Shopify bills", () => {
+    setOrganization({ billingProvider: "shopify" });
+    renderPage(<PlansPage />);
+    expect(screen.queryByRole("radiogroup")).toBe(null);
+  });
+
+  it("starts on the workspace's period and shows each period's price", () => {
+    renderPage(<PlansPage />);
+    const monthly = screen.getByRole("radio", { name: "Monthly" });
+    expect(monthly.getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByText(YEARLY_BY_CARD)).toBe(null);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Yearly" }));
+    expect(screen.getAllByText("₹2,099/month").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("₹25,188 billed yearly + GST").length
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Save ₹4,800").length).toBeGreaterThan(0);
+    expect(screen.getByText(YEARLY_BY_CARD)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Every 3 months" }));
+    expect(
+      screen.getAllByText("₹6,897 billed every 3 months + GST").length
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Save ₹600").length).toBeGreaterThan(0);
+  });
+
+  it("offers the same plan paid differently, from the renewal", () => {
+    renderPage(<PlansPage />);
+    fireEvent.click(screen.getByRole("radio", { name: "Yearly" }));
+    const pay = screen.getAllByRole("link", { name: "Pay yearly" })[0];
+    expect(pay.getAttribute("href")).toBe("/checkout?tier=basic&period=yearly");
+    expect(
+      screen.getAllByText(
+        "Starts on 5 Jan 2027, when this period ends. Nothing is charged today."
+      ).length
+    ).toBeGreaterThan(0);
+  });
+
+  it("opens on Yearly for a yearly plan", () => {
+    setOrganization({ billingPeriod: "yearly" });
+    renderPage(<PlansPage />);
+    expect(
+      screen.getByRole("radio", { name: "Yearly" }).getAttribute("aria-checked")
+    ).toBe("true");
+    expect(screen.getByText(/, paid yearly\./)).toBeTruthy();
+  });
+});
+
+describe("Checkout", () => {
+  const noPlan = {
+    planTier: "none",
+    subscriptionStatus: "none",
+    razorpaySubscriptionId: undefined,
+    trialConsumedAt: "2026-11-01T00:00:00Z"
+  };
+
+  it("subscribes yearly with a card-only payment window", async () => {
+    setOrganization(noPlan);
+    router.query = { tier: "basic", period: "yearly", intent: "subscribe" };
+    api.purchaseSubscription.mockResolvedValue({
+      data: { subscriptionId: "sub_new", key: "rzp_test_key" }
+    });
+    renderPage(<CheckoutPage />);
+    expect(
+      screen.getByRole("heading", { name: "Subscribe to Basic, paid yearly" })
+    ).toBeTruthy();
+    expect(
+      screen.getByText("₹29,721.84 a year on the same date. Cancel any time.")
+    ).toBeTruthy();
+    expect(screen.getByText(YEARLY_BY_CARD)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹29,721.84" }));
+    await waitFor(() => expect(razorpay.options).toHaveLength(1));
+    expect(api.purchaseSubscription).toHaveBeenCalledWith({
+      tier: "basic",
+      period: "yearly"
+    });
+    expect(razorpay.options[0].subscription_id).toBe("sub_new");
+    expect(razorpay.options[0].config).toBe(CARD_ONLY_CHECKOUT);
+  });
+
+  it("keeps every 3 months open to UPI and bank autopay", async () => {
+    setOrganization(noPlan);
+    router.query = { tier: "pro", period: "quarterly", intent: "subscribe" };
+    api.purchaseSubscription.mockResolvedValue({
+      data: { subscriptionId: "sub_new", key: "rzp_test_key" }
+    });
+    renderPage(<CheckoutPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹13,094.46" }));
+    await waitFor(() => expect(razorpay.options).toHaveLength(1));
+    expect(api.purchaseSubscription).toHaveBeenCalledWith({
+      tier: "pro",
+      period: "quarterly"
+    });
+    expect(razorpay.options[0].config).toBeUndefined();
+  });
+
+  it("sends no period with monthly only, as before", async () => {
+    billing.plans = monthlyOnly;
+    setOrganization(noPlan);
+    router.query = { tier: "basic", period: "yearly", intent: "subscribe" };
+    api.purchaseSubscription.mockResolvedValue({
+      data: { subscriptionId: "sub_new", key: "rzp_test_key" }
+    });
+    renderPage(<CheckoutPage />);
+    expect(
+      screen.getByRole("heading", { name: "Subscribe to Basic" })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹2,948.82" }));
+    await waitFor(() => expect(razorpay.options).toHaveLength(1));
+    expect(api.purchaseSubscription).toHaveBeenCalledWith({ tier: "basic" });
+    expect(razorpay.options[0].config).toBeUndefined();
+  });
+
+  it("moves a monthly plan to yearly from the renewal, approved by card", async () => {
+    router.query = { tier: "basic", period: "yearly" };
+    api.changeSubscriptionPlan.mockResolvedValue({
+      message: "Yearly plans are paid by card.",
+      data: {
+        outcome: "replacement_requires_authorization",
+        replacementSubscriptionId: "sub_yearly",
+        key: "rzp_test_key",
+        requiresAuthorization: true,
+        appliesImmediately: false,
+        effectiveAt: "2027-01-05T10:00:00Z"
+      }
+    });
+    renderPage(<CheckoutPage />);
+    expect(
+      screen.getByRole("heading", { name: "Switch to paying yearly" })
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Approve with your card. Nothing is charged.")
+    ).toBeTruthy();
+    expect(screen.getByText("₹29,721.84 a year")).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Approve with your card" })
+    );
+    await waitFor(() => expect(razorpay.options).toHaveLength(1));
+    expect(api.changeSubscriptionPlan).toHaveBeenCalledWith({
+      tier: "basic",
+      period: "yearly"
+    });
+    expect(razorpay.options[0].subscription_id).toBe("sub_yearly");
+    expect(razorpay.options[0].config).toBe(CARD_ONLY_CHECKOUT);
+  });
+
+  it("moves to every 3 months with nothing to pay", async () => {
+    router.query = { tier: "basic", period: "quarterly" };
+    api.changeSubscriptionPlan.mockResolvedValue({
+      message:
+        "Your Basic plan, paid every 3 months, starts on 5 Jan 2027 when this period ends.",
+      data: {
+        outcome: "period_change_scheduled",
+        scheduled: true,
+        effectiveAt: "2027-01-05T10:00:00Z"
+      }
+    });
+    renderPage(<CheckoutPage />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Switch on 5 Jan 2027" })
+    );
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(api.changeSubscriptionPlan).toHaveBeenCalledWith({
+      tier: "basic",
+      period: "quarterly"
+    });
+    expect(razorpay.options).toHaveLength(0);
+  });
+});

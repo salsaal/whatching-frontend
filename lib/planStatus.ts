@@ -15,6 +15,7 @@ import {
   humanizeBillingMessage,
   isFutureDate
 } from "@/lib/billing";
+import { PERIOD_WORD, waitingPeriodOf } from "@/lib/billingPeriods";
 import {
   CHOOSE_IN_SHOPIFY,
   hasLiveShopifySubscription,
@@ -39,6 +40,8 @@ export type PlanStatusKey =
   | "upgrade_paid"
   | "change_scheduled"
   | "downgrade"
+  /** A change of how often they pay, waiting for the renewal. */
+  | "period_change"
   | "change_failed"
   | "free"
   | "free_shopify"
@@ -280,6 +283,33 @@ export const getPlanStatus = (
       note: `You're on Pro, paid until ${formatDate(prepaid.until)}.`
     });
   }
+  // Paying every 3 months or yearly from the renewal (Phase 3).
+  const nextPeriod = waitingPeriodOf(organization);
+  const current = paidTier(tier);
+  if (nextPeriod && pending && !pending.approved && pending.checkoutUrl) {
+    const yearly = nextPeriod === "yearly";
+    return status("upgrade_waiting", name, {
+      note: yearly
+        ? `Your ${tierName(pending.tier)} plan, paid yearly, starts on ${formatDate(pending.startsAt)} once you approve it with your card. Until then nothing changes.`
+        : `Your ${tierName(pending.tier)} plan, paid ${PERIOD_WORD[nextPeriod]}, starts on ${formatDate(pending.startsAt)} once you approve the new autopay. Until then nothing changes.`,
+      tone: "amber",
+      action: {
+        kind: "external",
+        label: yearly ? "Finish approving your yearly plan" : "Approve payment",
+        href: pending.checkoutUrl
+      }
+    });
+  }
+  const scheduledChange = getScheduledPlanChange(organization, now);
+  const periodChangeAt = pending?.approved
+    ? pending.startsAt
+    : scheduledChange?.at;
+  if (nextPeriod && current && (pending?.approved || scheduledChange)) {
+    return status("period_change", name, {
+      note: `Changes to ${tierName(pending?.approved ? pending.tier : scheduledChange?.tier)}, paid ${PERIOD_WORD[nextPeriod]}, on ${formatDate(periodChangeAt)}.`,
+      action: { kind: "keep_current", label: "Cancel change", tier: current }
+    });
+  }
   if (pending && !pending.approved && pending.checkoutUrl) {
     return status("upgrade_waiting", name, {
       note: `${tierName(pending.tier)} from ${formatDate(pending.startsAt)} once you approve the new autopay. Until then nothing changes.`,
@@ -296,8 +326,7 @@ export const getPlanStatus = (
       note: `Moves to ${tierName(pending.tier)} on ${formatDate(pending.startsAt)}.`
     });
   }
-  const scheduled = getScheduledPlanChange(organization, now);
-  const current = paidTier(tier);
+  const scheduled = scheduledChange;
   if (scheduled && current) {
     return status("downgrade", name, {
       note: `Moves to ${tierName(scheduled.tier)} on ${formatDate(scheduled.at)}.`,

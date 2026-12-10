@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { planPriceParts, useBillingPlans } from "@/hooks/useBillingPlans";
+import { useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { usePlanActions } from "@/hooks/usePlanActions";
 import AppLayout from "@/layouts/AppLayout";
@@ -50,6 +50,12 @@ import {
   humanizeBillingMessage,
   isAdminGrantedPlan
 } from "@/lib/billing";
+import {
+  paidPeriodText,
+  periodOf,
+  planPeriod,
+  waitingPeriodOf
+} from "@/lib/billingPeriods";
 import {
   mergePayments,
   PAYMENT_STATUS_TEXT,
@@ -109,14 +115,18 @@ const usePaymentHint = (payment?: UpcomingPayment | null) => {
   const plan = plans.find((candidate) =>
     item.label.toLowerCase().startsWith(candidate.name.toLowerCase())
   );
-  const parts = planPriceParts(plan);
-  return parts && parts.chargePaise === item.amountPaise
-    ? `${formatPaise(parts.pricePaise)} + ${formatPaise(parts.gstPaise)} GST`
+  // Whichever period this amount is ("Pro plan, yearly" is the yearly one).
+  const price = [planPeriod(plan, "monthly"), ...(plan?.periods || [])].find(
+    (option) => option && option.chargePaise === item.amountPaise
+  );
+  return price
+    ? `${formatPaise(price.pricePaise)} + ${formatPaise(price.chargePaise - price.pricePaise)} GST`
     : null;
 };
 
 function YourPlan({
   plan,
+  paidPeriod,
   next,
   isSummaryLoading,
   onResume,
@@ -124,6 +134,8 @@ function YourPlan({
   isBusy
 }: {
   plan: PlanStatus;
+  /** "paid yearly" next to the name; null for monthly. */
+  paidPeriod: string | null;
   next: UpcomingPayment | null;
   isSummaryLoading: boolean;
   onResume: () => void;
@@ -175,9 +187,12 @@ function YourPlan({
         <div className="min-w-0">
           <p className="flex flex-wrap items-baseline gap-x-2 font-heading text-2xl font-semibold">
             {plan.planName}
-            {plan.tag && (
+            {(plan.tag || paidPeriod) && (
               <span className="text-sm font-medium text-muted-foreground">
-                {plan.tag}
+                {plan.tag && paidPeriod
+                  ? `${plan.tag} · ${paidPeriod}`
+                  : plan.tag ||
+                    `${paidPeriod?.charAt(0).toUpperCase()}${paidPeriod?.slice(1)}`}
               </span>
             )}
           </p>
@@ -659,6 +674,7 @@ export default function PlanAndBillingPage() {
 
         <YourPlan
           plan={plan}
+          paidPeriod={hasPlan && !linked ? paidPeriodText(organization) : null}
           next={next}
           isSummaryLoading={summary.isLoading}
           onResume={planActions.resume}
@@ -668,7 +684,14 @@ export default function PlanAndBillingPage() {
 
         {(payments.length > 0 || (hasPlan && !linked && !addonInPayments)) && (
           <Section
-            title={payments.length ? "What you pay each month" : "Add-ons"}
+            title={
+              !payments.length
+                ? "Add-ons"
+                : periodOf(organization) === "monthly" &&
+                    !waitingPeriodOf(organization)
+                  ? "What you pay each month"
+                  : "What you pay"
+            }
           >
             {payments.length > 0 && <WhatYouPay payments={payments} />}
             {hasPlan && !linked && !addonInPayments && (

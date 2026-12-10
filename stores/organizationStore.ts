@@ -113,6 +113,10 @@ export interface Organization {
   subscriptionCancelAtPeriodEnd?: boolean;
   subscriptionCurrentPeriodStart?: string;
   subscriptionCurrentPeriodEnd?: string;
+  /** How often the plan is paid (Phase 3); missing means monthly. */
+  billingPeriod?: "monthly" | "quarterly" | "yearly";
+  /** The period a change waiting for the renewal moves to. */
+  scheduledBillingPeriod?: "monthly" | "quarterly" | "yearly" | null;
   subscriptionCanceledAt?: string;
   razorpaySubscriptionId?: string;
   scheduledPlanTier?: "basic" | "pro" | null;

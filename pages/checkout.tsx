@@ -15,7 +15,10 @@ import {
   startFreeTrial
 } from "@/client-api/functions/organizations";
 import { getContactLimit } from "@/client-api/functions/subscribers";
-import type { ChangePlanOutcome } from "@/client-api/types/organizations.type";
+import type {
+  BillingPeriod,
+  ChangePlanOutcome
+} from "@/client-api/types/organizations.type";
 import BillingProfileForm from "@/components/billing/BillingProfileForm";
 import {
   InvoiceDetailsLine,
@@ -34,7 +37,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { planPriceParts, useBillingPlans } from "@/hooks/useBillingPlans";
+import { useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useHasUsedFreeTrial } from "@/hooks/useHasUsedFreeTrial";
 import AppLayout from "@/layouts/AppLayout";
@@ -54,6 +57,17 @@ import {
   PaidPlanTier,
   resolveChangePlanOutcome
 } from "@/lib/billing";
+import {
+  checkoutOptionsFor,
+  isBillingPeriod,
+  offeredPeriods,
+  PERIOD_EVERY,
+  PERIOD_WORD,
+  periodOf,
+  planPeriod,
+  showsPeriodSwitch,
+  YEARLY_BY_CARD
+} from "@/lib/billingPeriods";
 import { downgradeContactsNote } from "@/lib/contactLimit";
 import { getPlanStatus } from "@/lib/planStatus";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
@@ -82,6 +96,7 @@ type PaidCheckoutResponseData = {
   effectiveAt?: string | null;
   planTier?: string;
   requestedPlanTier?: PaidPlanTier;
+  requestedBillingPeriod?: BillingPeriod;
 };
 
 const checkoutStorageKey = "whatching:checkout:last";
@@ -126,13 +141,36 @@ export default function CheckoutPage() {
   const isTrialAction = action?.kind === "trial";
   const canceledWithAccess =
     isSubscriptionCanceledWithAccess(activeOrganization);
+  // How often to pay: from the Plans page's switch, else the workspace's own
+  // period. With monthly only offered, nothing is sent and it reads as before.
+  const periodsOn = showsPeriodSwitch(billingPlans.plans, activeOrganization);
+  const currentPeriod = periodOf(activeOrganization);
+  const billingPlan = billingPlans.planFor(paidPlan?.id);
+  const askedPeriod = isBillingPeriod(router.query.period)
+    ? router.query.period
+    : currentPeriod;
+  const period: BillingPeriod =
+    periodsOn &&
+    offeredPeriods(billingPlan ? [billingPlan] : []).includes(askedPeriod)
+      ? askedPeriod
+      : "monthly";
+  const periodQuery = periodsOn ? { period } : {};
+  const isNotMonthly = period !== "monthly";
   const isCurrentActivePlan =
     Boolean(plan) &&
     activeOrganization?.planTier === plan?.id &&
+    period === currentPeriod &&
     activeOrganization?.subscriptionStatus === "active" &&
     !activeOrganization?.subscriptionCancelAtPeriodEnd;
   // Prices from the backend (GET /billing/plans): the same as the charge.
-  const priceParts = planPriceParts(billingPlans.planFor(paidPlan?.id));
+  const periodPrice = planPeriod(billingPlan, period);
+  const priceParts = periodPrice
+    ? {
+        chargePaise: periodPrice.chargePaise,
+        pricePaise: periodPrice.pricePaise,
+        gstPaise: periodPrice.chargePaise - periodPrice.pricePaise
+      }
+    : null;
   const totals = priceParts
     ? {
         baseAmount: priceParts.pricePaise / 100,
@@ -141,18 +179,26 @@ export default function CheckoutPage() {
       }
     : null;
   const monthlyTotal = priceParts ? formatPaise(priceParts.chargePaise) : "";
+  // "₹2,948.82 a month", "₹8,138.46 every 3 months", "₹29,721.84 a year".
+  const recurring = `${monthlyTotal} ${PERIOD_EVERY[period]}`;
   const gstHint = priceParts
     ? `${formatPaise(priceParts.pricePaise)} + ${formatPaise(priceParts.gstPaise)} GST`
     : "";
   const isChange = action?.kind === "change";
+  // Paying differently starts at the renewal, with or without a new plan.
+  const isPeriodChange = isChange && period !== currentPeriod;
   const isDowngrade =
     isChange &&
     activeOrganization?.planTier === "pro" &&
     paidPlan?.id === "basic";
   const isUpgrade =
     isChange &&
+    !isPeriodChange &&
     activeOrganization?.planTier === "basic" &&
     paidPlan?.id === "pro";
+  const restOfPeriod = isNotMonthly
+    ? "the rest of this billing period"
+    : "the rest of this billing month";
   const nextRenewal = activeOrganization?.subscriptionCurrentPeriodEnd
     ? formatDate(activeOrganization.subscriptionCurrentPeriodEnd)
     : null;
@@ -240,8 +286,8 @@ export default function CheckoutPage() {
   const paidCheckoutMutation = useMutation({
     mutationFn: async (tier: PaidPlanTier) =>
       action?.kind === "change"
-        ? changeSubscriptionPlan({ tier })
-        : purchaseSubscription({ tier }),
+        ? changeSubscriptionPlan({ tier, ...periodQuery })
+        : purchaseSubscription({ tier, ...periodQuery }),
     meta: { showToast: false },
     onSuccess: async (res, tier) => {
       const responseData = res.data as PaidCheckoutResponseData | undefined;
@@ -290,20 +336,22 @@ export default function CheckoutPage() {
           getPlanByTier(responseData?.requestedPlanTier)?.name ||
           paidPlan?.name;
         const outcomeMessage = isTrialSubscribe
-          ? `Your ${paidPlan?.name} plan is set up and starts on ${formatDate(
+          ? `Your ${paidPlan?.name} plan${isNotMonthly ? `, paid ${PERIOD_WORD[period]},` : ""} is set up and starts on ${formatDate(
               startsAt ?? activeOrganization?.trialEndsAt
             )}.`
-          : changeKind === "upgrade"
-            ? outcome === "upgraded"
-              ? "You're on Pro now. The difference for the rest of this billing month is charged with it."
-              : "Your upgrade to Pro is on its way. Pro starts as soon as the payment is confirmed."
-            : changeKind && effectiveAt
-              ? `Your plan changes to ${requestedName} on ${formatDate(
-                  effectiveAt
-                )}. You keep ${currentPlanName} until then.`
-              : res.message
-                ? humanizeBillingMessage(res.message)
-                : "Done. Your plan will update in a moment.";
+          : outcome === "period_change_scheduled" && res.message
+            ? humanizeBillingMessage(res.message)
+            : changeKind === "upgrade"
+              ? outcome === "upgraded"
+                ? `You're on Pro now. The difference for ${restOfPeriod} is charged with it.`
+                : "Your upgrade to Pro is on its way. Pro starts as soon as the payment is confirmed."
+              : changeKind && effectiveAt
+                ? `Your plan changes to ${requestedName} on ${formatDate(
+                    effectiveAt
+                  )}. You keep ${currentPlanName} until then.`
+                : res.message
+                  ? humanizeBillingMessage(res.message)
+                  : "Done. Your plan will update in a moment.";
         toast.success(outcomeMessage);
 
         if (typeof window !== "undefined") {
@@ -313,6 +361,7 @@ export default function CheckoutPage() {
               tier,
               action: action?.kind,
               planName: paidPlan?.name,
+              period,
               outcomeMessage,
               startsAt,
               ...changeDetails,
@@ -334,6 +383,7 @@ export default function CheckoutPage() {
           tier,
           action: action?.kind,
           planName: paidPlan?.name,
+          period,
           callbackUrl,
           subscriptionId,
           startsAt,
@@ -359,13 +409,16 @@ export default function CheckoutPage() {
           const upfrontPaise = responseData?.upfrontAmountPaise;
           toast.info(
             responseData?.appliesImmediately && upfrontPaise
-              ? `Pay ${formatCurrency(upfrontPaise / 100)} now for the rest of this billing month and Pro starts right away. Your autopay moves to Pro from ${formatDate(
+              ? `Pay ${formatCurrency(upfrontPaise / 100)} now for ${restOfPeriod} and Pro starts right away. Your autopay moves to Pro from ${formatDate(
                   effectiveAt
                 )}.`
-              : // Razorpay takes a refundable ₹5 to approve a new autopay.
-                `Approve the new autopay now (a refundable ₹5). Your new plan is charged from ${formatDate(
-                  effectiveAt
-                )}.`,
+              : isPeriodChange && period === "yearly"
+                ? `Your yearly plan starts on ${formatDate(effectiveAt)}, when this period ends. Approve it with your card now; nothing is charged until then.`
+                : isPeriodChange
+                  ? `Your plan, paid ${PERIOD_WORD[period]}, starts on ${formatDate(effectiveAt)}. Approve the new autopay now; nothing is charged until then.`
+                  : `Your payment method can't be changed mid-month, so the upgrade starts at your next renewal on ${formatDate(
+                      effectiveAt
+                    )}. Approve it now.`,
             { duration: 10000 }
           );
         }
@@ -381,7 +434,11 @@ export default function CheckoutPage() {
             key: razorpayKey,
             subscription_id: subscriptionId,
             name: "Whatching",
-            description: `${paidPlan?.name || "Whatching"} subscription`,
+            description: isNotMonthly
+              ? `${paidPlan?.name || "Whatching"} plan, paid ${PERIOD_WORD[period]}`
+              : `${paidPlan?.name || "Whatching"} subscription`,
+            // Yearly: cards only (see CARD_ONLY_CHECKOUT).
+            ...checkoutOptionsFor(periodPrice),
             prefill: {
               name: user?.name || profile?.legalName,
               email: profile?.billingEmail || user?.email || "",
@@ -389,7 +446,8 @@ export default function CheckoutPage() {
             },
             notes: {
               organizationId: activeOrganization?._id || "",
-              planTier: tier
+              planTier: tier,
+              ...(periodsOn ? { billingPeriod: period } : {})
             },
             theme: { color: "#0f8f4f" },
             handler: (checkoutResponse) => {
@@ -527,14 +585,18 @@ export default function CheckoutPage() {
   // What's paid today and after, per kind of checkout.
   const title = isTrialAction
     ? `Try ${paidPlan.name} free for 7 days`
-    : isUpgrade
-      ? `Upgrade to ${paidPlan.name}`
-      : isDowngrade
-        ? `Move to ${paidPlan.name}`
-        : paymentState === "grace" &&
-            activeOrganization?.planTier === paidPlan.id
-          ? `Pay for ${paidPlan.name} again`
-          : `Subscribe to ${paidPlan.name}`;
+    : isPeriodChange
+      ? activeOrganization?.planTier === paidPlan.id
+        ? `Switch to paying ${PERIOD_WORD[period]}`
+        : `Move to ${paidPlan.name}, paid ${PERIOD_WORD[period]}`
+      : isUpgrade
+        ? `Upgrade to ${paidPlan.name}`
+        : isDowngrade
+          ? `Move to ${paidPlan.name}`
+          : paymentState === "grace" &&
+              activeOrganization?.planTier === paidPlan.id
+            ? `Pay for ${paidPlan.name} again`
+            : `Subscribe to ${paidPlan.name}${isNotMonthly ? `, paid ${PERIOD_WORD[period]}` : ""}`;
   const lines: Array<{ label: string; value: string; hint?: string }> =
     isTrialAction
       ? [
@@ -544,67 +606,79 @@ export default function CheckoutPage() {
             value: "The trial ends. Nothing is charged unless you subscribe."
           }
         ]
-      : isUpgrade
+      : isPeriodChange
         ? [
             {
               label: "Today",
-              value: "The difference for the rest of this billing month."
+              value:
+                period === "yearly"
+                  ? "Approve with your card. Nothing is charged."
+                  : "Nothing to pay."
             },
             {
               label: `From ${nextRenewal || "your next renewal"}`,
-              value: `${monthlyTotal} a month`,
+              value: recurring,
               hint: gstHint
+                ? `${gstHint}. You keep your current plan until then.`
+                : "You keep your current plan until then."
             }
           ]
-        : isDowngrade
+        : isUpgrade
           ? [
-              // Razorpay can't change most plans in place (UPI, bank
-              // autopay, cards): a new autopay is approved instead.
               {
                 label: "Today",
-                value: "Approve the new autopay (a refundable ₹5)."
+                value: `The difference for ${restOfPeriod}.`
               },
               {
                 label: `From ${nextRenewal || "your next renewal"}`,
-                value: `${monthlyTotal} a month`,
-                hint: `You keep ${currentPlanName} until then.`
+                value: recurring,
+                hint: gstHint
               }
             ]
-          : isTrialSubscribe
+          : isDowngrade
             ? [
-                // Approving an autopay that starts later takes a refundable ₹5.
+                { label: "Today", value: "Nothing to pay." },
                 {
-                  label: "Today",
-                  value: "A refundable ₹5 to approve the autopay."
-                },
-                {
-                  label: `From ${trialEndDate}`,
-                  value: `${monthlyTotal} a month`,
-                  hint: gstHint
+                  label: `From ${nextRenewal || "your next renewal"}`,
+                  value: recurring,
+                  hint: `You keep ${currentPlanName} until then.`
                 }
               ]
-            : [
-                { label: "Today", value: monthlyTotal, hint: gstHint },
-                {
-                  label: "Then",
-                  value: `${monthlyTotal} a month on the same date. Cancel any time.`
-                }
-              ];
+            : isTrialSubscribe
+              ? [
+                  { label: "Today", value: "Nothing to pay." },
+                  {
+                    label: `From ${trialEndDate}`,
+                    value: recurring,
+                    hint: gstHint
+                  }
+                ]
+              : [
+                  { label: "Today", value: monthlyTotal, hint: gstHint },
+                  {
+                    label: "Then",
+                    value: `${recurring} on the same date. Cancel any time.`
+                  }
+                ];
   const buttonLabel = isProceeding
     ? "Processing"
     : isGranted
       ? "Managed by Whatching"
       : isTrialAction
         ? "Start free trial"
-        : isUpgrade
-          ? `Upgrade to ${paidPlan.name}`
-          : isDowngrade
-            ? "Continue to approve"
-            : isTrialSubscribe
-              ? `Set up ${paidPlan.name}`
-              : monthlyTotal
-                ? `Pay ${monthlyTotal}`
-                : "Continue";
+        : isPeriodChange
+          ? period === "yearly"
+            ? "Approve with your card"
+            : `Switch on ${nextRenewal || "your renewal"}`
+          : isUpgrade
+            ? `Upgrade to ${paidPlan.name}`
+            : isDowngrade
+              ? `Move to ${paidPlan.name}${nextRenewal ? ` on ${nextRenewal}` : ""}`
+              : isTrialSubscribe
+                ? `Set up ${paidPlan.name}`
+                : monthlyTotal
+                  ? `Pay ${monthlyTotal}`
+                  : "Continue";
   const blockedNote = isGranted
     ? grantBlockedMessage ||
       `Your plan is free from Whatching until ${formatDate(
@@ -661,10 +735,20 @@ export default function CheckoutPage() {
               ))}
             </dl>
           )}
-          {isUpgrade && (
+          {isUpgrade && period === "yearly" ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              You&apos;ll approve a new autopay for Pro and see today&apos;s
-              amount before you pay.
+              You&apos;ll approve Pro with your card and see today&apos;s amount
+              before you pay.
+            </p>
+          ) : isUpgrade ? (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Paying by UPI AutoPay? You&apos;ll approve a new autopay for Pro
+              and see today&apos;s amount before you pay.
+            </p>
+          ) : null}
+          {period === "yearly" && !isTrialAction && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {YEARLY_BY_CARD}
             </p>
           )}
           {paymentState === "grace" && (
@@ -738,11 +822,13 @@ export default function CheckoutPage() {
             Save your invoice details to continue.
           </p>
         )}
-        {isPaidAction && !proceedDisabled && (
-          <p className="text-center text-xs text-muted-foreground">
-            A secure payment window opens to finish.
-          </p>
-        )}
+        {isPaidAction &&
+          (isPeriodChange ? period === "yearly" : !isDowngrade) &&
+          !proceedDisabled && (
+            <p className="text-center text-xs text-muted-foreground">
+              A secure payment window opens to finish.
+            </p>
+          )}
 
         <AlertDialog
           open={isDowngradeConfirmOpen}

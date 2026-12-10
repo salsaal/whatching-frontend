@@ -13,7 +13,10 @@ import {
 import { useRouter } from "next/router";
 
 import { syncBillingSubscription } from "@/client-api/functions/organizations";
-import type { ChangePlanOutcome } from "@/client-api/types/organizations.type";
+import type {
+  BillingPeriod,
+  ChangePlanOutcome
+} from "@/client-api/types/organizations.type";
 import { Button } from "@/components/ui/button";
 import AppLayout from "@/layouts/AppLayout";
 import {
@@ -25,12 +28,15 @@ import {
   humanizeBillingMessage,
   isSubscriptionCanceledWithAccess
 } from "@/lib/billing";
+import { isBillingPeriod, PERIOD_WORD } from "@/lib/billingPeriods";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type LastCheckout = {
   tier?: string;
   planName?: string;
+  /** How often it's paid; missing on monthly-only checkouts. */
+  period?: BillingPeriod;
   action?: string;
   baseAmount?: number;
   gstAmount?: number;
@@ -162,20 +168,32 @@ export default function CongratulationsPage() {
   const planName =
     queryPlan?.name || lastCheckout?.planName || activeOrganization?.planTier;
   const wentThroughRazorpay = lastCheckout?.wentThroughRazorpay !== false;
+  // "every 3 months" or "yearly"; null for monthly (worded as before).
+  const paidEvery =
+    isBillingPeriod(lastCheckout?.period) && lastCheckout.period !== "monthly"
+      ? PERIOD_WORD[lastCheckout.period]
+      : null;
   const statusDescription = isTrial
     ? `Your ${planName || "Whatching"} trial is active for this workspace.`
     : startsLater
-      ? `Your ${planName || "Whatching"} plan starts on ${formatDate(startsAt)}, with its first payment. The ₹5 taken to approve the autopay is refunded.`
+      ? `Your ${planName || "Whatching"} plan${paidEvery ? `, paid ${paidEvery},` : ""} starts on ${formatDate(startsAt)}. You won't be charged until then.`
       : isPrepaidUpgrade
         ? `Pro is active. Your autopay switches to Pro on ${formatDate(lastCheckout?.effectiveAt)}.`
         : isScheduledChange
-          ? `Your plan changes to ${planName || "the new plan"} on ${formatDate(lastCheckout?.effectiveAt)}. You keep your current plan until then.`
+          ? lastCheckout?.outcome === "period_change_scheduled" &&
+            lastCheckout.outcomeMessage
+            ? humanizeBillingMessage(lastCheckout.outcomeMessage)
+            : paidEvery
+              ? `Your ${planName || "new"} plan, paid ${paidEvery}, starts on ${formatDate(lastCheckout?.effectiveAt)}. You keep your current plan until then.`
+              : `Your plan changes to ${planName || "the new plan"} on ${formatDate(lastCheckout?.effectiveAt)}. You keep your current plan until then.`
           : changeKind === "upgrade"
             ? isUpgradePending
               ? "Pro turns on as soon as the payment is confirmed."
-              : "You're on Pro now. The difference for the rest of this billing month is charged with it."
+              : `You're on Pro now. The difference for the rest of this billing ${paidEvery ? "period" : "month"} is charged with it.`
             : wentThroughRazorpay
-              ? "Payment received. We're confirming it; this usually takes a few seconds."
+              ? paidEvery && isActive && lastCheckout?.action === "subscribe"
+                ? `You're on ${planName || "your plan"}, paid ${paidEvery}.`
+                : "Payment received. We're confirming it; this usually takes a few seconds."
               : lastCheckout?.outcomeMessage
                 ? humanizeBillingMessage(lastCheckout.outcomeMessage)
                 : "Your plan request was processed. Whatching will keep syncing the subscription status.";
@@ -240,8 +258,14 @@ export default function CongratulationsPage() {
           <div className="mt-6 grid gap-3 rounded-lg border bg-muted/30 p-4 text-left sm:grid-cols-2">
             <div>
               <p className="text-xs text-muted-foreground">Plan</p>
-              <p className="mt-1 font-heading font-semibold capitalize">
-                {planName || "Whatching"}
+              <p className="mt-1 font-heading font-semibold">
+                <span className="capitalize">{planName || "Whatching"}</span>
+                {paidEvery && (
+                  <span className="font-sans text-sm font-normal text-muted-foreground">
+                    {" "}
+                    · paid {paidEvery}
+                  </span>
+                )}
               </p>
             </div>
             <div>
@@ -274,7 +298,13 @@ export default function CongratulationsPage() {
                 </div>
                 <div className="sm:col-span-2">
                   <p className="text-xs text-muted-foreground">
-                    {startsLater ? "Monthly total" : "Total"}
+                    {!startsLater
+                      ? "Total"
+                      : paidEvery === "yearly"
+                        ? "Yearly total"
+                        : paidEvery
+                          ? `Total ${paidEvery}`
+                          : "Monthly total"}
                   </p>
                   <p className="mt-1 font-heading text-xl font-semibold">
                     {formatCurrency(lastCheckout.totalAmount || 0)}

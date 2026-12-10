@@ -26,13 +26,3 @@ export function useBillingPlans({
       plans.find((plan) => plan.tier === tier)
   };
 }
-
-/** "₹2,499 + ₹449.82 GST" parts for a plan; nulls when the price is unknown. */
-export const planPriceParts = (plan?: BillingPlan | null) => {
-  if (!plan?.chargePaise || !plan.pricePaise) return null;
-  return {
-    chargePaise: plan.chargePaise,
-    pricePaise: plan.pricePaise,
-    gstPaise: plan.chargePaise - plan.pricePaise
-  };
-};

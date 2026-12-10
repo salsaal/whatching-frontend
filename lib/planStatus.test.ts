@@ -178,6 +178,83 @@ describe("Your plan, state by state", () => {
   });
 });
 
+describe("paying every 3 months or yearly from the renewal", () => {
+  it("a change of period with the card on file: Cancel change", () => {
+    expect(
+      status({
+        billingPeriod: "monthly",
+        scheduledPlanTier: "basic",
+        scheduledBillingPeriod: "quarterly",
+        scheduledPlanChangeAt: day(18)
+      })
+    ).toMatchObject({
+      key: "period_change",
+      note: "Changes to Basic, paid every 3 months, on 26 Dec 2026.",
+      action: { kind: "keep_current", label: "Cancel change", tier: "basic" }
+    });
+  });
+
+  it("yearly still to approve: finish approving with the card", () => {
+    expect(
+      status({
+        billingPeriod: "monthly",
+        scheduledPlanTier: "basic",
+        scheduledBillingPeriod: "yearly",
+        scheduledPlanChangeAt: day(18),
+        pendingRazorpaySubscriptionId: "sub_2",
+        pendingRazorpaySubscriptionTier: "basic",
+        pendingRazorpaySubscriptionStatus: "created",
+        pendingRazorpaySubscriptionStartsAt: day(18),
+        pendingRazorpaySubscriptionCheckoutUrl: "https://rzp.io/i/y"
+      })
+    ).toMatchObject({
+      key: "upgrade_waiting",
+      note: "Your Basic plan, paid yearly, starts on 26 Dec 2026 once you approve it with your card. Until then nothing changes.",
+      action: {
+        kind: "external",
+        label: "Finish approving your yearly plan",
+        href: "https://rzp.io/i/y"
+      }
+    });
+  });
+
+  it("yearly approved: changes on the renewal, Cancel change", () => {
+    expect(
+      status({
+        planTier: "pro",
+        billingPeriod: "monthly",
+        scheduledPlanTier: "basic",
+        scheduledBillingPeriod: "yearly",
+        scheduledPlanChangeAt: day(18),
+        pendingRazorpaySubscriptionId: "sub_2",
+        pendingRazorpaySubscriptionTier: "basic",
+        pendingRazorpaySubscriptionStatus: "authenticated",
+        pendingRazorpaySubscriptionStartsAt: day(18)
+      })
+    ).toMatchObject({
+      key: "period_change",
+      note: "Changes to Basic, paid yearly, on 26 Dec 2026.",
+      action: { kind: "keep_current", label: "Cancel change", tier: "pro" }
+    });
+  });
+
+  it("a change of plan only reads as before, on any period", () => {
+    expect(
+      status({
+        planTier: "pro",
+        billingPeriod: "yearly",
+        scheduledPlanTier: "basic",
+        scheduledBillingPeriod: "yearly",
+        scheduledPlanChangeAt: day(18)
+      })
+    ).toMatchObject({
+      key: "downgrade",
+      note: "Moves to Basic on 26 Dec 2026.",
+      action: { kind: "keep_current", label: "Keep Pro", tier: "pro" }
+    });
+  });
+});
+
 describe("Shopify", () => {
   const linked = {
     billingProvider: "shopify" as const,
