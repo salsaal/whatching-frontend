@@ -65,6 +65,21 @@ export const CAROUSEL_CARD_TEXT_MAX = 160;
 export const CAROUSEL_CARD_MAX_LINE_BREAKS = 2;
 /** WhatsApp only allows messages within 24 h of the customer's last one. */
 export const FOLLOW_UP_MAX_MINUTES = 23 * 60;
+/** A Send form block's button, the one that opens the form (no emoji). */
+export const FORM_BUTTON_TEXT_MAX = 20;
+/**
+ * The reply a Send form block gets when its form is filled in: its one
+ * next step, "After they send it". Optional: unconnected, the form's own
+ * thank-you is sent.
+ */
+export const FORM_SUBMITTED_REPLY_ID = "form_submitted";
+export const FORM_SUBMITTED_LABEL = "After they send it";
+
+/** A Send form block's "After they send it" (optional, unlike buttons). */
+export const isOptionalNextStep = (
+  blockType: BotBlockType,
+  action: Pick<BotAction, "replyId">
+) => blockType === "form" && action.replyId === FORM_SUBMITTED_REPLY_ID;
 
 export const slugifyTrigger = (value: string) =>
   value
@@ -242,6 +257,10 @@ export const defaultContent = (
       message: "I’m connecting you to a human agent now.",
       reason: "canvas_handoff_to_agent"
     };
+  }
+  // The message and button come from the form once one is picked.
+  if (blockType === "form") {
+    return { formId: "", formName: "", bodyText: "", buttonText: "" };
   }
   if (blockType === "product_carousel") {
     return {
@@ -493,6 +512,16 @@ export const getContentActions = (
       buttons.forEach((button) =>
         addAction(button, getOptionActionType("generic_carousel", button))
       );
+    });
+  }
+
+  // One next step, the same on every Send form block.
+  if (blockType === "form") {
+    actions.push({
+      actionId: fallbackActionId(FORM_SUBMITTED_REPLY_ID),
+      type: "go_to_trigger",
+      replyId: FORM_SUBMITTED_REPLY_ID,
+      label: FORM_SUBMITTED_LABEL
     });
   }
 
@@ -756,6 +785,10 @@ export const cloneBlockOptions = (
   actions: BotAction[]
 ): { content: BotCanvasNodeContent; actions: BotAction[] } => {
   const copied = JSON.parse(JSON.stringify(content)) as BotCanvasNodeContent;
+  // Its one next step keeps its fixed reply ID; nothing is wired yet.
+  if (blockType === "form") {
+    return { content: copied, actions: getContentActions(blockType, copied) };
+  }
   if (blockType === "list" || blockType === "generic_carousel") {
     const usedReplyIds: string[] = [];
     const nextContent = mapContentOptions(

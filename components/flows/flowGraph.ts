@@ -1,5 +1,7 @@
 import { Edge, Node } from "@xyflow/react";
 
+import { FORM_SUBMITTED_REPLY_ID } from "@/lib/flowBuilder";
+
 export type FlowPlatform = "WhatsApp" | "Instagram";
 
 type LooseRecord = Record<string, unknown>;
@@ -8,6 +10,8 @@ export interface RouteOption {
   /** The handle id connections leave from. */
   id: string;
   label: string;
+  /** Fine left unconnected (a Send form block's "After they send it"). */
+  optional?: boolean;
 }
 
 // Keyword entry points the backend starts directly (not via a button), so
@@ -58,7 +62,13 @@ export const getRouteOptions = (
       .filter((action) => action.type === "go_to_trigger" && action.actionId)
       .map((action, index) => ({
         id: String(action.actionId),
-        label: label(action.label, `Option ${index + 1}`)
+        label: label(action.label, `Option ${index + 1}`),
+        // A Send form block's "After they send it": unwired, the form's
+        // thank-you is sent, so it never leads nowhere.
+        ...(data.blockType === "form" &&
+        action.replyId === FORM_SUBMITTED_REPLY_ID
+          ? { optional: true }
+          : {})
       }));
   }
 
@@ -122,7 +132,7 @@ export const getDeadEnds = (
     .map((node) => ({
       nodeId: node.id,
       options: getRouteOptions(node, platform).filter(
-        (option) => !wired.has(edgeKey(node.id, option.id))
+        (option) => !option.optional && !wired.has(edgeKey(node.id, option.id))
       )
     }))
     .filter((entry) => entry.options.length > 0);

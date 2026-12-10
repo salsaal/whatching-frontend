@@ -14,7 +14,9 @@ export type BotBlockType =
   | "contacts"
   | "handoff_to_agent"
   | "product_carousel"
-  | "generic_carousel";
+  | "generic_carousel"
+  /** Sends a WhatsApp form; one optional "After they send it" next step. */
+  | "form";
 
 export type BotActionType =
   | "go_to_trigger"

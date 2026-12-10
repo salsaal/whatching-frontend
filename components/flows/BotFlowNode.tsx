@@ -10,6 +10,7 @@ import {
   Bot,
   Boxes,
   CircleOff,
+  ClipboardList,
   ContactRound,
   ExternalLink,
   FileText,
@@ -33,7 +34,11 @@ import {
   BotCanvasNodeContent
 } from "@/client-api/types/bot.type";
 import { Badge } from "@/components/ui/badge";
-import { formatDelay, getNodeOptions } from "@/lib/flowBuilder";
+import {
+  FORM_SUBMITTED_REPLY_ID,
+  formatDelay,
+  getNodeOptions
+} from "@/lib/flowBuilder";
 import { cn } from "@/lib/utils";
 
 export interface BotFlowNodeData extends Record<string, unknown> {
@@ -69,7 +74,8 @@ const iconByType: Record<BotBlockType, React.ElementType> = {
   contacts: ContactRound,
   handoff_to_agent: UserRound,
   product_carousel: Package,
-  generic_carousel: Boxes
+  generic_carousel: Boxes,
+  form: ClipboardList
 };
 
 const labelByType: Record<BotBlockType, string> = {
@@ -85,7 +91,8 @@ const labelByType: Record<BotBlockType, string> = {
   contacts: "Contact card",
   handoff_to_agent: "Hand to team",
   product_carousel: "Product carousel",
-  generic_carousel: "Carousel"
+  generic_carousel: "Carousel",
+  form: "Send form"
 };
 
 // Options that end here instead of going to another block.
@@ -114,6 +121,19 @@ function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
   );
   const isCarousel = data.blockType === "generic_carousel";
   const isList = data.blockType === "list";
+  const isForm = data.blockType === "form";
+  // "After they send it" is optional: unconnected, the form's thank-you goes.
+  const optionalActionIds = new Set(
+    isForm
+      ? data.actions
+          .filter((action) => action.replyId === FORM_SUBMITTED_REPLY_ID)
+          .map((action) => action.actionId)
+      : []
+  );
+  const formName =
+    isForm && typeof data.content?.formName === "string"
+      ? data.content.formName.trim()
+      : "";
   const outputHandleKey = useMemo(
     () =>
       options
@@ -203,6 +223,11 @@ function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
         <p className="line-clamp-3 text-sm text-muted-foreground">
           {data.summary || "Configure this block from the properties panel."}
         </p>
+        {isForm && (
+          <p className="mt-2 truncate text-xs font-medium text-foreground">
+            {formName ? `Form · ${formName}` : "Choose the form to send."}
+          </p>
+        )}
       </div>
 
       {options.length > 0 && (
@@ -242,6 +267,10 @@ function BotFlowNode({ id, data, selected }: NodeProps<BotFlowReactNode>) {
                   ) : target ? (
                     <span className="max-w-32 shrink-0 truncate text-[11px] font-medium text-primary">
                       → {target}
+                    </span>
+                  ) : optionalActionIds.has(option.actionId) ? (
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      Sends the thank-you
                     </span>
                   ) : (
                     <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">

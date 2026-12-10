@@ -1,5 +1,6 @@
 import {
   Boxes,
+  ClipboardList,
   ContactRound,
   FileUp,
   ImageIcon,
@@ -109,6 +110,12 @@ export const blockPalette: Array<{ group: string; items: PaletteItem[] }> = [
         label: "Ask for address (India)",
         description: "Ask for a delivery address in India",
         icon: MapPin
+      },
+      {
+        type: "form",
+        label: "Send form",
+        description: "A form they fill in inside WhatsApp",
+        icon: ClipboardList
       }
     ]
   },

@@ -89,6 +89,7 @@ import {
   getBlockLabel
 } from "@/components/flows/FlowBlockLibrary";
 import { FlowBlockPicker } from "@/components/flows/FlowBlockPicker";
+import { FormBlockFields } from "@/components/flows/FormBlockFields";
 import { FlowCanvasToolbar } from "@/components/flows/FlowCanvasToolbar";
 import { FlowPhonePreview } from "@/components/flows/FlowPhonePreview";
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
@@ -467,6 +468,9 @@ const summarizeNode = (
   if (blockType === "handoff_to_agent") {
     return String(content.message || content.text || "Connect to an agent.");
   }
+  if (blockType === "form") {
+    return String(content.bodyText || "A form they fill in inside WhatsApp.");
+  }
   return content.catalogId
     ? `Catalog: ${content.catalogId}`
     : "Configure catalog details.";
@@ -522,9 +526,14 @@ const toReactNode = (rawNode: unknown): BuilderNode => {
   );
   const contentActions = getContentActions(node.blockType, content);
   let actions: BotAction[];
-  if (node.blockType === "generic_carousel" || node.blockType === "list") {
+  if (
+    node.blockType === "generic_carousel" ||
+    node.blockType === "list" ||
+    node.blockType === "form"
+  ) {
     // These options live only in the content (which also says what a tap
-    // does); keep the saved routing.
+    // does), or are fixed (Send form's "After they send it"); keep the
+    // saved routing.
     const savedById = new Map(
       savedActions.map((action) => [action.actionId, action])
     );
@@ -577,7 +586,9 @@ const createNode = (
   const content = overrides?.content || defaultContent(blockType);
   const actions =
     overrides?.actions ||
-    (blockType === "generic_carousel" || blockType === "list"
+    (blockType === "generic_carousel" ||
+    blockType === "list" ||
+    blockType === "form"
       ? getContentActions(blockType, content)
       : isRoutingBlock(blockType)
         ? [makeAction("Option 1")]
@@ -2120,7 +2131,8 @@ function FlowsBuilder() {
         );
         const actions =
           nextData.blockType === "generic_carousel" ||
-          nextData.blockType === "list"
+          nextData.blockType === "list" ||
+          nextData.blockType === "form"
             ? getContentActions(nextData.blockType, content)
             : nextData.actions;
         return {
@@ -4188,6 +4200,14 @@ function PropertiesPanel({
                 </div>
               )}
 
+              {node.data.blockType === "form" && (
+                <FormBlockFields
+                  content={content}
+                  readOnly={readOnly}
+                  onChange={updateContent}
+                />
+              )}
+
               {(node.data.blockType === "location_request" ||
                 node.data.blockType === "address_request") && (
                 <div className="grid gap-3">
@@ -4552,7 +4572,30 @@ function PropertiesPanel({
           </TabsContent>
 
           <TabsContent value="next" className="space-y-4 p-4">
-            {nextOptions.length ? (
+            {blockType === "form" && nextOptions[0] ? (
+              <div className="space-y-2 rounded-lg border p-3">
+                <p className="text-sm font-medium">After they send it</p>
+                <FlowBlockPicker
+                  value={targets[nextOptions[0].actionId]}
+                  blocks={blockChoices}
+                  currentBlockId={node.id}
+                  disabled={readOnly}
+                  actionId={nextOptions[0].actionId}
+                  onSelect={(targetId) =>
+                    connectOption(nextOptions[0].actionId, targetId)
+                  }
+                  onCreate={(type) =>
+                    createConnectedBlock(nextOptions[0].actionId, type)
+                  }
+                  onClear={() => connectOption(nextOptions[0].actionId, null)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {targets[nextOptions[0].actionId]
+                    ? "The chat carries on at that block. The form's own thank-you isn't sent."
+                    : "Not connected: the form's thank-you message is sent, and the bot waits as usual."}
+                </p>
+              </div>
+            ) : nextOptions.length ? (
               <div className="space-y-2">
                 {nextOptions.map((option) => (
                   <div

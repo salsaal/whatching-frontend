@@ -5,6 +5,7 @@ import {
   FileText,
   ImageIcon,
   List,
+  ListChecks,
   LocateFixed,
   Mail,
   MapPin,
@@ -30,6 +31,7 @@ import {
   InstagramQuickReply,
   InstagramTemplateButton
 } from "@/client-api/types/instagram.type";
+import { FORM_SUBMITTED_REPLY_ID } from "@/lib/flowBuilder";
 import { cn } from "@/lib/utils";
 
 type PreviewShellProps = {
@@ -244,6 +246,49 @@ function WhatsAppActions({
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * A Send form block's button, as WhatsApp shows it, and which form it
+ * opens. In the simulator, tapping it goes where "After they send it" leads.
+ */
+function WhatsAppFormButton({
+  actions,
+  buttonText,
+  formName,
+  showRouteHandles = false
+}: {
+  actions: BotAction[];
+  buttonText: string;
+  formName: string;
+  showRouteHandles?: boolean;
+}) {
+  const routeOption = useRouteOption();
+  const next = actions.find(
+    (action) => action.replyId === FORM_SUBMITTED_REPLY_ID
+  );
+  return (
+    <>
+      <div
+        {...routeOption(next?.actionId, buttonText)}
+        className={cn(
+          "relative mt-2 flex min-h-9 items-center justify-center gap-1.5 border-t border-slate-200 px-2 text-center text-xs font-medium text-[#027eb5]",
+          routeOptionClass
+        )}
+      >
+        <ListChecks className="size-3.5" />
+        {buttonText}
+        {showRouteHandles && next && (
+          <RouteSourceHandle id={next.actionId} platform="WhatsApp" />
+        )}
+      </div>
+      {formName && (
+        <p className="px-1 pt-1 text-[10px] text-slate-500">
+          Form · {formName}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -693,6 +738,20 @@ export function WhatsAppFlowBlockPreview({
                     ? "Send location"
                     : "Share address"}
                 </div>
+              </>
+            )}
+
+            {blockType === "form" && (
+              <>
+                <p className="px-1 pt-1 text-xs leading-relaxed text-slate-800">
+                  {body}
+                </p>
+                <WhatsAppFormButton
+                  actions={actions}
+                  buttonText={stringValue(content.buttonText, "Fill in")}
+                  formName={stringValue(content.formName)}
+                  showRouteHandles={showRouteHandles}
+                />
               </>
             )}
 
