@@ -55,6 +55,8 @@ import {
   TemplateMessageContent,
   templateSnapshotOf
 } from "@/components/inbox/TemplateMessage";
+import { FilledFormCard, SentFormFooter } from "@/components/inbox/FormMessage";
+import { formButtonOf, formOfMessage } from "@/lib/forms";
 import { PlansLink } from "@/components/billing/PlansLink";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { commentReplyOf } from "@/lib/instagram";
@@ -211,6 +213,11 @@ export function MessageBubble({
   const carouselCards = templateSnapshot
     ? []
     : getCarouselCards(message.payload);
+  // A WhatsApp form sent in the chat, or one the customer filled in.
+  const chatForm = formOfMessage(message);
+  const filledForm = !isOutbound && chatForm?.answers ? chatForm : null;
+  const sentForm =
+    isOutbound && chatForm && !chatForm.answers ? chatForm : null;
   const removedKind = removedFileKind(message);
   const notSavedKind = notSavedFileKind(message);
   // Media messages carry a label like "📷 Photo" as their text; the media
@@ -583,6 +590,8 @@ export function MessageBubble({
             onPreview={onPreview}
             footerSlot={metaRow}
           />
+        ) : filledForm ? (
+          <FilledFormCard form={filledForm} />
         ) : isUnsupported ? (
           <p className="text-muted-foreground italic">
             {describeUnsupportedMessage(
@@ -599,6 +608,13 @@ export function MessageBubble({
               <WhatsAppText text={bodyText} />
             </p>
           )
+        )}
+        {sentForm && (
+          <SentFormFooter
+            form={sentForm}
+            buttonText={formButtonOf(message)}
+            isOutbound={isOutbound}
+          />
         )}
         {carouselCards.length > 0 && (
           <CarouselCards

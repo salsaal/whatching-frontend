@@ -1765,6 +1765,9 @@ function ConversationsPageContent() {
                   onOpenTemplate={() =>
                     templateDialogRef.current?.open({ mode: "conversation" })
                   }
+                  whatsappAccountId={
+                    contextConversation?.whatsappSender?.wabaId || null
+                  }
                   // Their own message shows at the end, wherever they were.
                   onSending={() => chatScroll.scrollToBottom()}
                   onSent={invalidateConversations}

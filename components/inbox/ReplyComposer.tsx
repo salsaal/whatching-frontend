@@ -30,6 +30,7 @@ import type {
 } from "@/client-api/types/chat.type";
 import type { MediaAsset } from "@/client-api/types/media.type";
 import type { QuickReply } from "@/client-api/types/quickReplies.type";
+import { SendFormButton } from "@/components/inbox/SendFormButton";
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
 import {
   AlertDialog,
@@ -92,6 +93,7 @@ export function ReplyComposer({
   isInstagramConversation,
   canSendTemplate,
   onOpenTemplate,
+  whatsappAccountId,
   onSending,
   onSent
 }: {
@@ -107,6 +109,8 @@ export function ReplyComposer({
   isInstagramConversation: boolean;
   canSendTemplate: boolean;
   onOpenTemplate: () => void;
+  /** The chat's WhatsApp account, for forms ready on it. */
+  whatsappAccountId?: string | null;
   /** A reply is on its way (it already shows in the chat). */
   onSending?: () => void;
   onSent: () => Promise<unknown>;
@@ -623,6 +627,15 @@ export function ReplyComposer({
                 Template
               </span>
             </Button>
+          )}
+          {hasReplyAccess && !isInstagramConversation && selectedId && (
+            <SendFormButton
+              conversationId={selectedId}
+              whatsappAccountId={whatsappAccountId}
+              isReplyWindowClosed={isReplyWindowClosed}
+              isPaused={isPaused}
+              onSent={onSent}
+            />
           )}
           <Textarea
             ref={replyInputRef}

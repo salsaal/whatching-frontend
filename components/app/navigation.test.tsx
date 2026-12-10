@@ -133,7 +133,7 @@ describe("the sidebar's groups", () => {
     ).toEqual([
       ["Overview", "Analytics"],
       ["Conversations", "Contacts"],
-      ["Templates", "Broadcasts", "Drip campaigns"],
+      ["Templates", "Forms", "Broadcasts", "Drip campaigns"],
       ["WhatsApp bot", "Instagram"],
       ["Meta Ads", "Store"],
       // Help is in the account menu, not the sidebar.

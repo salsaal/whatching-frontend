@@ -364,3 +364,16 @@ export const DRIP_ENDPOINTS = {
   REPORT: (dripId: string) => `${DRIPS_BASE}/${dripId}/report`,
   FOR_CONTACT: (subscriberId: string) => `${DRIPS_BASE}/contact/${subscriberId}`
 };
+
+// WhatsApp Forms (backend docs/WHATSAPP_FORMS_FRONTEND_SPEC.md).
+const FORMS_BASE = `${ORGANIZATIONS_BASE}/forms`;
+export const FORM_ENDPOINTS = {
+  LIST: FORMS_BASE,
+  READY_MADE: `${FORMS_BASE}/ready-made`,
+  BY_ID: (formId: string) => `${FORMS_BASE}/${formId}`,
+  PUBLISH: (formId: string) => `${FORMS_BASE}/${formId}/publish`,
+  RETIRE: (formId: string) => `${FORMS_BASE}/${formId}/retire`,
+  SEND: (formId: string) => `${FORMS_BASE}/${formId}/send`,
+  RESPONSES: (formId: string) => `${FORMS_BASE}/${formId}/responses`,
+  EXPORT: (formId: string) => `${FORMS_BASE}/${formId}/responses/export`
+};

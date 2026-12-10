@@ -318,6 +318,15 @@ export interface ChatMessage {
   } | null;
   /** A sent template as the customer saw it; null on older messages. */
   template?: TemplateSnapshot | null;
+  /**
+   * A WhatsApp form: sent ({ formId, name }), or filled in by the customer
+   * (with its answers). Null on other messages.
+   */
+  form?: {
+    formId: string;
+    name: string;
+    answers?: Array<{ label: string; value: string }>;
+  } | null;
   deliveryState?: MessageDeliveryState | null;
   errorMessage?: string;
   errorCategory?: string;

@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bot,
+  ClipboardList,
   Contact,
   Droplets,
   FileText,
@@ -58,6 +59,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Messaging",
     items: [
       { label: "Templates", href: "/templates", icon: FileText },
+      { label: "Forms", href: "/forms", icon: ClipboardList },
       { label: "Broadcasts", href: "/broadcasts", icon: Megaphone },
       { label: "Drip campaigns", href: "/drips", icon: Droplets }
     ]
