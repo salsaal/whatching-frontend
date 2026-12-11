@@ -57,11 +57,8 @@ import { LOGIN_CODE_LABELS, loginCodeState } from "@/lib/apiKeys";
 import { formatDate, formatWhen } from "@/lib/displayFormat";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
-/**
- * Where the developer guide (docs/PUBLIC_API.md in the backend) will be
- * published. The owner hasn't chosen yet; until then the link is hidden.
- */
-const DEVELOPER_GUIDE_URL = "";
+/** The developer guide on the website (from backend docs/PUBLIC_API.md). */
+const DEVELOPER_GUIDE_URL = "https://www.whatching.com/developers";
 
 function ApiKeysContent() {
   const queryClient = useQueryClient();

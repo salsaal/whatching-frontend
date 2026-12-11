@@ -63,7 +63,7 @@ type PlanButton =
     }
   | { kind: "disabled"; label: string };
 
-/** The six differences, as rows of the compare view. */
+/** The differences, as rows of the compare view. */
 const ROWS: Array<{
   label: string;
   value: (plan: BillingPlan) => React.ReactNode;
@@ -107,6 +107,19 @@ const ROWS: Array<{
     label: "Instagram",
     value: (plan) =>
       plan.features.instagram ? (
+        <Check className="size-4 text-primary" aria-label="Included" />
+      ) : (
+        <Minus
+          className="size-4 text-muted-foreground"
+          aria-label="Not included"
+        />
+      )
+  },
+  {
+    // Owner rule: plan pages follow features (Pro and Enterprise).
+    label: "API and WhatsApp login codes",
+    value: (plan) =>
+      plan.features.api ? (
         <Check className="size-4 text-primary" aria-label="Included" />
       ) : (
         <Minus

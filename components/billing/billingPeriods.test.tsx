@@ -142,7 +142,8 @@ const plan = (
       flowBuilder: true,
       instagram: tier === "pro",
       forms: false,
-      storeIncluded: false
+      storeIncluded: false,
+      api: tier === "pro"
     }
   }) as BillingPlan;
 
@@ -215,6 +216,16 @@ describe("the Plans page", () => {
     expect(
       screen.getAllByText("+ GST (₹2,948.82 a month in all)").length
     ).toBeGreaterThan(0);
+  });
+
+  it("lists the API and WhatsApp login codes, on Pro only", () => {
+    billing.plans = monthlyOnly;
+    renderPage(<PlansPage />);
+    const row = screen.getAllByText("API and WhatsApp login codes")[0];
+    expect(row).toBeTruthy();
+    const cells = row.closest("tr") ?? row.parentElement?.parentElement;
+    expect(cells?.querySelector('[aria-label="Included"]')).toBeTruthy();
+    expect(cells?.querySelector('[aria-label="Not included"]')).toBeTruthy();
   });
 
   it("has no switch for a workspace Shopify bills", () => {
