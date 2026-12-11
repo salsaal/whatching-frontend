@@ -645,7 +645,12 @@ export function CreateBroadcastWizard({
           </ol>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+        {/* Menus opened in here (the filter menu) stay between the header
+            and the footer. */}
+        <div
+          data-popover-boundary
+          className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden"
+        >
           <div className="min-w-0 space-y-5 p-5 lg:overflow-y-auto">
             <Button
               type="button"

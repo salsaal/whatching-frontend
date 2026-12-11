@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Plus, X } from "lucide-react";
-import { type ReactElement, type ReactNode, useMemo, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 
 import { getAllBroadcasts } from "@/client-api/functions/broadcasts";
 import { listCampaigns } from "@/client-api/functions/campaigns";
@@ -632,6 +638,7 @@ export function FilterPanel({
   children: ReactNode;
 }) {
   const isWide = useMinWidth(640);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const clearButton = (
     <button
       type="button"
@@ -644,11 +651,21 @@ export function FilterPanel({
   );
 
   if (isWide) {
+    // Inside a window (New broadcast), the menu stays within the area marked
+    // data-popover-boundary: it flips up or shrinks and scrolls, instead of
+    // spilling over the window's footer and lower edge.
+    const boundary = open
+      ? triggerRef.current?.closest("[data-popover-boundary]") || undefined
+      : undefined;
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        <PopoverTrigger asChild ref={triggerRef}>
+          {trigger}
+        </PopoverTrigger>
         <PopoverContent
           align="start"
+          collisionBoundary={boundary}
+          collisionPadding={8}
           aria-label="Filter"
           className="flex w-[400px] flex-col overflow-hidden p-0"
           style={{
