@@ -358,6 +358,8 @@ export default function CheckoutPage() {
           window.localStorage.setItem(
             checkoutStorageKey,
             JSON.stringify({
+              // The thank-you page only shows a checkout of this workspace.
+              organizationId: activeOrganization?._id,
               tier,
               action: action?.kind,
               planName: paidPlan?.name,
@@ -380,6 +382,7 @@ export default function CheckoutPage() {
 
       if (typeof window !== "undefined") {
         const checkoutSnapshot = {
+          organizationId: activeOrganization?._id,
           tier,
           action: action?.kind,
           planName: paidPlan?.name,

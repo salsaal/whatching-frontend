@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { useContactPackOffer } from "@/hooks/useContactPacks";
 import { usePlanActions } from "@/hooks/usePlanActions";
 import AppLayout from "@/layouts/AppLayout";
 import {
@@ -561,7 +562,15 @@ export default function PlanAndBillingPage() {
       queryKey: ["organization", organizationId]
     });
     queryClient.invalidateQueries({ queryKey: ["billing-summary"] });
+    // Cancelling stops the Store add-on and contact packs too.
+    queryClient.invalidateQueries({ queryKey: ["store-addon-offer"] });
+    queryClient.invalidateQueries({ queryKey: ["contact-pack-offer"] });
+    queryClient.invalidateQueries({ queryKey: ["billing-history"] });
+    queryClient.invalidateQueries({ queryKey: ["invoices"] });
   };
+  const contactPackOffer = useContactPackOffer({
+    enabled: Boolean(organizationId) && !isShopifyLinked(organization)
+  });
 
   // The status is checked when the page opens, so there's no Refresh
   // button: only for a workspace with a subscription to check.
@@ -644,6 +653,25 @@ export default function PlanAndBillingPage() {
     : pending && !pending.approved
       ? "change"
       : "plan";
+  // What else stops with the plan: only what this workspace has.
+  const renews = (kind: "store_addon" | "contact_packs") =>
+    payments.some((payment) =>
+      payment.items.some((item) => item.kind === kind)
+    );
+  const addon = organization?.storeAccess?.addon;
+  const hasStoreAddon =
+    renews("store_addon") ||
+    (addon?.source === "razorpay" &&
+      ["authenticated", "active", "past_due"].includes(addon.status));
+  const hasContactPacks =
+    renews("contact_packs") || (contactPackOffer.data?.data.renewing ?? 0) > 0;
+  const alsoStops = [
+    hasStoreAddon ? "the Store add-on" : "",
+    hasContactPacks ? "your contact packs" : ""
+  ].filter(Boolean);
+  const alsoStopsText = alsoStops.length
+    ? ` ${alsoStops.join(" and ").replace(/^./, (first) => first.toUpperCase())} ${hasContactPacks ? "stop" : "stops"} then too.`
+    : "";
   const cancelText = {
     trial: {
       link: "End trial",
@@ -662,7 +690,7 @@ export default function PlanAndBillingPage() {
     plan: {
       link: "Cancel plan",
       title: `Cancel ${plan.planName}?`,
-      body: `${plan.planName} keeps working until ${formatDate(organization?.subscriptionCurrentPeriodEnd)}, then stops. You can keep it any time before then.`,
+      body: `${plan.planName} keeps working until ${formatDate(organization?.subscriptionCurrentPeriodEnd)}, then stops.${alsoStopsText} You can keep it any time before then.`,
       confirm: "Cancel plan",
       keep: `Keep ${plan.planName}`
     }
@@ -685,6 +713,22 @@ export default function PlanAndBillingPage() {
           onKeepCurrent={planActions.keepCurrent}
           isBusy={planActions.isBusy}
         />
+
+        {summary.isError && hasPlan && (
+          <Section title="What you pay">
+            <p className="text-sm text-destructive">
+              What you pay couldn&apos;t be loaded.{" "}
+              <button
+                type="button"
+                className="cursor-pointer font-medium text-primary hover:underline disabled:opacity-60"
+                disabled={summary.isFetching}
+                onClick={() => summary.refetch()}
+              >
+                Try again
+              </button>
+            </p>
+          </Section>
+        )}
 
         {(payments.length > 0 || (hasPlan && !linked && !addonInPayments)) && (
           <Section

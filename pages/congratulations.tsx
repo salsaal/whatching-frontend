@@ -10,6 +10,7 @@ import {
   ReceiptText,
   Sparkles
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 
 import { syncBillingSubscription } from "@/client-api/functions/organizations";
@@ -33,6 +34,8 @@ import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 type LastCheckout = {
+  /** The workspace it was bought for. */
+  organizationId?: string;
   tier?: string;
   planName?: string;
   /** How often it's paid; missing on monthly-only checkouts. */
@@ -57,6 +60,12 @@ const MAX_AUTO_SYNC_RETRIES = 2;
 const AUTO_SYNC_RETRY_DELAY_MS = 3500;
 // An older checkout left in storage is not the one that brought us here.
 const LAST_CHECKOUT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// Outcomes that bought nothing: never worded as a purchase.
+const NO_CHANGE_OUTCOMES: ChangePlanOutcome[] = [
+  "already_on_plan",
+  "pending_change_canceled",
+  "scheduled_change_canceled"
+];
 
 export default function CongratulationsPage() {
   const router = useRouter();
@@ -67,6 +76,8 @@ export default function CongratulationsPage() {
     (state) => state.upsertOrganization
   );
   const [lastCheckout, setLastCheckout] = useState<LastCheckout | null>(null);
+  // Storage read once on landing (it holds nothing until then).
+  const [hasReadStorage, setHasReadStorage] = useState(false);
   const [autoRetryCount, setAutoRetryCount] = useState(0);
   const isTrial = router.query.trial === "1";
   const queryPlan = useMemo(
@@ -86,31 +97,52 @@ export default function CongratulationsPage() {
     if (typeof window === "undefined") return;
 
     const stored = window.localStorage.getItem(checkoutStorageKey);
-    if (!stored) return;
-
-    try {
-      const parsed = JSON.parse(stored) as LastCheckout;
-      const startedAt = parsed.startedAt
-        ? new Date(parsed.startedAt).getTime()
-        : NaN;
-      if (
-        Number.isFinite(startedAt) &&
-        Date.now() - startedAt < LAST_CHECKOUT_MAX_AGE_MS
-      ) {
-        setLastCheckout(parsed);
+    // Shown once: cleared as soon as it's read, so coming back here later
+    // (or from another workspace) doesn't show it again.
+    window.localStorage.removeItem(checkoutStorageKey);
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored) as LastCheckout;
+        const startedAt = parsed.startedAt
+          ? new Date(parsed.startedAt).getTime()
+          : NaN;
+        if (
+          Number.isFinite(startedAt) &&
+          Date.now() - startedAt < LAST_CHECKOUT_MAX_AGE_MS
+        ) {
+          setLastCheckout(parsed);
+        }
+      } catch {
+        // Unreadable: treated as no checkout.
       }
-    } catch {
-      window.localStorage.removeItem(checkoutStorageKey);
     }
+    setHasReadStorage(true);
   }, []);
+
+  // Only a checkout made for this workspace is shown (not a trial: that
+  // comes straight from the server's answer).
+  const isOwnCheckout = Boolean(
+    lastCheckout?.organizationId &&
+      lastCheckout.organizationId === activeOrganization?._id
+  );
+  const hasNothingToShow =
+    !isTrial &&
+    hasReadStorage &&
+    Boolean(activeOrganization?._id) &&
+    !isOwnCheckout;
+
+  useEffect(() => {
+    if (hasNothingToShow) router.replace("/settings/billing");
+  }, [hasNothingToShow, router]);
 
   useEffect(() => {
     if (!activeOrganization?._id || isTrial) return;
+    if (!isOwnCheckout) return;
     syncMutation.mutate();
     // Run once when landing here; further attempts are driven by the
     // auto-retry effect below and the manual "Check again" button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeOrganization?._id, isTrial]);
+  }, [activeOrganization?._id, isTrial, isOwnCheckout]);
 
   const canceledWithAccess =
     isSubscriptionCanceledWithAccess(activeOrganization);
@@ -139,7 +171,10 @@ export default function CongratulationsPage() {
       ? lastCheckout.outcome === "upgrade_pending"
       : !lastCheckout?.changed) &&
     activeOrganization?.planTier !== "pro";
-  const isDone = isActive || startsLater || Boolean(changeKind);
+  const isNoChange = Boolean(
+    lastCheckout?.outcome && NO_CHANGE_OUTCOMES.includes(lastCheckout.outcome)
+  );
+  const isDone = isActive || startsLater || Boolean(changeKind) || isNoChange;
 
   // The Razorpay webhook that flips subscriptionStatus to "active" can lag
   // a few seconds behind the redirect back here. Retry the sync a couple of
@@ -147,7 +182,7 @@ export default function CongratulationsPage() {
   // "syncing" until the user happens to find the Billing page's own sync
   // button.
   useEffect(() => {
-    if (isTrial || isDone || syncMutation.isPending) return;
+    if (isTrial || isDone || syncMutation.isPending || !isOwnCheckout) return;
     if (autoRetryCount >= MAX_AUTO_SYNC_RETRIES) return;
     if (!activeOrganization?._id) return;
 
@@ -163,11 +198,18 @@ export default function CongratulationsPage() {
 
     return () => window.clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRetryCount, isDone, isTrial, activeOrganization?._id]);
+  }, [autoRetryCount, isDone, isTrial, activeOrganization?._id, isOwnCheckout]);
+
+  // All the re-checks ran and the plan still isn't on.
+  const isUnconfirmed =
+    !isTrial &&
+    !isDone &&
+    !syncMutation.isPending &&
+    autoRetryCount >= MAX_AUTO_SYNC_RETRIES;
+  const isChecking = !isTrial && !isDone && !isUnconfirmed;
 
   const planName =
     queryPlan?.name || lastCheckout?.planName || activeOrganization?.planTier;
-  const wentThroughRazorpay = lastCheckout?.wentThroughRazorpay !== false;
   // "quarterly" or "yearly"; null for monthly (worded as before).
   const paidEvery =
     isBillingPeriod(lastCheckout?.period) && lastCheckout.period !== "monthly"
@@ -190,13 +232,17 @@ export default function CongratulationsPage() {
             ? isUpgradePending
               ? "Pro turns on as soon as the payment is confirmed."
               : `You're on Pro now. The difference for the rest of this billing ${paidEvery ? "period" : "month"} is charged with it.`
-            : wentThroughRazorpay
-              ? paidEvery && isActive && lastCheckout?.action === "subscribe"
-                ? `You're on ${planName || "your plan"}, paid ${paidEvery}.`
-                : "Payment received. We're confirming it; this usually takes a few seconds."
-              : lastCheckout?.outcomeMessage
+            : isNoChange
+              ? lastCheckout?.outcomeMessage
                 ? humanizeBillingMessage(lastCheckout.outcomeMessage)
-                : "Your plan request was processed. Whatching will keep syncing the subscription status.";
+                : "Nothing changed. Your plan stays as it is."
+              : isUnconfirmed
+                ? "We haven't had the confirmation yet. It can take a few minutes; Plan & billing shows your plan as soon as it's on."
+                : isChecking
+                  ? "We're confirming your payment; this usually takes a few seconds."
+                  : paidEvery && lastCheckout?.action === "subscribe"
+                    ? `You're on ${planName || "your plan"}, paid ${paidEvery}.`
+                    : `You're on ${planName || "your plan"}.`;
   const heading = isTrial
     ? "Free trial started"
     : startsLater
@@ -209,42 +255,69 @@ export default function CongratulationsPage() {
             ? isUpgradePending
               ? "Upgrade submitted"
               : "Plan upgraded"
-            : "Plan purchased";
+            : isNoChange
+              ? "Your plan is unchanged"
+              : isUnconfirmed
+                ? "We're confirming your payment"
+                : isChecking
+                  ? "Checking your payment"
+                  : "Plan purchased";
+  // Confetti only for something that went through.
+  const celebrate = isTrial || (isDone && !isNoChange);
   const statusLabel = isTrial
     ? "Free trial"
     : startsLater
       ? `Free trial, ${planName || "plan"} starts ${formatDate(startsAt)}`
       : getOrganizationStatusLabel(activeOrganization) || "Checking status";
 
+  if (!isTrial && !isOwnCheckout) {
+    // Waiting for the workspace, or on the way to Plan & billing.
+    return (
+      <AppLayout>
+        <div className="flex min-h-[calc(100vh-180px)] items-center justify-center">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
       <div className="relative mx-auto flex min-h-[calc(100vh-180px)] max-w-5xl items-center justify-center overflow-hidden rounded-lg bg-white p-6 shadow-xs">
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          {Array.from({ length: 24 }).map((_, index) => (
-            <span
-              key={index}
-              className={cn(
-                "absolute top-8 block size-2 rounded-full opacity-80",
-                index % 3 === 0
-                  ? "bg-primary"
-                  : index % 3 === 1
-                    ? "bg-amber-400"
-                    : "bg-sky-400"
-              )}
-              style={{
-                left: `${8 + ((index * 37) % 84)}%`,
-                animation: `checkout-confetti 1600ms ease-out ${index * 38}ms both`
-              }}
-            />
-          ))}
-        </div>
+        {celebrate && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {Array.from({ length: 24 }).map((_, index) => (
+              <span
+                key={index}
+                className={cn(
+                  "absolute top-8 block size-2 rounded-full opacity-80",
+                  index % 3 === 0
+                    ? "bg-primary"
+                    : index % 3 === 1
+                      ? "bg-amber-400"
+                      : "bg-sky-400"
+                )}
+                style={{
+                  left: `${8 + ((index * 37) % 84)}%`,
+                  animation: `checkout-confetti 1600ms ease-out ${index * 38}ms both`
+                }}
+              />
+            ))}
+          </div>
+        )}
 
         <div className="relative z-10 w-full max-w-2xl text-center">
           <div className="mx-auto flex size-16 items-center justify-center rounded-md bg-primary/10 text-primary">
             {isTrial ? (
               <Sparkles className="size-8" />
-            ) : (
+            ) : celebrate ? (
               <PartyPopper className="size-8" />
+            ) : isChecking ? (
+              <Loader2 className="size-8 animate-spin" />
+            ) : isNoChange ? (
+              <CheckCircle2 className="size-8" />
+            ) : (
+              <ReceiptText className="size-8" />
             )}
           </div>
 
@@ -314,7 +387,18 @@ export default function CongratulationsPage() {
             ) : null}
           </div>
 
-          {syncMutation.isError ? (
+          {isUnconfirmed ? (
+            <p className="mt-4 text-sm">
+              <Link
+                href="/settings/billing"
+                className="font-medium text-primary hover:underline"
+              >
+                See Plan &amp; billing
+              </Link>
+            </p>
+          ) : null}
+
+          {syncMutation.isError && !isUnconfirmed ? (
             <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
               Your payment was submitted. It can take a minute for your plan to
               switch on. Check Billing if it hasn&apos;t after that.

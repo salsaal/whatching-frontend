@@ -234,8 +234,13 @@ describe("the Plans page", () => {
     expect(screen.queryByRole("radiogroup")).toBe(null);
   });
 
-  it("opens on Yearly, even for a monthly plan, and shows each period's price", () => {
-    // The workspace pays monthly; the owner wants Yearly first (11 Dec).
+  it("opens on Yearly for a new buyer, and shows each period's price", () => {
+    // No plan paid yet: the owner wants Yearly first (11 Dec).
+    setOrganization({
+      planTier: "none",
+      subscriptionStatus: "none",
+      razorpaySubscriptionId: undefined
+    });
     renderPage(<PlansPage />);
     expect(
       screen
@@ -261,7 +266,39 @@ describe("the Plans page", () => {
     expect(screen.queryByText(YEARLY_BY_CARD)).toBe(null);
   });
 
+  it("opens a paying workspace on its own period, and marks its plan", () => {
+    renderPage(<PlansPage />);
+    expect(
+      screen
+        .getByRole("radio", { name: "Monthly" })
+        .getAttribute("aria-checked")
+    ).toBe("true");
+    expect(
+      screen.getAllByRole("button", { name: "Current plan" }).length
+    ).toBeGreaterThan(0);
+    // Another period: still "Your plan", with a way to pay it differently.
+    fireEvent.click(screen.getByRole("radio", { name: "Yearly, save 15%" }));
+    expect(screen.getByText("Your plan")).toBeTruthy();
+    expect(
+      screen.getAllByRole("link", { name: "Pay yearly" }).length
+    ).toBeGreaterThan(0);
+  });
+
+  it("opens the phone tabs on the workspace's own plan", () => {
+    renderPage(<PlansPage />);
+    expect(
+      screen
+        .getByRole("tab", { name: "Basic (yours)" })
+        .getAttribute("aria-selected")
+    ).toBe("true");
+  });
+
   it("says what quarterly and yearly save, as the smaller of the two plans", () => {
+    setOrganization({
+      planTier: "none",
+      subscriptionStatus: "none",
+      razorpaySubscriptionId: undefined
+    });
     renderPage(<PlansPage />);
     const switcher = screen.getByRole("radiogroup", {
       name: "How often to pay"
@@ -312,8 +349,7 @@ describe("the Plans page", () => {
     expect(screen.queryByRole("button", { name: "Keep my current plan" })).toBe(
       null
     );
-    // It opens on Yearly; the plan paid now is monthly.
-    fireEvent.click(screen.getByRole("radio", { name: "Monthly" }));
+    // It opens on the period paid now, monthly.
     expect(
       screen.getAllByRole("button", { name: "Current plan" }).length
     ).toBeGreaterThan(0);

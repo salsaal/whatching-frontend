@@ -267,9 +267,8 @@ function StatusLine({
 }) {
   return (
     <p className="text-sm text-muted-foreground">
-      {plan.key === "no_plan" ||
-      plan.key === "ended" ||
-      plan.key === "free_ended" ? (
+      {plan.key === "ended" || plan.key === "free_ended" ? null : plan.key ===
+        "no_plan" ? (
         "You don't have a plan yet."
       ) : (
         <>
@@ -299,7 +298,10 @@ export default function PlansPage() {
   const { hasUsedTrial } = useHasUsedFreeTrial();
   const { plans, isLoading, isError, refetch } = useBillingPlans();
   const planActions = usePlanActions();
-  const [phoneTier, setPhoneTier] = useState<"basic" | "pro">("pro");
+  // Null until picked: the phone tabs open on the workspace's own plan.
+  const [chosenPhoneTier, setPhoneTier] = useState<"basic" | "pro" | null>(
+    null
+  );
   const [chosenPeriod, setChosenPeriod] = useState<BillingPeriod | null>(null);
 
   if (!isMembershipLoading && !isOwner) {
@@ -355,23 +357,25 @@ export default function PlansPage() {
   const preferDirectSubscribe = trialUnavailable || hasUsedTrial;
   const periodEnd = formatDate(organization?.subscriptionCurrentPeriodEnd);
 
-  // How often to pay: the switch opens on Yearly (owner, 11 Dec), else on
-  // the workspace's own period. With monthly only, period stays "monthly"
-  // and nothing below changes.
+  // How often to pay: a plan paid now opens on its own period; a new buyer
+  // (no plan or a trial) opens on Yearly (owner, 11 Dec). With monthly only,
+  // period stays "monthly" and nothing below changes.
   const periods = offeredPeriods(plans);
   const hasSwitch = showsPeriodSwitch(plans, organization);
   const currentPeriod = periodOf(organization);
+  // A plan paid now has a period; a trial or no plan has none yet.
+  const paysNow = Boolean(organization?.razorpaySubscriptionId);
   const period: BillingPeriod = !hasSwitch
     ? "monthly"
     : chosenPeriod && periods.includes(chosenPeriod)
       ? chosenPeriod
-      : periods.includes("yearly")
-        ? "yearly"
-        : periods.includes(currentPeriod)
-          ? currentPeriod
-          : "monthly";
-  // A plan paid now has a period; a trial or no plan has none yet.
-  const paysNow = Boolean(organization?.razorpaySubscriptionId);
+      : paysNow && periods.includes(currentPeriod)
+        ? currentPeriod
+        : periods.includes("yearly")
+          ? "yearly"
+          : periods.includes(currentPeriod)
+            ? currentPeriod
+            : "monthly";
   const isSamePeriod = !hasSwitch || !paysNow || period === currentPeriod;
   const periodQuery = hasSwitch ? `&period=${period}` : "";
   const nextPeriod = waitingPeriodOf(organization);
@@ -544,6 +548,9 @@ export default function PlansPage() {
 
   const paid = plans.filter((plan) => !plan.byRequest);
   const enterprise = plans.find((plan) => plan.byRequest);
+  const phoneTier =
+    chosenPhoneTier ||
+    (currentTier === "basic" || currentTier === "pro" ? currentTier : "pro");
   const phonePlan = paid.find((plan) => plan.tier === phoneTier);
 
   return (
@@ -612,8 +619,8 @@ export default function PlansPage() {
                         plan,
                         period
                       );
-                      const isCurrent =
-                        plan.tier === currentTier && isSamePeriod;
+                      // "Your plan" whatever period is shown.
+                      const isCurrent = plan.tier === currentTier;
                       return (
                         <th
                           key={plan.tier}
@@ -675,9 +682,7 @@ export default function PlansPage() {
                           key={plan.tier}
                           className={cn(
                             "p-4 py-3",
-                            plan.tier === currentTier &&
-                              isSamePeriod &&
-                              "bg-primary/5"
+                            plan.tier === currentTier && "bg-primary/5"
                           )}
                         >
                           {row.value(plan)}
@@ -715,9 +720,7 @@ export default function PlansPage() {
                     )}
                   >
                     {plan.name}
-                    {plan.tier === currentTier && isSamePeriod
-                      ? " (yours)"
-                      : ""}
+                    {plan.tier === currentTier ? " (yours)" : ""}
                   </button>
                 ))}
               </div>

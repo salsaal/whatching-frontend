@@ -40,15 +40,25 @@ export function usePlanActions() {
     meta: { showToast: false },
     onSuccess: (res) => {
       upsertOrganization(res.data.organization);
+      const paymentUrl = res.data.paymentUrl;
+      // A new approval: a button in the message opens the page. Opening it
+      // here, after the request, would be stopped as a pop-up.
       toast.success(
         res.data.requiresAuthorization
           ? `Approve the new autopay so your plan carries on after ${formatDate(res.data.effectiveAt)}.`
-          : humanizeBillingMessage(res.message)
+          : humanizeBillingMessage(res.message),
+        paymentUrl
+          ? {
+              duration: 60_000,
+              action: {
+                label: "Open approval page",
+                onClick: () =>
+                  window.open(paymentUrl, "_blank", "noopener,noreferrer")
+              }
+            }
+          : undefined
       );
       refresh();
-      if (res.data.paymentUrl) {
-        window.open(res.data.paymentUrl, "_blank", "noopener,noreferrer");
-      }
     },
     onError: (error) =>
       toast.error(

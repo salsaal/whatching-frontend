@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AxiosError } from "axios";
 import { toast } from "sonner";
 
 import {
@@ -21,9 +22,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   emptyBillingProfile,
+  humanizeBillingMessage,
   indiaStates,
   validateBillingProfile
 } from "@/lib/billing";
+
+type FieldKey = keyof ReturnType<typeof validateBillingProfile>;
 
 const normalizeBillingProfile = (profile: BillingProfile): BillingProfile => ({
   legalName: profile.legalName.trim(),
@@ -48,6 +52,14 @@ export default function BillingProfileForm({
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState<BillingProfile>(emptyBillingProfile);
   const [touched, setTouched] = useState(false);
+  // A field's error shows once that field was left, or after a save try.
+  const [visited, setVisited] = useState<Partial<Record<FieldKey, boolean>>>(
+    {}
+  );
+  const [triedSave, setTriedSave] = useState(false);
+  const [result, setResult] = useState<
+    { kind: "saved" } | { kind: "error"; message: string } | null
+  >(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["billing-profile"],
@@ -70,21 +82,42 @@ export default function BillingProfileForm({
 
   const validation = validateBillingProfile(profile);
   const hasErrors = Object.values(validation).some(Boolean);
+  const errorFor = (key: FieldKey) =>
+    triedSave || visited[key] ? validation[key] : undefined;
+  const visit = (key: FieldKey) =>
+    setVisited((current) => ({ ...current, [key]: true }));
 
   const { mutate: saveProfile, isPending: isSaving } = useMutation({
     mutationFn: (payload: BillingProfile) => updateBillingProfile(payload),
     meta: { showToast: false },
     onSuccess: () => {
       toast.success("Invoice details saved.");
+      setResult({ kind: "saved" });
       setTouched(false);
       queryClient.invalidateQueries({ queryKey: ["billing-profile"] });
       queryClient.invalidateQueries({ queryKey: ["store-addon-offer"] });
       onSaved?.();
+    },
+    onError: (error) => {
+      const message = humanizeBillingMessage(
+        (error as AxiosError<{ message?: string }>).response?.data?.message ||
+          "Your invoice details couldn't be saved. Please try again."
+      );
+      setResult({ kind: "error", message });
+      toast.error(message);
     }
   });
 
+  const save = () => {
+    setTriedSave(true);
+    if (hasErrors) return;
+    setResult(null);
+    saveProfile(normalizeBillingProfile(profile));
+  };
+
   const updateField = (key: keyof BillingProfile, value: string) => {
     setTouched(true);
+    setResult(null);
     setProfile((current) => ({ ...current, [key]: value }));
   };
 
@@ -108,10 +141,11 @@ export default function BillingProfileForm({
             placeholder="Acme Private Limited"
             value={profile.legalName}
             onChange={(event) => updateField("legalName", event.target.value)}
-            aria-invalid={Boolean(validation.legalName)}
+            onBlur={() => visit("legalName")}
+            aria-invalid={Boolean(errorFor("legalName"))}
           />
-          {validation.legalName && (
-            <p className="text-xs text-destructive">{validation.legalName}</p>
+          {errorFor("legalName") && (
+            <p className="text-xs text-destructive">{errorFor("legalName")}</p>
           )}
         </div>
 
@@ -125,11 +159,12 @@ export default function BillingProfileForm({
             onChange={(event) =>
               updateField("billingEmail", event.target.value)
             }
-            aria-invalid={Boolean(validation.billingEmail)}
+            onBlur={() => visit("billingEmail")}
+            aria-invalid={Boolean(errorFor("billingEmail"))}
           />
-          {validation.billingEmail && (
+          {errorFor("billingEmail") && (
             <p className="text-xs text-destructive">
-              {validation.billingEmail}
+              {errorFor("billingEmail")}
             </p>
           )}
         </div>
@@ -138,9 +173,17 @@ export default function BillingProfileForm({
           <Label htmlFor="billing-state">State *</Label>
           <Select
             value={profile.state}
-            onValueChange={(value) => updateField("state", value)}
+            onValueChange={(value) => {
+              visit("state");
+              updateField("state", value);
+            }}
           >
-            <SelectTrigger id="billing-state" className="h-11 w-full">
+            <SelectTrigger
+              id="billing-state"
+              className="h-11 w-full"
+              onBlur={() => visit("state")}
+              aria-invalid={Boolean(errorFor("state"))}
+            >
               <SelectValue placeholder="Select state" />
             </SelectTrigger>
             <SelectContent className="max-h-72">
@@ -151,8 +194,8 @@ export default function BillingProfileForm({
               ))}
             </SelectContent>
           </Select>
-          {validation.state && (
-            <p className="text-xs text-destructive">{validation.state}</p>
+          {errorFor("state") && (
+            <p className="text-xs text-destructive">{errorFor("state")}</p>
           )}
         </div>
 
@@ -165,10 +208,11 @@ export default function BillingProfileForm({
             placeholder="560001"
             value={profile.pinCode}
             onChange={(event) => updateField("pinCode", event.target.value)}
-            aria-invalid={Boolean(validation.pinCode)}
+            onBlur={() => visit("pinCode")}
+            aria-invalid={Boolean(errorFor("pinCode"))}
           />
-          {validation.pinCode && (
-            <p className="text-xs text-destructive">{validation.pinCode}</p>
+          {errorFor("pinCode") && (
+            <p className="text-xs text-destructive">{errorFor("pinCode")}</p>
           )}
         </div>
 
@@ -180,10 +224,11 @@ export default function BillingProfileForm({
             className="max-h-[180px] min-h-24 resize-y overflow-y-auto"
             value={profile.address}
             onChange={(event) => updateField("address", event.target.value)}
-            aria-invalid={Boolean(validation.address)}
+            onBlur={() => visit("address")}
+            aria-invalid={Boolean(errorFor("address"))}
           />
-          {validation.address && (
-            <p className="text-xs text-destructive">{validation.address}</p>
+          {errorFor("address") && (
+            <p className="text-xs text-destructive">{errorFor("address")}</p>
           )}
         </div>
 
@@ -194,21 +239,41 @@ export default function BillingProfileForm({
             placeholder="29ABCDE1234F1Z5"
             value={profile.gstin || ""}
             onChange={(event) => updateField("gstin", event.target.value)}
-            aria-invalid={Boolean(validation.gstin)}
+            onBlur={() => visit("gstin")}
+            aria-invalid={Boolean(errorFor("gstin"))}
           />
-          {validation.gstin && (
-            <p className="text-xs text-destructive">{validation.gstin}</p>
+          {errorFor("gstin") && (
+            <p className="text-xs text-destructive">{errorFor("gstin")}</p>
           )}
         </div>
       </div>
 
-      <Button
-        type="button"
-        disabled={isSaving || (touched && hasErrors)}
-        onClick={() => saveProfile(normalizeBillingProfile(profile))}
-      >
-        {saveLabel}
-      </Button>
+      {result?.kind === "error" && (
+        <p role="alert" className="text-sm text-destructive">
+          {result.message}
+        </p>
+      )}
+      {triedSave && hasErrors && (
+        <p className="text-sm text-destructive">
+          Please fix the details marked above.
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          isLoading={isSaving}
+          disabled={isSaving}
+          onClick={save}
+        >
+          {saveLabel}
+        </Button>
+        {result?.kind === "saved" && (
+          <p role="status" className="text-sm text-primary">
+            Saved.
+          </p>
+        )}
+      </div>
     </div>
   );
 }
