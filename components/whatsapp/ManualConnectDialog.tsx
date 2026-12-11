@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -35,6 +35,16 @@ export default function ManualConnectDialog({
   const [phoneNumberId, setPhoneNumberId] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [coexistenceEnabled, setCoexistenceEnabled] = useState(false);
+
+  // The pasted token isn't kept once the dialog closes (Cancel, or after
+  // connecting); the rest is cleared too so the next number starts fresh.
+  useEffect(() => {
+    if (open) return;
+    setAccessToken("");
+    setWabaId("");
+    setPhoneNumberId("");
+    setCoexistenceEnabled(false);
+  }, [open]);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

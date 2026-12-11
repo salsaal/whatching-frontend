@@ -86,6 +86,7 @@ vi.mock("@/hooks/useCurrentMembership", () => ({
         : permission === "contacts:manage"
           ? access.contacts
           : true,
+    isOwner: access.numbers,
     isOwnerOrAdmin: access.numbers,
     isLoading: false,
     permissionSchema: null

@@ -10,6 +10,7 @@ import {
 } from "@/client-api/functions/organizations";
 import { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
 import { Button } from "@/components/ui/button";
+import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 export const PAYMENT_BLOCKED_CODE = "META_PAYMENT_BLOCKED";
@@ -32,6 +33,13 @@ export function PaymentBlockedCallout({
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   const [showDetails, setShowDetails] = useState(false);
   const recordId = number.id;
+  // Checking again sends a test message: owners and admins with numbers
+  // and templates access, as on the server.
+  const { can, isOwnerOrAdmin } = useCurrentMembership();
+  const canCheckAgain =
+    Boolean(isOwnerOrAdmin) &&
+    can("whatsapp_numbers:manage") &&
+    can("templates:manage");
 
   // Same key as the overview's broadcast-setup check, so they share a fetch.
   const readinessKey = ["whatsapp-outbound-readiness", recordId];
@@ -57,15 +65,15 @@ export function PaymentBlockedCallout({
     onSuccess: (response) => {
       toast.success(
         response.message ||
-          "Re-check started. We'll update this number once Meta confirms."
+          "Checking again. We'll update this number once WhatsApp confirms."
       );
     },
     onError: (error: AxiosError<{ code?: string }>) => {
       // Never surface Meta's raw text here; it's behind "Details".
       toast.error(
         error.response?.data?.code === PAYMENT_BLOCKED_CODE
-          ? "Still blocked. Add a payment method in Meta, then re-check."
-          : "Couldn't re-check this number. Try again in a moment."
+          ? "Still no payment method. Add one, then check again."
+          : "Couldn't check this number again. Try again in a moment."
       );
     },
     onSettled: async () => {
@@ -86,8 +94,8 @@ export function PaymentBlockedCallout({
           <div>
             <p className="text-sm font-semibold">Payment method needed</p>
             <p className="mt-0.5 text-xs leading-5">
-              Meta can&apos;t send messages from this number until a payment
-              method is assigned to its WhatsApp Business Account.
+              WhatsApp won&apos;t send messages from this number until a payment
+              method is added to its WhatsApp account.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -104,20 +112,22 @@ export function PaymentBlockedCallout({
                 </a>
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="outline"
-              className="bg-white"
-              disabled={isRechecking}
-              onClick={() => recheck()}
-            >
-              {isRechecking ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <RefreshCw className="size-4" />
-              )}
-              Re-check
-            </Button>
+            {canCheckAgain && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-white"
+                disabled={isRechecking}
+                onClick={() => recheck()}
+              >
+                {isRechecking ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-4" />
+                )}
+                Check again
+              </Button>
+            )}
           </div>
           {rawMessage && (
             <div>

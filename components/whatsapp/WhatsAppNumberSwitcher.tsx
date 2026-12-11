@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 export const ALL_WHATSAPP_NUMBERS = "all";
+/** The "Manage numbers" item: opens the numbers list, never a selection. */
+export const MANAGE_WHATSAPP_NUMBERS = "__manage__";
 
 export const isUsableWhatsAppNumber = (number: WhatsAppPhoneNumber) =>
   number.status === "active" && number.connectionStatus === "ready";
@@ -108,7 +110,7 @@ export function useWhatsAppNumberContext() {
 
 /** A number's name (Meta's verified name), else the number itself. */
 const numberName = (number: WhatsAppPhoneNumber) =>
-  number.verifiedName || number.displayPhoneNumber || number.phoneNumberId;
+  number.verifiedName || number.displayPhoneNumber || "WhatsApp number";
 
 /** Green when it can send, amber at medium quality, red when blocked. */
 const numberDot = (number: WhatsAppPhoneNumber) => {
@@ -164,6 +166,12 @@ export function WhatsAppNumberSwitcher({
     <Select
       value={currentValue}
       onValueChange={(nextValue) => {
+        // Radix Select items have no onSelect: "Manage numbers" arrives
+        // here and goes to the numbers list without changing the value.
+        if (nextValue === MANAGE_WHATSAPP_NUMBERS) {
+          void router.push("/overview#whatsapp-numbers");
+          return;
+        }
         if (onValueChange) onValueChange(nextValue);
         else setSelectedPhoneNumberId(nextValue);
       }}
@@ -229,13 +237,7 @@ export function WhatsAppNumberSwitcher({
         {showManage && (
           <>
             <SelectSeparator />
-            <SelectItem
-              value="__manage__"
-              onSelect={(event) => {
-                event.preventDefault();
-                router.push("/overview#whatsapp-numbers");
-              }}
-            >
+            <SelectItem value={MANAGE_WHATSAPP_NUMBERS}>
               <Settings2 className="size-4" />
               Manage numbers
             </SelectItem>

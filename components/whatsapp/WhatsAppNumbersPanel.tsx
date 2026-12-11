@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import {
+  AlertCircle,
   CheckCircle2,
   ExternalLink,
   Loader2,
@@ -57,12 +58,20 @@ import {
   FinishDisplayNameDialog
 } from "@/components/whatsapp/DisplayName";
 import { showsPhoneContactsImport } from "@/lib/phoneContactsImport";
+import { ReplaceNumberDialog } from "@/components/whatsapp/ReplaceNumberDialog";
+import {
+  connectionLabel,
+  numberStatusLabel,
+  numberSubtitle,
+  numberTitle
+} from "@/components/whatsapp/numberWords";
 
 // The backend's name for a flow nobody has named yet.
 const DEFAULT_FLOW_NAME = "Untitled Bot Canvas";
 
 const errorMessage = (error: AxiosError<{ message?: string }>) =>
-  error.response?.data?.message || "WhatsApp number action failed.";
+  error.response?.data?.message ||
+  "That didn't work. Please try again in a moment.";
 
 type Tone = "good" | "warn" | "bad" | "unknown";
 
@@ -128,10 +137,15 @@ export default function WhatsAppNumbersPanel({
   onReconnect?: () => void;
   addingNumber?: boolean;
 }) {
-  const { can, isOwnerOrAdmin } = useCurrentMembership();
-  // Owners and admins change and finish display names.
-  const canChangeNames =
-    Boolean(isOwnerOrAdmin) && can("whatsapp_numbers:manage");
+  const { can, isOwner, isOwnerOrAdmin } = useCurrentMembership();
+  // Each action only for the people the server lets use it: adding and
+  // connecting again is the owner's (Facebook's window); names and
+  // replacing are owners' and admins'; the rest needs numbers access.
+  const canManage = can("whatsapp_numbers:manage");
+  const canChangeNames = Boolean(isOwnerOrAdmin) && canManage;
+  const canReplace = canChangeNames;
+  const canConnect = Boolean(isOwner);
+  const [replacing, setReplacing] = useState<WhatsAppPhoneNumber | null>(null);
   const [nameDialog, setNameDialog] = useState<{
     kind: "change" | "finish";
     number: WhatsAppPhoneNumber;
@@ -152,7 +166,7 @@ export default function WhatsAppNumbersPanel({
     subscriptionStatus || ""
   );
   const queryKey = ["whatsapp-phone-numbers", organizationId];
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey,
     queryFn: getWhatsAppPhoneNumbers,
     enabled: Boolean(organizationId) && can("whatsapp_numbers:view"),
@@ -240,7 +254,10 @@ export default function WhatsAppNumbersPanel({
     mutationFn: replaceWhatsAppPhoneNumber,
     meta: { showToast: false },
     onSuccess: async () => {
-      toast.success("Number archived -- connect its replacement now.");
+      setReplacing(null);
+      toast.success(
+        "Number replaced. Now connect the new one with Add WhatsApp number."
+      );
       await refresh();
     },
     onError: mutationOptions.onError
@@ -289,20 +306,22 @@ export default function WhatsAppNumbersPanel({
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => syncMutation.mutate()}
-            disabled={syncMutation.isPending}
-          >
-            {syncMutation.isPending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <RefreshCw className="size-4" />
-            )}
-            Refresh numbers
-          </Button>
-          {summary?.remainingActiveSlots === 0 ? null : (
+          {canManage && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => syncMutation.mutate()}
+              disabled={syncMutation.isPending}
+            >
+              {syncMutation.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="size-4" />
+              )}
+              Refresh numbers
+            </Button>
+          )}
+          {canConnect && summary?.remainingActiveSlots !== 0 && (
             <Button size="sm" onClick={onAddNumber} disabled={addingNumber}>
               {addingNumber && <Loader2 className="size-4 animate-spin" />}
               Add WhatsApp number
@@ -324,7 +343,7 @@ export default function WhatsAppNumbersPanel({
                 {summary && summary.phoneNumbers.length > 1 && (
                   <span className="text-amber-800">
                     {" "}
-                    ({number.displayPhoneNumber || number.phoneNumberId})
+                    ({numberTitle(number)})
                   </span>
                 )}
               </p>
@@ -357,7 +376,9 @@ export default function WhatsAppNumbersPanel({
               <p className="min-w-0 flex-1 overflow-wrap-anywhere">
                 {line.text}
               </p>
-              {line.action?.kind === "reconnect" && onReconnect ? (
+              {line.action?.kind === "reconnect" &&
+              onReconnect &&
+              canConnect ? (
                 <Button
                   size="sm"
                   className="shrink-0 self-start sm:self-auto"
@@ -415,14 +436,14 @@ export default function WhatsAppNumbersPanel({
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                   <div className="max-w-full min-w-0 shrink-0">
                     <p className="truncate font-semibold">
-                      {number.displayPhoneNumber || number.phoneNumberId}
+                      {numberTitle(number)}
                     </p>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">
-                      {number.name?.current ||
-                        number.verifiedName ||
-                        number.businessAccountName ||
-                        number.phoneNumberId}
-                    </p>
+                    {numberSubtitle(number) &&
+                      numberSubtitle(number) !== numberTitle(number) && (
+                        <p className="mt-1 truncate text-xs text-muted-foreground">
+                          {numberSubtitle(number)}
+                        </p>
+                      )}
                     {nameReview && (
                       <p
                         className={cn(
@@ -501,9 +522,8 @@ export default function WhatsAppNumbersPanel({
                         variant={
                           number.status === "active" ? "default" : "secondary"
                         }
-                        className="capitalize"
                       >
-                        {number.status.replace("_", " ")}
+                        {numberStatusLabel(number.status)}
                       </Badge>
                     )}
                   </div>
@@ -517,7 +537,7 @@ export default function WhatsAppNumbersPanel({
                         ? "Unlinked"
                         : cantSend
                           ? "Receiving only"
-                          : titleCase(number.connectionStatus)
+                          : connectionLabel(number.connectionStatus)
                     }
                     tone={
                       isUnlinked
@@ -579,15 +599,20 @@ export default function WhatsAppNumbersPanel({
                   </div>
                 ) : null}
 
-                {isUnlinked && onReconnect && (
-                  <Button
-                    size="sm"
-                    className="mt-3 self-start"
-                    onClick={onReconnect}
-                  >
-                    Connect again
-                  </Button>
-                )}
+                {isUnlinked &&
+                  (onReconnect && canConnect ? (
+                    <Button
+                      size="sm"
+                      className="mt-3 self-start"
+                      onClick={onReconnect}
+                    >
+                      Connect again
+                    </Button>
+                  ) : (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      The workspace owner can connect it again.
+                    </p>
+                  ))}
 
                 {isAppNumber && !isUnlinked && (
                   <>
@@ -627,18 +652,20 @@ export default function WhatsAppNumbersPanel({
                         {number.name.cannotChangeText}
                       </span>
                     )}
-                  {!number.isDefault && number.status === "active" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isMutating}
-                      onClick={() => defaultMutation.mutate(number.id)}
-                    >
-                      <CheckCircle2 className="size-4" />
-                      Make default
-                    </Button>
-                  )}
-                  {number.status !== "active" ? (
+                  {canManage &&
+                    !number.isDefault &&
+                    number.status === "active" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isMutating}
+                        onClick={() => defaultMutation.mutate(number.id)}
+                      >
+                        <CheckCircle2 className="size-4" />
+                        Make default
+                      </Button>
+                    )}
+                  {!canManage ? null : number.status !== "active" ? (
                     <Button
                       size="sm"
                       variant="outline"
@@ -662,7 +689,7 @@ export default function WhatsAppNumbersPanel({
                     >
                       Deactivate
                     </Button>
-                  ) : summary.nextReplacementAllowedAt ? (
+                  ) : !canReplace ? null : summary.nextReplacementAllowedAt ? (
                     <span className="self-center text-xs text-muted-foreground">
                       Number replacement available{" "}
                       {formatDate(summary.nextReplacementAllowedAt)}
@@ -672,7 +699,7 @@ export default function WhatsAppNumbersPanel({
                       size="sm"
                       variant="outline"
                       disabled={isMutating}
-                      onClick={() => replaceMutation.mutate(number.id)}
+                      onClick={() => setReplacing(number)}
                     >
                       Replace number
                     </Button>
@@ -682,11 +709,40 @@ export default function WhatsAppNumbersPanel({
             );
           })}
         </div>
+      ) : isError && !summary ? (
+        <div
+          role="alert"
+          className="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground"
+        >
+          <p className="flex items-center gap-2">
+            <AlertCircle className="size-4 text-destructive" />
+            Couldn&apos;t load your WhatsApp numbers.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            isLoading={isRefetching}
+            onClick={() => void refetch()}
+          >
+            Try again
+          </Button>
+        </div>
       ) : (
         <div className="mt-5 rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
           No WhatsApp numbers have been connected to this workspace yet.
         </div>
       )}
+      <ReplaceNumberDialog
+        number={replacing}
+        isOnlyActive={
+          (summary?.phoneNumbers || []).filter(
+            (number) => number.status === "active"
+          ).length <= 1
+        }
+        isPending={replaceMutation.isPending}
+        onOpenChange={(open) => !open && setReplacing(null)}
+        onConfirm={() => replacing && replaceMutation.mutate(replacing.id)}
+      />
       <ChangeDisplayNameDialog
         number={nameDialog?.kind === "change" ? nameDialog.number : null}
         open={nameDialog?.kind === "change"}

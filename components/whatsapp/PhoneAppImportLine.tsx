@@ -9,6 +9,7 @@ import type {
   WhatsAppPhoneNumber
 } from "@/client-api/types/organizations.type";
 import { Button } from "@/components/ui/button";
+import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { formatCount } from "@/lib/displayFormat";
 
 const dayMonth = new Intl.DateTimeFormat("en-IN", {
@@ -49,7 +50,7 @@ export const phoneImportText = (state: PhoneContactsImportState) => {
       return `Couldn't start bringing in your phone contacts yet.${until ? ` We'll keep trying until ${until}.` : ""}`;
     }
     case "missed":
-      return "Meta only lets us bring in the contacts saved on your phone in the first 24 hours after connecting, and that time has passed. To try again, disconnect the number in the WhatsApp Business app (Settings > Account > Business Platform), then connect it again.";
+      return "WhatsApp only lets us bring in the contacts saved on your phone in the first 24 hours after connecting, and that time has passed. To try again, disconnect the number in the WhatsApp Business app (Settings > Account > Business Platform), then connect it again.";
     case "off":
       return "Off: contacts saved on your phone aren't brought in.";
     default:
@@ -68,6 +69,9 @@ export function PhoneAppImportLine({
 }) {
   const queryClient = useQueryClient();
   const state = number.phoneContactsImportState;
+  // Same access as the server asks for.
+  const { can } = useCurrentMembership();
+  const canTryNow = can("whatsapp_numbers:manage") && can("contacts:manage");
   const { mutate, isPending } = useMutation({
     mutationFn: () =>
       requestCoexistenceContactSync({ phoneNumberRecordId: number.id }),
@@ -95,7 +99,7 @@ export function PhoneAppImportLine({
         {busy && <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin" />}
         <span>{text}</span>
       </p>
-      {state.status === "retrying" && state.canStart && (
+      {state.status === "retrying" && state.canStart && canTryNow && (
         <Button
           size="sm"
           variant="outline"

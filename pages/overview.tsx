@@ -35,6 +35,10 @@ import {
 import { ConnectNumberChooser } from "@/components/whatsapp/ConnectNumberChooser";
 import { signupFeatureExtras } from "@/lib/embeddedSignup";
 import ManualConnectDialog from "@/components/whatsapp/ManualConnectDialog";
+import {
+  CONNECT_WORDS,
+  readinessLabel
+} from "@/components/whatsapp/numberWords";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -183,6 +187,9 @@ export default function OverviewPage() {
   const [lastSignupError, setLastSignupError] = useState("");
   const [isManualConnectOpen, setIsManualConnectOpen] = useState(false);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
+  // Read by the Facebook window's callbacks, which outlive a render.
+  const isChooserOpenRef = useRef(false);
+  isChooserOpenRef.current = isChooserOpen;
   const [isAdvancedConnectOpen, setIsAdvancedConnectOpen] = useState(false);
   const pendingAuthResponseRef = useRef<FacebookAuthResponse | null>(null);
   const signupSessionRef = useRef<EmbeddedSignupSession | null>(null);
@@ -202,8 +209,14 @@ export default function OverviewPage() {
     activeOrganization?.metaConfig?.status === "ready";
   // Overview is open to every member, so each widget's request is gated by
   // its own permission and the widget is hidden instead of 403ing.
-  const { isOwner, can } = useCurrentMembership();
+  const { isOwner, isOwnerOrAdmin, can } = useCurrentMembership();
   const canViewNumbers = can("whatsapp_numbers:view");
+  // Sending the test message: owners and admins with numbers and
+  // templates access, as on the server.
+  const canSendTest =
+    Boolean(isOwnerOrAdmin) &&
+    can("whatsapp_numbers:manage") &&
+    can("templates:manage");
   const canViewCampaigns = can("contacts:view");
   const canSyncIntegration = can("integrations:manage");
   const { data: phoneNumbersData } = useQuery({
@@ -296,14 +309,14 @@ export default function OverviewPage() {
       onSuccess: async (response) => {
         toast.success(
           response.message ||
-            "Broadcast verification started. Waiting for Meta's delivery status."
+            "Test message sent. Broadcasts turn on once WhatsApp confirms it was delivered."
         );
         await refetchReadiness();
       },
       onError: (error: AxiosError<{ message?: string }>) => {
         toast.error(
           error.response?.data?.message ||
-            "Broadcast verification could not be started."
+            "Couldn't send the test message. Please try again in a moment."
         );
       }
     });
@@ -336,6 +349,20 @@ export default function OverviewPage() {
     void queryClient.invalidateQueries({ queryKey: ["billing-summary"] });
     void queryClient.invalidateQueries({ queryKey: ["billing-usage"] });
     void queryClient.invalidateQueries({ queryKey: ["ai-token-usage"] });
+  };
+
+  // A problem while connecting through the Facebook window: in the chooser
+  // when it's open, else a toast (the setup card that also shows it is
+  // hidden once WhatsApp is set up, e.g. when adding a second number).
+  const reportConnectProblem = useCallback((message: string) => {
+    setLastSignupError(message);
+    if (!isChooserOpenRef.current) toast.error(message);
+  }, []);
+
+  // An earlier problem isn't shown again when the chooser opens.
+  const openChooser = () => {
+    setLastSignupError("");
+    setIsChooserOpen(true);
   };
 
   const { mutate: connectMetaMutate, isPending: isConnectingMeta } =
@@ -395,20 +422,19 @@ export default function OverviewPage() {
             });
             toast.info(
               verification.message ||
-                "Broadcast verification is waiting for Meta's delivery status."
+                "Test message sent. Broadcasts turn on once WhatsApp confirms it was delivered."
             );
           }
         } catch {
           toast.warning(
-            "The number is connected, but broadcast verification could not start yet. Add the payment method and retry from Broadcasts."
+            "The number is connected, but the test message couldn't be sent yet. Add a payment method, then send the test from Broadcast setup on Overview."
           );
         }
       },
       onError: (error: AxiosError<{ message?: string }>) => {
         pendingAuthResponseRef.current = null;
-        toast.error(
-          error.response?.data?.message ||
-            "Meta integration could not be connected."
+        reportConnectProblem(
+          error.response?.data?.message || CONNECT_WORDS.failed
         );
       },
       onSettled: () => {
@@ -449,10 +475,7 @@ export default function OverviewPage() {
         ]);
       },
       onError: (error: AxiosError<{ message?: string }>) => {
-        toast.error(
-          error.response?.data?.message ||
-            "WhatsApp number could not be connected."
-        );
+        toast.error(error.response?.data?.message || CONNECT_WORDS.failed);
       }
     });
 
@@ -464,16 +487,14 @@ export default function OverviewPage() {
       if (!session || !authResponse || isConnectingRef.current) return;
 
       if (!session.phoneNumberId) {
-        setLastSignupError(
-          "Meta didn't send the phone number for this WhatsApp account. Please try connecting again."
-        );
+        reportConnectProblem(CONNECT_WORDS.noPhoneNumber);
         return;
       }
 
       const code = authResponse.code?.trim();
 
       if (!code) {
-        setLastSignupError("Meta did not return an authorization code.");
+        reportConnectProblem(CONNECT_WORDS.notFinished);
         return;
       }
 
@@ -497,7 +518,7 @@ export default function OverviewPage() {
         coexistenceEnabled: session.coexistenceEnabled
       });
     },
-    [connectMetaMutate]
+    [connectMetaMutate, reportConnectProblem]
   );
 
   const aiTokenUsage = aiTokenUsageData?.data.usage;
@@ -627,30 +648,30 @@ export default function OverviewPage() {
         signupSessionRef.current = session;
         tryConnectMeta(session, pendingAuthResponseRef.current);
       } catch {
-        setLastSignupError("Unable to read Meta embedded signup response.");
+        reportConnectProblem(CONNECT_WORDS.unreadable);
       }
     };
 
     window.addEventListener("message", handleEmbeddedSignupMessage);
     return () =>
       window.removeEventListener("message", handleEmbeddedSignupMessage);
-  }, [tryConnectMeta]);
+  }, [reportConnectProblem, tryConnectMeta]);
 
   // The number on the WhatsApp Business app, or a new number: picked in
   // the chooser first. Embedded Signup v4 turns the app option on with
   // featureType; v5 has it on by default and turns it off with features.
+  // Returns whether the window opened, so the chooser stays open (with
+  // the reason) when it didn't.
   const startEmbeddedSignup = useCallback(
     (withBusinessApp: boolean) => {
       if (!metaAppId || !metaConfigId) {
-        setLastSignupError(
-          "Meta app id or embedded signup configuration id is missing."
-        );
-        return;
+        reportConnectProblem(CONNECT_WORDS.notAvailable);
+        return false;
       }
 
       if (!window.FB || !isFacebookSdkReady) {
-        setLastSignupError("Meta SDK is still loading. Try again in a moment.");
-        return;
+        reportConnectProblem(CONNECT_WORDS.stillLoading);
+        return false;
       }
 
       setLastSignupError("");
@@ -662,9 +683,8 @@ export default function OverviewPage() {
       window.FB.login(
         (response) => {
           if (!response.authResponse) {
-            setLastSignupError(
-              "Meta signup was closed before authorization completed."
-            );
+            // Usually the person closed the window: not an error.
+            toast.info(CONNECT_WORDS.closed);
             return;
           }
 
@@ -683,8 +703,15 @@ export default function OverviewPage() {
           }
         }
       );
+      return true;
     },
-    [isFacebookSdkReady, metaAppId, metaConfigId, tryConnectMeta]
+    [
+      isFacebookSdkReady,
+      metaAppId,
+      metaConfigId,
+      reportConnectProblem,
+      tryConnectMeta
+    ]
   );
 
   useEffect(() => {
@@ -832,8 +859,7 @@ export default function OverviewPage() {
                 </div>
                 {signupSession && !isMetaReady && (
                   <div className="rounded-sm bg-white p-3 text-xs text-muted-foreground">
-                    WhatsApp account and phone number received. Waiting for
-                    authorization to finish.
+                    Number received. Finishing the connection…
                   </div>
                 )}
               </div>
@@ -865,7 +891,7 @@ export default function OverviewPage() {
                             document
                               .getElementById("whatsapp-numbers")
                               ?.scrollIntoView({ behavior: "smooth" })
-                        : () => setIsChooserOpen(true)
+                        : openChooser
                     }
                   >
                     {isConnectingMeta ? (
@@ -936,16 +962,12 @@ export default function OverviewPage() {
                 <p className="mt-2 text-sm text-muted-foreground">
                   {readinessData?.data.blocker?.message ||
                     readiness?.failureMessage ||
-                    "Verify one paid business message before broadcasts are enabled. The test costs approximately ₹0.115."}
+                    "Broadcasts turn on once one test message from your number is delivered. It costs about ₹0.115."}
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Status:{" "}
                   {isReadinessLoading
-                    ? "checking"
-                    : String(readiness?.status || "not tested").replace(
-                        /_/g,
-                        " "
-                      )}
+                    ? "Checking…"
+                    : readinessLabel(readiness?.status)}
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -962,7 +984,7 @@ export default function OverviewPage() {
                     </a>
                   </Button>
                 )}
-                {readiness?.status !== "testing" && (
+                {canSendTest && readiness?.status !== "testing" && (
                   <Button
                     disabled={isTestingReadiness}
                     onClick={() => runReadinessTest()}
@@ -973,8 +995,8 @@ export default function OverviewPage() {
                       <RefreshCw className="size-4" />
                     )}
                     {readiness?.status === "template_pending"
-                      ? "Check approval and continue"
-                      : "Verify broadcasts"}
+                      ? "Check again"
+                      : "Send test message"}
                   </Button>
                 )}
               </div>
@@ -983,7 +1005,7 @@ export default function OverviewPage() {
         )}
         {canViewNumbers && (
           <WhatsAppNumbersPanel
-            onAddNumber={() => setIsChooserOpen(true)}
+            onAddNumber={openChooser}
             onReconnect={() => startEmbeddedSignup(true)}
             addingNumber={isConnectingMeta}
           />
@@ -996,26 +1018,22 @@ export default function OverviewPage() {
           </DialogHeader>
           <div className="space-y-3 text-sm leading-6 text-muted-foreground">
             <p>
-              Your number is connected. Whatching creates a one-time system
-              template and sends it to the configured test recipient. It costs
-              approximately ₹0.115.
+              Your number is connected. To turn on broadcasts, Whatching sends
+              one test message from it. It costs about ₹0.115.
             </p>
             <div className="rounded-sm bg-muted/60 p-3">
-              <p className="font-medium capitalize text-foreground">
+              <p className="font-medium text-foreground">
                 {isReadinessLoading
                   ? "Checking broadcast setup"
                   : canStartBroadcast
                     ? "Broadcasts are ready"
-                    : String(readiness?.status || "not tested").replace(
-                        /_/g,
-                        " "
-                      )}
+                    : readinessLabel(readiness?.status)}
               </p>
               {!canStartBroadcast && (
                 <p className="mt-1 text-xs leading-5">
                   {readinessData?.data.blocker?.message ||
                     readiness?.failureMessage ||
-                    "Add the payment method, then run verification. Broadcast creation unlocks after Meta confirms the test message."}
+                    "Add a payment method. Broadcasts turn on once WhatsApp confirms the test message was delivered."}
                 </p>
               )}
             </div>
@@ -1066,8 +1084,12 @@ export default function OverviewPage() {
         isStarting={isConnectingMeta}
         error={isChooserOpen ? lastSignupError : undefined}
         onChoose={(withBusinessApp) => {
-          setIsChooserOpen(false);
-          startEmbeddedSignup(withBusinessApp);
+          // When the window can't open, the chooser stays open with the
+          // reason; once it opens, later problems show as toasts.
+          if (startEmbeddedSignup(withBusinessApp)) {
+            isChooserOpenRef.current = false;
+            setIsChooserOpen(false);
+          }
         }}
       />
 
