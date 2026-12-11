@@ -64,6 +64,17 @@ import { formatWhen } from "@/lib/displayFormat";
 
 type SourceFormType = "text" | "faq" | "file";
 
+export const KNOWLEDGE_POLL_MS = 5000;
+
+export const hasSourceInProgress = (
+  sources?: Pick<KnowledgeSource, "status">[]
+) =>
+  Boolean(
+    sources?.some(
+      (source) => source.status === "pending" || source.status === "processing"
+    )
+  );
+
 const emptyFaqEntry = () => ({ question: "", answer: "" });
 
 const formatDate = (value?: string) => formatWhen(value);
@@ -92,10 +103,17 @@ export function KnowledgeBaseSection({
     useState<KnowledgeSource | null>(null);
   const [isAddSourceOpen, setIsAddSourceOpen] = useState(false);
 
-  const { data, refetch, isLoading } = useQuery({
+  const { data, refetch, isLoading, isError } = useQuery({
     queryKey: ["bot-knowledge-sources", activeOrganization?._id],
     queryFn: listKnowledgeSources,
-    enabled: Boolean(activeOrganization?._id)
+    enabled: Boolean(activeOrganization?._id),
+    meta: { showToast: false },
+    // Keep checking while a source is still being read, so it turns ready
+    // (or failed) without a page reload.
+    refetchInterval: (query) =>
+      hasSourceInProgress(query.state.data?.data?.sources)
+        ? KNOWLEDGE_POLL_MS
+        : false
   });
 
   const sources = data?.data?.sources || [];
@@ -290,6 +308,23 @@ export function KnowledgeBaseSection({
       <div className="min-w-0 space-y-3">
         {isLoading ? (
           <ListLoadingSkeleton rows={5} />
+        ) : isError && !sources.length ? (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center">
+            <p className="font-heading text-base font-semibold">
+              We couldn&apos;t load your knowledge sources
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Check your connection and try again.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-4"
+              onClick={() => refetch()}
+            >
+              Try again
+            </Button>
+          </div>
         ) : sources.length ? (
           sources.map((source) => {
             const Icon = sourceIcon(source.type);

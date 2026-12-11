@@ -1,4 +1,5 @@
 import type { MessageTemplate } from "@/client-api/types/templates.type";
+import { templateRejection } from "@/lib/templateRejection";
 
 /** The template "Set up login codes" makes (backend LOGIN_CODE_TEMPLATE_NAME). */
 export const LOGIN_CODE_TEMPLATE_NAME = "whatching_login_code";
@@ -44,4 +45,21 @@ export const loginCodeState = (
     return "paused";
   }
   return "rejected";
+};
+
+/** Why WhatsApp rejected the login-code template, in plain words, if known. */
+export const loginCodeRejectionReason = (
+  templates: Pick<
+    MessageTemplate,
+    "name" | "status" | "source" | "rejectionReason" | "rejectionInfo"
+  >[]
+): string | null => {
+  for (const template of templates) {
+    if (template.name !== LOGIN_CODE_TEMPLATE_NAME) continue;
+    if (String(template.status || "").toUpperCase() !== "REJECTED") continue;
+    const view = templateRejection(template);
+    const reason = view?.reason || view?.recommendation;
+    if (reason) return reason;
+  }
+  return null;
 };

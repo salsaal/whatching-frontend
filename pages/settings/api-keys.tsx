@@ -60,7 +60,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
-import { LOGIN_CODE_LABELS, loginCodeState } from "@/lib/apiKeys";
+import {
+  LOGIN_CODE_LABELS,
+  loginCodeRejectionReason,
+  loginCodeState
+} from "@/lib/apiKeys";
 import { formatDate, formatWhen } from "@/lib/displayFormat";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -89,7 +93,10 @@ function ApiKeysContent() {
     queryFn: () => getAllTemplates(),
     enabled: Boolean(orgId) && enabledForPlan === true
   });
-  const loginCodes = loginCodeState(templatesQuery.data?.data?.templates || []);
+  const loginTemplates = templatesQuery.data?.data?.templates || [];
+  const loginCodes = loginCodeState(loginTemplates);
+  const rejectionReason =
+    loginCodes === "rejected" ? loginCodeRejectionReason(loginTemplates) : null;
 
   const [newKeyOpen, setNewKeyOpen] = useState(false);
   const [name, setName] = useState("");
@@ -193,148 +200,161 @@ function ApiKeysContent() {
           <Skeleton className="h-5 w-1/3" />
           <Skeleton className="h-5 w-2/3" />
         </section>
-      ) : !enabledForPlan ? (
-        <section className="rounded-lg bg-white p-5 text-sm shadow-xs">
-          <p className="font-medium">The API is part of the Pro plan</p>
-          <p className="mt-1 text-muted-foreground">
-            Upgrade to make keys and send messages from your own systems.
-          </p>
-          <Button asChild className="mt-4">
-            <PlansLink>Upgrade</PlansLink>
-          </Button>
-        </section>
       ) : (
         <>
-          <section className="overflow-hidden rounded-lg bg-white shadow-xs">
-            {keys.length ? (
-              <ul className="divide-y">
-                {keys.map((key) => (
-                  <li
-                    key={key.id}
-                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="truncate font-medium">{key.name}</p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {key.prefix}…
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Made by {key.createdBy?.name || "a former member"} on{" "}
-                        {formatDate(key.createdAt)} ·{" "}
-                        {key.lastUsedAt
-                          ? `Last used ${formatWhen(key.lastUsedAt)}`
-                          : "Never used"}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="shrink-0 text-destructive hover:text-destructive"
-                      onClick={() => setDeleting(key)}
+          {!enabledForPlan && (
+            <section className="rounded-lg bg-white p-5 text-sm shadow-xs">
+              <p className="font-medium">The API is part of the Pro plan</p>
+              <p className="mt-1 text-muted-foreground">
+                {keys.length
+                  ? "Your keys below don't work on your current plan. Upgrade to use them again, or delete the ones you no longer need."
+                  : "Upgrade to make keys and send messages from your own systems."}
+              </p>
+              <Button asChild className="mt-4">
+                <PlansLink>Upgrade</PlansLink>
+              </Button>
+            </section>
+          )}
+          {(enabledForPlan || keys.length > 0) && (
+            <section className="overflow-hidden rounded-lg bg-white shadow-xs">
+              {keys.length ? (
+                <ul className="divide-y">
+                  {keys.map((key) => (
+                    <li
+                      key={key.id}
+                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <Trash2 className="size-4" />
-                      Delete
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="p-6 text-center text-sm">
-                <p className="font-medium">No keys yet</p>
-                <p className="mt-1 text-muted-foreground">
-                  Make one for each website or system, so you can delete one
-                  without stopping the others.
-                </p>
-                <Button
-                  type="button"
-                  className="mt-4"
-                  onClick={() => setNewKeyOpen(true)}
-                >
-                  <Plus className="size-4" />
-                  New key
-                </Button>
-              </div>
-            )}
-            <p className="border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
-              A key works with the access of the person who made it. If they
-              leave the workspace, it stops working.
-            </p>
-          </section>
-
-          <section className="flex flex-col gap-4 rounded-lg bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
-              <div className="text-sm">
-                <p className="font-medium">Login codes</p>
-                <p className="mt-0.5 text-muted-foreground">
-                  Lets your website or app send one-time login codes on WhatsApp
-                  through the API.
-                </p>
-                <p className="mt-1.5 text-xs">
-                  {templatesQuery.isLoading ? (
-                    <span className="text-muted-foreground">Checking…</span>
-                  ) : (
-                    <span
-                      className={
-                        loginCodes === "ready"
-                          ? "font-medium text-emerald-700"
-                          : loginCodes === "rejected" || loginCodes === "paused"
-                            ? "font-medium text-destructive"
-                            : "text-muted-foreground"
-                      }
-                    >
-                      {LOGIN_CODE_LABELS[loginCodes]}
-                    </span>
-                  )}
-                  {(loginCodes === "rejected" || loginCodes === "paused") && (
-                    <>
-                      {" · "}
-                      <Link
-                        href="/settings/help"
-                        className="underline-offset-2 hover:underline"
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate font-medium">{key.name}</p>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {key.prefix}…
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Made by {key.createdBy?.name || "a former member"} on{" "}
+                          {formatDate(key.createdAt)} ·{" "}
+                          {key.lastUsedAt
+                            ? `Last used ${formatWhen(key.lastUsedAt)}`
+                            : "Never used"}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0 text-destructive hover:text-destructive"
+                        onClick={() => setDeleting(key)}
                       >
-                        Ask us for help
-                      </Link>
-                    </>
-                  )}
-                </p>
-              </div>
-            </div>
-            {loginCodes === "none" && !templatesQuery.isLoading && (
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <Select
-                  value={codeMinutes}
-                  onValueChange={setCodeMinutes}
-                  disabled={isSettingUp}
-                >
-                  <SelectTrigger
-                    className="w-[9.5rem]"
-                    aria-label="How long a code works"
+                        <Trash2 className="size-4" />
+                        Delete
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="p-6 text-center text-sm">
+                  <p className="font-medium">No keys yet</p>
+                  <p className="mt-1 text-muted-foreground">
+                    Make one for each website or system, so you can delete one
+                    without stopping the others.
+                  </p>
+                  <Button
+                    type="button"
+                    className="mt-4"
+                    onClick={() => setNewKeyOpen(true)}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LOGIN_CODE_MINUTES.map((minutes) => (
-                      <SelectItem key={minutes} value={String(minutes)}>
-                        Works {minutes} min
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="shrink-0"
-                  disabled={isSettingUp}
-                  onClick={() => setUpLoginCodes(Number(codeMinutes))}
-                >
-                  {isSettingUp && <Loader2 className="size-4 animate-spin" />}
-                  Set up login codes
-                </Button>
+                    <Plus className="size-4" />
+                    New key
+                  </Button>
+                </div>
+              )}
+              <p className="border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
+                A key works with the access of the person who made it. If they
+                leave the workspace, it stops working.
+              </p>
+            </section>
+          )}
+
+          {enabledForPlan && (
+            <section className="flex flex-col gap-4 rounded-lg bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
+                <div className="text-sm">
+                  <p className="font-medium">Login codes</p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    Lets your website or app send one-time login codes on
+                    WhatsApp through the API.
+                  </p>
+                  <p className="mt-1.5 text-xs">
+                    {templatesQuery.isLoading ? (
+                      <span className="text-muted-foreground">Checking…</span>
+                    ) : (
+                      <span
+                        className={
+                          loginCodes === "ready"
+                            ? "font-medium text-emerald-700"
+                            : loginCodes === "rejected" ||
+                                loginCodes === "paused"
+                              ? "font-medium text-destructive"
+                              : "text-muted-foreground"
+                        }
+                      >
+                        {LOGIN_CODE_LABELS[loginCodes]}
+                      </span>
+                    )}
+                    {(loginCodes === "rejected" || loginCodes === "paused") && (
+                      <>
+                        {" · "}
+                        <Link
+                          href="/settings/help"
+                          className="underline-offset-2 hover:underline"
+                        >
+                          Ask us for help
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                  {rejectionReason && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {rejectionReason}
+                    </p>
+                  )}
+                </div>
               </div>
-            )}
-          </section>
+              {loginCodes === "none" && !templatesQuery.isLoading && (
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <Select
+                    value={codeMinutes}
+                    onValueChange={setCodeMinutes}
+                    disabled={isSettingUp}
+                  >
+                    <SelectTrigger
+                      className="w-[9.5rem]"
+                      aria-label="How long a code works"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LOGIN_CODE_MINUTES.map((minutes) => (
+                        <SelectItem key={minutes} value={String(minutes)}>
+                          Works {minutes} min
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0"
+                    disabled={isSettingUp}
+                    onClick={() => setUpLoginCodes(Number(codeMinutes))}
+                  >
+                    {isSettingUp && <Loader2 className="size-4 animate-spin" />}
+                    Set up login codes
+                  </Button>
+                </div>
+              )}
+            </section>
+          )}
 
           {DEVELOPER_GUIDE_URL && (
             <a

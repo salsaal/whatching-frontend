@@ -20,6 +20,7 @@ import {
 import {
   SupportRequest,
   SupportRequestCategory,
+  SupportRequestStatus,
   SupportRequestPriority
 } from "@/client-api/types/organizations.type";
 import { Badge } from "@/components/ui/badge";
@@ -42,14 +43,20 @@ import AppLayout from "@/layouts/AppLayout";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const categories: Array<{ value: SupportRequestCategory; label: string }> = [
-  { value: "technical", label: "Technical issue" },
-  { value: "integration", label: "Integration" },
-  { value: "billing", label: "Billing" },
-  { value: "contact_sync", label: "Contact sync" },
-  { value: "plan_limit", label: "Plan limit" },
-  { value: "data_recovery", label: "Data recovery" },
-  { value: "other", label: "Other" }
+  { value: "technical", label: "Something isn't working" },
+  { value: "integration", label: "Connecting WhatsApp, Instagram or a store" },
+  { value: "billing", label: "Billing and payments" },
+  { value: "contact_sync", label: "Importing or updating contacts" },
+  { value: "plan_limit", label: "I've reached a plan limit" },
+  { value: "data_recovery", label: "Getting back deleted data" },
+  { value: "other", label: "Something else" }
 ];
+const statusLabels: Record<SupportRequestStatus, string> = {
+  open: "Sent",
+  in_review: "We're looking into it",
+  resolved: "Resolved",
+  archived: "Closed"
+};
 // Customers describe the impact; the team reads it as a priority. Asking
 // "how urgent?" gets "Urgent" from almost everyone.
 const impactOptions: Array<{ value: SupportRequestPriority; label: string }> = [
@@ -79,6 +86,7 @@ export default function HelpPage() {
   const {
     data,
     isLoading,
+    isError,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
@@ -326,6 +334,21 @@ export default function HelpPage() {
                 Array.from({ length: 3 }).map((_, index) => (
                   <Skeleton key={index} className="h-20" />
                 ))
+              ) : isError && !requests.length ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-6 text-center">
+                  <p className="text-sm font-medium">
+                    We couldn&apos;t load your requests.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => refetch()}
+                  >
+                    Try again
+                  </Button>
+                </div>
               ) : requests.length ? (
                 requests.map((request) => (
                   <div key={request._id} className="rounded-md border p-3">
@@ -333,8 +356,9 @@ export default function HelpPage() {
                       <p className="line-clamp-2 text-sm font-medium">
                         {request.subject}
                       </p>
-                      <Badge variant="outline" className="shrink-0 capitalize">
-                        {request.status.replace("_", " ")}
+                      <Badge variant="outline" className="shrink-0">
+                        {statusLabels[request.status] ||
+                          request.status.replace("_", " ")}
                       </Badge>
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">

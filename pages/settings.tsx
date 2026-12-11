@@ -3,19 +3,23 @@
 import {
   ChevronRight,
   CreditCard,
+  Instagram,
   KeyRound,
   LifeBuoy,
   Loader2,
+  Phone,
   Settings,
   SlidersHorizontal,
+  Store,
   Trash2,
+  UserRound,
   UsersRound,
   Zap
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { toast } from "sonner";
 
@@ -38,6 +42,7 @@ import AppLayout from "@/layouts/AppLayout";
 import { shopifyCancelledOnDelete } from "@/lib/shopifyBilling";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
+import { useStore } from "@/hooks/useStore";
 
 const settingsLinks: Array<{
   href: string;
@@ -48,6 +53,8 @@ const settingsLinks: Array<{
   /** Owners and admins, not agents. */
   ownerOrAdminOnly?: boolean;
   permission?: string;
+  /** Shown only when the store backend answers (as in the sidebar). */
+  needsStore?: boolean;
 }> = [
   {
     href: "/settings/general",
@@ -55,6 +62,29 @@ const settingsLinks: Array<{
     description: "Business name and timezone.",
     icon: SlidersHorizontal,
     ownerOnly: false
+  },
+  {
+    href: "/overview#whatsapp-numbers",
+    title: "WhatsApp numbers",
+    description: "Connect, rename and choose the default number.",
+    icon: Phone,
+    ownerOnly: false,
+    permission: "whatsapp_numbers:view"
+  },
+  {
+    href: "/instagram",
+    title: "Instagram",
+    description: "Connect your Instagram account and its replies.",
+    icon: Instagram,
+    ownerOnly: false
+  },
+  {
+    href: "/store",
+    title: "Store",
+    description: "Your Shopify or WooCommerce store and its messages.",
+    icon: Store,
+    ownerOnly: false,
+    needsStore: true
   },
   {
     href: "/settings/agents",
@@ -93,6 +123,13 @@ const settingsLinks: Array<{
       "Create support tickets and track requests for this workspace.",
     icon: LifeBuoy,
     ownerOnly: false
+  },
+  {
+    href: "/account",
+    title: "Your profile",
+    description: "Your details, your workspaces and your password.",
+    icon: UserRound,
+    ownerOnly: false
   }
 ];
 
@@ -104,9 +141,12 @@ export default function SettingsPage() {
   const clearOrganizations = useOrganizationStore(
     (state) => state.clearOrganizations
   );
+  const queryClient = useQueryClient();
   const { isOwner, isOwnerOrAdmin, can } = useCurrentMembership();
+  const { isAvailable: isStoreAvailable } = useStore();
   const visibleSettingsLinks = settingsLinks.filter(
     (item) =>
+      (!item.needsStore || isStoreAvailable) &&
       (!item.ownerOnly || isOwner) &&
       (!item.ownerOrAdminOnly || isOwnerOrAdmin) &&
       (!item.permission || can(item.permission))
@@ -121,6 +161,8 @@ export default function SettingsPage() {
     meta: { showToast: false },
     onSuccess: () => {
       toast.success("Workspace deleted.");
+      // The workspaces list and switcher must not offer the deleted one.
+      void queryClient.invalidateQueries({ queryKey: ["organizations"] });
       clearOrganizations();
       router.push("/workspaces");
     },
@@ -153,7 +195,7 @@ export default function SettingsPage() {
                 Workspace settings
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Your team, billing, AI knowledge and support.
+                Numbers, team, billing and support.
               </p>
             </div>
           </div>
@@ -230,21 +272,21 @@ export default function SettingsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
             <AlertDialogDescription>
-              This cannot be undone. Type the workspace name or slug to confirm.
-              If a plan is active, cancel it from Plan & billing first.
+              This cannot be undone. Type the workspace name to confirm. If a
+              plan is active, cancel it from Plan & billing first.
               {shopifyCancelledOnDelete(activeOrganization) &&
                 " Your Shopify subscription will be cancelled."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2">
             <Label htmlFor="delete-confirmation">
-              Type {activeOrganization?.name || activeOrganization?.slug}
+              Type {activeOrganization?.name}
             </Label>
             <Input
               id="delete-confirmation"
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
-              placeholder={activeOrganization?.slug || "workspace-slug"}
+              placeholder={activeOrganization?.name || "Workspace name"}
             />
           </div>
           <AlertDialogFooter>

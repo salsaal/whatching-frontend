@@ -48,6 +48,9 @@ import {
 } from "@/lib/quickReplies";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
+/** Instagram rejects longer messages; WhatsApp allows these. */
+const INSTAGRAM_MESSAGE_MAX = 1000;
+
 type FormState = { shortcut: string; title: string; text: string };
 
 const emptyForm: FormState = { shortcut: "", title: "", text: "" };
@@ -220,11 +223,12 @@ function QuickReplyDialog({
             />
             {touched && problems.text ? (
               <p className="text-xs text-destructive">{problems.text}</p>
-            ) : (
+            ) : form.text.length > INSTAGRAM_MESSAGE_MAX ? (
               <p className="text-xs text-muted-foreground">
-                Instagram messages can be at most 1,000 characters.
+                Too long for Instagram, which allows 1,000 characters. It still
+                works in WhatsApp chats.
               </p>
-            )}
+            ) : null}
           </div>
           {serverError && (
             <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">

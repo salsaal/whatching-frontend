@@ -286,7 +286,7 @@ function AgentForm({
           <Input
             type="password"
             value={password}
-            placeholder="temporaryPassword123"
+            placeholder="Choose a password for them"
             onChange={(event) => setPassword(event.target.value)}
           />
         </div>
@@ -852,7 +852,11 @@ function AgentsSettingsPageContent() {
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               disabled={isRemoving || !removeTarget}
-              onClick={() => removeTarget && deleteMember(removeTarget._id)}
+              onClick={(event) => {
+                // Stay open until the request finishes; onSuccess closes it.
+                event.preventDefault();
+                if (removeTarget) deleteMember(removeTarget._id);
+              }}
             >
               {isRemoving && <Loader2 className="size-4 animate-spin" />}
               Remove

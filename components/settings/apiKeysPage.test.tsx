@@ -191,4 +191,41 @@ describe("the API keys page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete key" }));
     await waitFor(() => expect(api.deleteApiKey.mock.calls[0][0]).toBe("k1"));
   });
+
+  it("keeps old keys deletable after a downgrade", async () => {
+    api.listApiKeys.mockResolvedValue({
+      data: { enabledForPlan: false, keys: [keyRecord] }
+    });
+    api.deleteApiKey.mockResolvedValue({ status: "success" });
+    renderPage();
+    expect(
+      await screen.findByText(/Your keys below don.t work on your current plan/)
+    ).toBeTruthy();
+    expect(screen.getByText("Website")).toBeTruthy();
+    expect(screen.queryByText("New key")).toBe(null);
+    expect(screen.queryByText("Login codes")).toBe(null);
+    fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete key" }));
+    await waitFor(() => expect(api.deleteApiKey.mock.calls[0][0]).toBe("k1"));
+  });
+
+  it("says why WhatsApp rejected the login codes", async () => {
+    api.listApiKeys.mockResolvedValue({
+      data: { enabledForPlan: true, keys: [keyRecord] }
+    });
+    templatesApi.getAllTemplates.mockResolvedValue({
+      data: {
+        templates: [
+          {
+            name: "whatching_login_code",
+            status: "REJECTED",
+            rejectionReason: "INVALID_FORMAT"
+          }
+        ]
+      }
+    });
+    renderPage();
+    expect(await screen.findByText("Rejected")).toBeTruthy();
+    expect(screen.getByText(/The format isn.t accepted/)).toBeTruthy();
+  });
 });
