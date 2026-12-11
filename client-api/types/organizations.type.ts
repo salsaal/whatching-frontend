@@ -227,6 +227,13 @@ export interface OrganizationResponse {
   data: {
     organization: Organization;
     subscribedAppsWarning?: string | null;
+    /**
+     * Connecting: this number already had a free trial in another
+     * workspace, so this workspace's free trial (or Shopify test plan) has
+     * just ended. trialEndedMessage says so in the backend's words.
+     */
+    trialEnded?: boolean;
+    trialEndedMessage?: string | null;
   };
 }
 

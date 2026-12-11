@@ -27,6 +27,11 @@ import {
   syncMetaIntegration,
   testWhatsAppOutboundReadiness
 } from "@/client-api/functions/organizations";
+import type { OrganizationResponse } from "@/client-api/types/organizations.type";
+import {
+  TRIAL_ENDED_FALLBACK,
+  TrialEndedNotice
+} from "@/components/billing/TrialEndedNotice";
 import { ConnectNumberChooser } from "@/components/whatsapp/ConnectNumberChooser";
 import { signupFeatureExtras } from "@/lib/embeddedSignup";
 import ManualConnectDialog from "@/components/whatsapp/ManualConnectDialog";
@@ -319,6 +324,20 @@ export default function OverviewPage() {
     });
   };
 
+  // One free trial per WhatsApp number: connecting one that had a trial in
+  // another workspace ends this workspace's trial. Say so, and refresh the
+  // plan everywhere (it's now none).
+  const [trialEndedMessage, setTrialEndedMessage] = useState<string | null>(
+    null
+  );
+  const showTrialEnded = (data: OrganizationResponse["data"]) => {
+    if (!data.trialEnded) return;
+    setTrialEndedMessage(data.trialEndedMessage || TRIAL_ENDED_FALLBACK);
+    void queryClient.invalidateQueries({ queryKey: ["billing-summary"] });
+    void queryClient.invalidateQueries({ queryKey: ["billing-usage"] });
+    void queryClient.invalidateQueries({ queryKey: ["ai-token-usage"] });
+  };
+
   const { mutate: connectMetaMutate, isPending: isConnectingMeta } =
     useMutation({
       mutationFn: connectMetaEmbeddedSignup,
@@ -342,6 +361,7 @@ export default function OverviewPage() {
             ? "Connected your WhatsApp Business app number. You can keep replying from your phone. We're bringing in the contacts saved on it."
             : "WhatsApp connected."
         );
+        showTrialEnded(data.data);
         setPaymentMethodUrl(connectedPaymentUrl);
         setIsPaymentPromptOpen(Boolean(connectedPaymentUrl));
         if (data.data.subscribedAppsWarning) {
@@ -414,6 +434,7 @@ export default function OverviewPage() {
         updateIntegrationFromOrganization(organization);
         setIsManualConnectOpen(false);
         toast.success("WhatsApp number connected");
+        showTrialEnded(data.data);
 
         await Promise.all([
           queryClient.invalidateQueries({
@@ -682,6 +703,10 @@ export default function OverviewPage() {
 
   return (
     <AppLayout>
+      <TrialEndedNotice
+        message={trialEndedMessage}
+        onClose={() => setTrialEndedMessage(null)}
+      />
       {metaAppId && (
         <Script
           id="facebook-jssdk"
