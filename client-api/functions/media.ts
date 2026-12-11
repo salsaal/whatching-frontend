@@ -6,8 +6,27 @@ import {
   SingleMediaResponse
 } from "../types/media.type";
 
-export const getAllMedia = async (): Promise<MediaResponse> => {
-  const res = await api.get<MediaResponse>(MEDIA_ENDPOINTS.GET_ALL);
+/** The server's largest page; the library loads page by page at this size. */
+export const MEDIA_PAGE_SIZE = 100;
+
+/** The server's limit on files in one upload request. */
+export const MEDIA_UPLOAD_BATCH_SIZE = 10;
+
+export interface GetMediaParams {
+  page?: number;
+  limit?: number;
+  /** Search by file name (server side). */
+  q?: string;
+}
+
+export const getAllMedia = async ({
+  page = 1,
+  limit = MEDIA_PAGE_SIZE,
+  q
+}: GetMediaParams = {}): Promise<MediaResponse> => {
+  const res = await api.get<MediaResponse>(MEDIA_ENDPOINTS.GET_ALL, {
+    params: { page, limit, ...(q?.trim() ? { q: q.trim() } : {}) }
+  });
   return res.data;
 };
 

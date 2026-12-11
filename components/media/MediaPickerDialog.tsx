@@ -4,9 +4,7 @@ import { Check, FileText, ImageIcon, Search, Video } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 
-import { getAllMedia } from "@/client-api/functions/media";
 import { MediaAsset, MediaFileType } from "@/client-api/types/media.type";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +24,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { MediaUploadButton } from "@/components/media/MediaUploadButton";
+import { MediaLoadMore } from "@/components/media/MediaLoadMore";
+import { useMediaLibrary } from "@/components/media/useMediaLibrary";
 
 const mediaTabs: Array<{
   value: MediaFileType;
@@ -122,13 +122,21 @@ export default function MediaPickerDialog({
     requiredKind || "image"
   );
   const [search, setSearch] = useState("");
-  const { data, isLoading } = useQuery({
-    queryKey: ["media"],
-    queryFn: getAllMedia,
-    enabled: open && can("media:view")
-  });
-
-  const media = useMemo(() => data?.data.media || [], [data?.data.media]);
+  const {
+    media,
+    total,
+    isLoading,
+    isError,
+    refetch,
+    isRefetching,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError
+  } = useMediaLibrary({ enabled: open && can("media:view") });
+  const shownKind = requiredKind || activeTab;
+  const shownLabel =
+    mediaTabs.find((tab) => tab.value === shownKind)?.label || "Files";
   // Incompatible files stay visible (dimmed) so users can see why a file
   // they uploaded isn't selectable: non-JPG/PNG images anywhere, and videos
   // when an image is required.
@@ -235,6 +243,19 @@ export default function MediaPickerDialog({
               <Skeleton key={index} className="aspect-square rounded-lg" />
             ))}
           </div>
+        ) : isError && !media.length ? (
+          <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg bg-muted/50 p-8 text-center text-sm text-muted-foreground">
+            <p>Your media couldn&apos;t be loaded.</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              isLoading={isRefetching}
+              onClick={() => refetch()}
+            >
+              Try again
+            </Button>
+          </div>
         ) : visibleMedia.length ? (
           // Scrolling lives on this wrapper, not the grid: a height-capped
           // grid shrinks its auto rows and squashed the tiles into strips.
@@ -304,11 +325,23 @@ export default function MediaPickerDialog({
         ) : (
           <div className="flex min-h-48 items-center justify-center rounded-lg bg-muted/50 p-8 text-center text-sm text-muted-foreground">
             {search.trim()
-              ? "No files match that name."
-              : requiredKind
-                ? "No media found for this template header type."
-                : "No media of this type yet."}
+              ? hasNextPage
+                ? "No files loaded so far match that name."
+                : "No files match that name."
+              : `No ${shownLabel.toLowerCase()} yet.`}
           </div>
+        )}
+
+        {can("media:view") && !isLoading && media.length > 0 && (
+          // Search and the tabs work on the files loaded so far.
+          <MediaLoadMore
+            loaded={media.length}
+            total={total}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            onLoadMore={() => fetchNextPage()}
+          />
         )}
 
         <DialogFooter>

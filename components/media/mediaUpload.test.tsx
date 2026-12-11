@@ -25,6 +25,7 @@ vi.mock("sonner", () => ({
 
 const uploadMedia = vi.fn();
 vi.mock("@/client-api/functions/media", () => ({
+  MEDIA_PAGE_SIZE: 100,
   uploadMedia: (files: File[], options: unknown) => uploadMedia(files, options),
   getAllMedia: () => Promise.resolve({ status: "success", data: { media: [] } })
 }));

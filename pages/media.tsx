@@ -9,13 +9,13 @@ import {
   Video
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { toast } from "sonner";
 
 import {
   bulkDeleteMedia,
-  getAllMedia,
+  MEDIA_UPLOAD_BATCH_SIZE,
   uploadMedia
 } from "@/client-api/functions/media";
 import { MediaAsset, MediaFileType } from "@/client-api/types/media.type";
@@ -40,6 +40,9 @@ import { describePermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
 import { formatDate } from "@/lib/displayFormat";
+import { uploadAccept, uploadProblem } from "@/lib/mediaUpload";
+import { MediaLoadMore } from "@/components/media/MediaLoadMore";
+import { useMediaLibrary } from "@/components/media/useMediaLibrary";
 
 const mediaTabs: Array<{
   value: MediaFileType;
@@ -58,36 +61,98 @@ const formatFileSize = (bytes: number) => {
   return `${(bytes / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`;
 };
 
-const maxMediaSize: Record<MediaFileType, number> = {
-  image: 1 * 1024 * 1024,
-  video: 10 * 1024 * 1024,
-  document: 10 * 1024 * 1024
-};
-
+// What the file is, so it's checked by the same rules as a media slot
+// (lib/mediaUpload): 15 MB, JPG/PNG images, MP4/3GP videos.
 const getUploadFileType = (file: File): MediaFileType => {
-  if (file.type.startsWith("image/")) return "image";
-  if (file.type.startsWith("video/")) return "video";
+  const name = file.name.toLowerCase();
+  if (
+    file.type.startsWith("image/") ||
+    /\.(jpe?g|png|webp|svg|gif|heic|bmp)$/.test(name)
+  ) {
+    return "image";
+  }
+  if (
+    file.type.startsWith("video/") ||
+    /\.(mp4|3gp|mov|avi|mkv|webm|m4v)$/.test(name)
+  ) {
+    return "video";
+  }
   return "document";
 };
 
-const allowedImageTypes = new Set(["image/jpeg", "image/jpg", "image/png"]);
+const libraryAccept = (["image", "video", "document"] as const)
+  .map((kind) => uploadAccept(kind))
+  .join(",");
+
+const uploadErrorMessage = (error: unknown) =>
+  (error as AxiosError<{ message?: string }>)?.response?.data?.message || "";
+
+interface UploadSummary {
+  added: number;
+  failed: number;
+  total: number;
+  /** The server's own words, when everything went in one request. */
+  message?: string;
+}
+
+/**
+ * The server takes 10 files a request, so a bigger pick goes in batches of
+ * 10, one after another. Throws only when nothing was added.
+ */
+const uploadInBatches = async (files: File[]): Promise<UploadSummary> => {
+  let added = 0;
+  let failed = 0;
+  let message: string | undefined;
+  let firstError: unknown = null;
+  const batches = Math.ceil(files.length / MEDIA_UPLOAD_BATCH_SIZE);
+
+  for (let index = 0; index < files.length; index += MEDIA_UPLOAD_BATCH_SIZE) {
+    const batch = files.slice(index, index + MEDIA_UPLOAD_BATCH_SIZE);
+    try {
+      const response = await uploadMedia(batch);
+      const ok = response.data.uploadedCount ?? response.data.media.length;
+      added += ok;
+      failed += response.data.failedCount ?? Math.max(batch.length - ok, 0);
+      if (batches === 1) message = response.message;
+    } catch (error) {
+      failed += batch.length;
+      firstError ??= error;
+    }
+  }
+
+  if (!added && firstError) throw firstError;
+  return { added, failed, total: files.length, message };
+};
+
+const plural = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
 
 function MediaPageContent() {
   const { can, permissionSchema } = useCurrentMembership();
   const canManageMedia = can("media:manage");
+  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<MediaFileType>("image");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [uploadError, setUploadError] = useState("");
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["media"],
-    queryFn: getAllMedia,
-    refetchOnMount: "always"
-  });
+  const {
+    media,
+    total,
+    isLoading,
+    isError,
+    refetch,
+    isRefetching,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError
+  } = useMediaLibrary({ refetchOnMount: "always" });
 
-  const media = useMemo(() => data?.data.media || [], [data?.data.media]);
+  const refreshLibrary = () =>
+    queryClient.invalidateQueries({ queryKey: ["media"] });
+  const activeTabLabel =
+    mediaTabs.find((tab) => tab.value === activeTab)?.label || "Files";
   const visibleMedia = useMemo(
     () => media.filter((item) => item.fileType === activeTab),
     [activeTab, media]
@@ -101,16 +166,24 @@ function MediaPageContent() {
   );
 
   const { mutate: uploadFiles, isPending: isUploading } = useMutation({
-    mutationFn: uploadMedia,
+    mutationFn: uploadInBatches,
     meta: { showToast: false },
-    onSuccess: () => {
+    onSuccess: ({ added, failed, total: picked, message }) => {
       setSelectedIds([]);
       setUploadError("");
-      refetch();
+      refreshLibrary();
+      const text =
+        message ||
+        (failed
+          ? `${added} of ${picked} files added. ${failed} couldn't be added.`
+          : `${plural(added)} added.`);
+      if (failed) toast.warning(text);
+      else toast.success(text);
     },
-    onError: (error: AxiosError<{ message?: string }>) => {
+    onError: (error) => {
+      refreshLibrary();
       toast.error(
-        error.response?.data?.message ||
+        uploadErrorMessage(error) ||
           "Upload failed. Check the file and try again."
       );
     }
@@ -119,14 +192,15 @@ function MediaPageContent() {
   const { mutate: deleteSelected, isPending: isDeleting } = useMutation({
     mutationFn: bulkDeleteMedia,
     meta: { showToast: false },
-    onSuccess: () => {
+    onSuccess: (_response, mediaIds) => {
       setSelectedIds([]);
       setIsDeleteOpen(false);
-      refetch();
+      refreshLibrary();
+      toast.success(`${plural(mediaIds.length)} deleted.`);
     },
-    onError: (error: AxiosError<{ message?: string }>) => {
+    onError: (error) => {
       toast.error(
-        error.response?.data?.message || "Couldn't delete the selected media."
+        uploadErrorMessage(error) || "Couldn't delete the selected files."
       );
     }
   });
@@ -154,35 +228,18 @@ function MediaPageContent() {
 
   const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
-    const unsupportedImage = files.find(
-      (file) =>
-        file.type.startsWith("image/") && !allowedImageTypes.has(file.type)
-    );
-
-    if (unsupportedImage) {
-      setUploadError(
-        `${unsupportedImage.name} is not supported. Images must be JPEG, JPG, or PNG.`
-      );
-      event.target.value = "";
-      return;
-    }
-
-    const oversizedFile = files.find((file) => {
-      const fileType = getUploadFileType(file);
-      return file.size > maxMediaSize[fileType];
-    });
-
-    if (oversizedFile) {
-      const fileType = getUploadFileType(oversizedFile);
-      setUploadError(
-        `${oversizedFile.name} exceeds the ${formatFileSize(maxMediaSize[fileType])} ${fileType} limit.`
-      );
-      event.target.value = "";
-      return;
-    }
-
-    if (files.length) uploadFiles(files);
     event.target.value = "";
+
+    for (const file of files) {
+      const problem = uploadProblem(file, getUploadFileType(file));
+      if (problem) {
+        setUploadError(`${file.name}: ${problem}`);
+        return;
+      }
+    }
+
+    setUploadError("");
+    if (files.length) uploadFiles(files);
   };
 
   const renderPreview = (item: MediaAsset) => {
@@ -266,7 +323,7 @@ function MediaPageContent() {
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".jpeg,.jpg,.png,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+              accept={libraryAccept}
               className="hidden"
               onChange={handleUpload}
             />
@@ -301,42 +358,55 @@ function MediaPageContent() {
                     <Icon className="size-4" />
                     {tab.label}
                     <span className="text-xs text-muted-foreground">
+                      {/* Only what's loaded so far; "+" while there's more. */}
                       {count}
+                      {hasNextPage ? "+" : ""}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Checkbox
-                checked={
-                  visibleMedia.length > 0 &&
-                  selectedVisibleIds.length === visibleMedia.length
-                }
-                disabled={!visibleMedia.length}
-                onCheckedChange={toggleAllVisible}
-              />
-              Select all visible
-            </label>
+            {canManageMedia && (
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Checkbox
+                  checked={
+                    visibleMedia.length > 0 &&
+                    selectedVisibleIds.length === visibleMedia.length
+                  }
+                  disabled={!visibleMedia.length}
+                  onCheckedChange={toggleAllVisible}
+                />
+                Select all
+              </label>
+            )}
           </div>
           {uploadError && (
             <p className="mt-3 text-sm text-destructive">{uploadError}</p>
           )}
         </section>
 
-        {isError && (
-          <QueryErrorState message="Media could not be loaded for this workspace." />
-        )}
-
         {isLoading ? (
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, index) => (
               <Skeleton key={index} className="aspect-square rounded-lg" />
             ))}
           </section>
+        ) : isError && !media.length ? (
+          // Only when nothing loaded; a failed "Load more" shows by its button.
+          <section className="space-y-3 rounded-lg bg-white p-4 shadow-xs">
+            <QueryErrorState message="Your media couldn't be loaded." />
+            <Button
+              variant="outline"
+              size="sm"
+              isLoading={isRefetching}
+              onClick={() => refetch()}
+            >
+              Try again
+            </Button>
+          </section>
         ) : visibleMedia.length ? (
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
             {visibleMedia.map((item) => {
               const selected = selectedIds.includes(item._id);
 
@@ -350,17 +420,20 @@ function MediaPageContent() {
                 >
                   <div className="relative aspect-square overflow-hidden bg-muted">
                     {renderPreview(item)}
-                    <div className="absolute left-3 top-3 rounded-sm bg-white/95 p-1 shadow-xs">
-                      <Checkbox
-                        checked={selected}
-                        onCheckedChange={() => toggleSelection(item._id)}
-                      />
-                    </div>
+                    {canManageMedia && (
+                      <div className="absolute top-2 left-2 rounded-sm bg-white/95 p-1 shadow-xs sm:top-3 sm:left-3">
+                        <Checkbox
+                          checked={selected}
+                          aria-label={`Select ${item.name}`}
+                          onCheckedChange={() => toggleSelection(item._id)}
+                        />
+                      </div>
+                    )}
                   </div>
-                  <div className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1.5 p-3 sm:space-y-2 sm:p-4">
+                    <div className="flex items-start justify-between gap-2 sm:gap-3">
                       <p
-                        className="min-w-0 truncate font-medium"
+                        className="min-w-0 truncate text-sm font-medium sm:text-base"
                         title={item.name}
                       >
                         {item.name}
@@ -374,7 +447,7 @@ function MediaPageContent() {
                         Open
                       </a>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground">
                       <span>{formatFileSize(item.fileSize)}</span>
                       <span>{formatDate(item.createdAt)}</span>
                     </div>
@@ -387,26 +460,49 @@ function MediaPageContent() {
           <section className="rounded-lg bg-white shadow-xs">
             <EmptyState
               icon={ImageIcon}
-              title={`No ${activeTab} files found`}
-              description="Upload files to build this workspace's media library."
+              title={`No ${activeTabLabel.toLowerCase()} yet`}
+              description={
+                hasNextPage
+                  ? "None in the files loaded so far. Load more to see the rest."
+                  : "Upload files to build this workspace's media library."
+              }
             />
           </section>
         )}
+
+        {!isLoading && media.length > 0 && (
+          <MediaLoadMore
+            loaded={media.length}
+            total={total}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            onLoadMore={() => fetchNextPage()}
+          />
+        )}
       </div>
 
-      <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+      <AlertDialog
+        open={isDeleteOpen}
+        onOpenChange={(open) => {
+          if (!isDeleting) setIsDeleteOpen(open);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete selected media?</AlertDialogTitle>
+            <AlertDialogTitle>Delete selected files?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will remove {selectedIds.length} selected media asset
-              {selectedIds.length === 1 ? "" : "s"} from the library.
+              This will remove {plural(selectedIds.length)} from the library.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => deleteSelected(selectedIds)}
+              onClick={(event) => {
+                // Stays open until the delete is done; closed on success.
+                event.preventDefault();
+                deleteSelected(selectedIds);
+              }}
               disabled={isDeleting}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
