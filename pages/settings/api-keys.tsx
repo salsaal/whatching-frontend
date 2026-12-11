@@ -50,12 +50,22 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DetailLoadingSkeleton } from "@/components/ui/loading-skeletons";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
 import { LOGIN_CODE_LABELS, loginCodeState } from "@/lib/apiKeys";
 import { formatDate, formatWhen } from "@/lib/displayFormat";
 import { useOrganizationStore } from "@/stores/organizationStore";
+
+/** How long a login code works, in minutes (the backend takes 1–15). */
+const LOGIN_CODE_MINUTES = [2, 5, 10, 15];
 
 /** The developer guide on the website (from backend docs/PUBLIC_API.md). */
 const DEVELOPER_GUIDE_URL = "https://www.whatching.com/developers";
@@ -89,6 +99,7 @@ function ApiKeysContent() {
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const [deleting, setDeleting] = useState<ApiKeyRecord | null>(null);
+  const [codeMinutes, setCodeMinutes] = useState("10");
 
   const refreshKeys = () =>
     queryClient.invalidateQueries({ queryKey: ["api-keys", orgId] });
@@ -257,7 +268,8 @@ function ApiKeysContent() {
               <div className="text-sm">
                 <p className="font-medium">Login codes</p>
                 <p className="mt-0.5 text-muted-foreground">
-                  Send verification codes on WhatsApp from your website or app.
+                  Lets your website or app send one-time login codes on WhatsApp
+                  through the API.
                 </p>
                 <p className="mt-1.5 text-xs">
                   {templatesQuery.isLoading ? (
@@ -290,16 +302,37 @@ function ApiKeysContent() {
               </div>
             </div>
             {loginCodes === "none" && !templatesQuery.isLoading && (
-              <Button
-                type="button"
-                variant="outline"
-                className="shrink-0"
-                disabled={isSettingUp}
-                onClick={() => setUpLoginCodes()}
-              >
-                {isSettingUp && <Loader2 className="size-4 animate-spin" />}
-                Set up login codes
-              </Button>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Select
+                  value={codeMinutes}
+                  onValueChange={setCodeMinutes}
+                  disabled={isSettingUp}
+                >
+                  <SelectTrigger
+                    className="w-[9.5rem]"
+                    aria-label="How long a code works"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LOGIN_CODE_MINUTES.map((minutes) => (
+                      <SelectItem key={minutes} value={String(minutes)}>
+                        Works {minutes} min
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={isSettingUp}
+                  onClick={() => setUpLoginCodes(Number(codeMinutes))}
+                >
+                  {isSettingUp && <Loader2 className="size-4 animate-spin" />}
+                  Set up login codes
+                </Button>
+              </div>
             )}
           </section>
 

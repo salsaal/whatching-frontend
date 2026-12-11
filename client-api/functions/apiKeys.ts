@@ -28,11 +28,13 @@ export const deleteApiKey = async (keyId: string) => {
 };
 
 /** "Set up login codes": asks WhatsApp to approve the login-code template. */
-export const setUpLoginCodeTemplate =
-  async (): Promise<LoginCodeTemplateResponse> => {
-    const res = await api.post<LoginCodeTemplateResponse>(
-      API_KEY_ENDPOINTS.LOGIN_CODE_TEMPLATE,
-      {}
-    );
-    return res.data;
-  };
+/** expiryMinutes: how long a code works, 1–15 (the backend's default 10). */
+export const setUpLoginCodeTemplate = async (
+  expiryMinutes?: number
+): Promise<LoginCodeTemplateResponse> => {
+  const res = await api.post<LoginCodeTemplateResponse>(
+    API_KEY_ENDPOINTS.LOGIN_CODE_TEMPLATE,
+    expiryMinutes ? { expiryMinutes } : {}
+  );
+  return res.data;
+};

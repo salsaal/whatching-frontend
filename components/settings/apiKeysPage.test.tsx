@@ -161,6 +161,23 @@ describe("the API keys page", () => {
     );
   });
 
+  it("sets up login codes, working 10 minutes unless chosen otherwise", async () => {
+    api.listApiKeys.mockResolvedValue({
+      data: { enabledForPlan: true, keys: [keyRecord] }
+    });
+    api.setUpLoginCodeTemplate.mockResolvedValue({
+      message: "Sent to WhatsApp for approval.",
+      data: { template: null }
+    });
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Set up login codes/ })
+    );
+    await waitFor(() =>
+      expect(api.setUpLoginCodeTemplate.mock.calls[0][0]).toBe(10)
+    );
+  });
+
   it("deletes a key after saying apps using it stop working", async () => {
     api.listApiKeys.mockResolvedValue({
       data: { enabledForPlan: true, keys: [keyRecord] }
