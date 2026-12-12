@@ -105,6 +105,7 @@ export const mapDraftToTemplate = (draft: TemplateDraft): MessageTemplate => ({
   quickReplyRoutes: draft.quickReplyRoutes,
   rejectionReason: draft.rejectionReason,
   rejectionInfo: draft.rejectionInfo,
+  rejection: draft.rejection,
   source: "draft"
 });
 

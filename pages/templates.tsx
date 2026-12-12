@@ -26,7 +26,12 @@ import {
   syncTemplates
 } from "@/client-api/functions/templates";
 import { MediaAsset } from "@/client-api/types/media.type";
-import { MessageTemplate } from "@/client-api/types/templates.type";
+import {
+  MessageTemplate,
+  TemplateUsage
+} from "@/client-api/types/templates.type";
+import { TemplateUsageList } from "@/components/templates/TemplateUsageList";
+import { usageTotal } from "@/lib/templateUsage";
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
 import TemplatesTable from "@/components/templates/TemplatesTable";
 import { templateBodyText } from "@/components/templates/TemplatePickerList";
@@ -190,6 +195,8 @@ function TemplatesPageContent() {
     broadcastHref: string;
     storeHref?: string;
     dripHref?: string;
+    /** Everything that still sends it (409 details.usage). */
+    usage?: TemplateUsage | null;
   } | null>(null);
   // "Used by Store": the store's turned-on messages that send a template.
   const storeConnection = useStore().data?.data.connection;
@@ -343,12 +350,25 @@ function TemplatesPageContent() {
             broadcastId?: string;
             storeMessages?: string[];
             dripId?: string;
+            usage?: TemplateUsage;
           } | null;
         }>,
         template
       ) => {
         const message =
           error.response?.data?.message || "Couldn't delete this template.";
+        // 409 with the full list of what still sends it: list it all.
+        if (
+          error.response?.status === 409 &&
+          usageTotal(error.response.data?.details?.usage) > 0
+        ) {
+          setDeleteError({
+            message,
+            broadcastHref: "",
+            usage: error.response.data?.details?.usage
+          });
+          return;
+        }
         // 409 from the Store: turned-on Store messages send it. The
         // backend's message says which; the link goes to the Store page.
         if (
@@ -487,10 +507,10 @@ function TemplatesPageContent() {
       return;
     }
     try {
-      await syncTemplatesAsync();
+      const synced = await syncTemplatesAsync();
       sessionStorage.setItem(templateSyncSessionKey, "true");
       await Promise.all([refetchTemplates(), refetchDrafts()]);
-      toast.success("Templates are up to date.");
+      toast.success(synced?.message || "Templates are up to date.");
     } catch (error) {
       toast.error(
         (error as AxiosError<{ message?: string }>)?.response?.data?.message ||
@@ -521,6 +541,15 @@ function TemplatesPageContent() {
       query: {
         duplicate: getTemplateEditId(template),
         ...(template.source === "draft" ? { source: "draft" } : {}),
+        ...(phoneNumberId ? { number: phoneNumberId } : {})
+      }
+    });
+
+  const handleAddTranslation = (template: MessageTemplate) =>
+    router.push({
+      pathname: "/templates/create",
+      query: {
+        translate: getTemplateEditId(template),
         ...(phoneNumberId ? { number: phoneNumberId } : {})
       }
     });
@@ -712,6 +741,7 @@ function TemplatesPageContent() {
             storeUsesFor={storeUsesFor}
             onOpen={handleOpen}
             onDuplicate={handleDuplicate}
+            onAddTranslation={handleAddTranslation}
             onUseInBroadcast={
               canBroadcast
                 ? (template) =>
@@ -756,6 +786,12 @@ function TemplatesPageContent() {
               className="space-y-1 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
             >
               <p>{deleteError.message}</p>
+              {deleteError.usage && (
+                <TemplateUsageList
+                  usage={deleteError.usage}
+                  className="pt-1 text-foreground"
+                />
+              )}
               {deleteError.broadcastHref && (
                 <Link
                   href={deleteError.broadcastHref}

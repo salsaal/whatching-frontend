@@ -8,7 +8,8 @@ import { useRouter } from "next/router";
 
 import {
   getDraftTemplateById,
-  getTemplateById
+  getTemplateById,
+  getTemplateUsage
 } from "@/client-api/functions/templates";
 import TemplateCreateForm from "@/components/templates/TemplateCreateForm";
 import { mapDraftToTemplate } from "@/components/templates/templateUtils";
@@ -42,6 +43,16 @@ function TemplateDetailPageContent() {
     enabled: Boolean(templateId),
     // Always read again: an edit saved elsewhere must never reopen stale
     // (Save would send the old content back).
+    refetchOnMount: "always",
+    retry: false
+  });
+  // What sends it: shown as "Used in", and asked before saving an edit.
+  const usageTemplateId = source === "meta" ? data?.templateId : undefined;
+  const { data: usage } = useQuery({
+    queryKey: ["template-usage", usageTemplateId],
+    queryFn: async () =>
+      (await getTemplateUsage(usageTemplateId as string)).data.usage,
+    enabled: Boolean(usageTemplateId),
     refetchOnMount: "always",
     retry: false
   });
@@ -79,6 +90,7 @@ function TemplateDetailPageContent() {
             initialTemplate={data}
             editKind={source}
             storeUses={storeUses}
+            usage={usage || null}
           />
         )}
       </div>

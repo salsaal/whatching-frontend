@@ -121,6 +121,7 @@ export const TEMPLATE_ENDPOINTS = {
   GET_BY_ID: (templateId: string) => `${TEMPLATES_BASE}/${templateId}`,
   UPDATE_APPROVED: (templateId: string) => `${TEMPLATES_BASE}/${templateId}`,
   DELETE: (templateId: string) => `${TEMPLATES_BASE}/${templateId}`,
+  USAGE: (templateId: string) => `${TEMPLATES_BASE}/${templateId}/usage`,
   LINK_MEDIA: (templateId: string) =>
     `${TEMPLATES_BASE}/${templateId}/link-media`,
   QUICK_REPLY_ROUTES: (templateId: string) =>

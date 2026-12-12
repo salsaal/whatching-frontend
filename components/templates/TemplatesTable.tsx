@@ -3,6 +3,7 @@ import {
   Edit3,
   Eye,
   ImagePlus,
+  Languages,
   Megaphone,
   MoreHorizontal,
   Trash2
@@ -33,11 +34,6 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
-} from "@/components/ui/tooltip";
 import { StoreUseBadge } from "@/components/templates/StoreUseBadge";
 import { TemplateHealthDot } from "@/components/templates/TemplateHealthDot";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
@@ -45,6 +41,7 @@ import { formatLanguage, formatRelative } from "@/lib/displayFormat";
 import { templateStatusHint } from "@/lib/statusPresentation";
 import { templateHealthLine } from "@/lib/templateHealth";
 import { templateRejection } from "@/lib/templateRejection";
+import { TemplateRejectionText } from "@/components/templates/TemplateRejection";
 import { cn } from "@/lib/utils";
 import { templateNeedsMedia } from "./templateUtils";
 import { templateCanBeSent } from "./TemplatePickerList";
@@ -53,6 +50,8 @@ export interface TemplateRowActions {
   onOpen: (template: MessageTemplate) => void;
   onDelete: (template: MessageTemplate) => void;
   onDuplicate: (template: MessageTemplate) => void;
+  /** The same name and category in another language. */
+  onAddTranslation?: (template: MessageTemplate) => void;
   onUseInBroadcast?: (template: MessageTemplate) => void;
   onLinkMedia?: (template: MessageTemplate) => void;
 }
@@ -88,9 +87,9 @@ function HealthLine({ template }: { template: MessageTemplate }) {
 
 function StatusCell({ template }: { template: MessageTemplate }) {
   const needsMedia = templateNeedsMedia(template);
-  // Why Meta rejected it (or why a draft's submit failed), in its words.
+  // Why WhatsApp rejected it (or why a draft's send failed), in full: no
+  // hover, so phones see it too.
   const rejection = needsMedia ? null : templateRejection(template);
-  const rejectionLine = rejection?.reason || rejection?.recommendation;
   const hint = needsMedia
     ? "Link a media file before sending"
     : template.health?.text
@@ -104,15 +103,10 @@ function StatusCell({ template }: { template: MessageTemplate }) {
         />
         <TemplateHealthDot template={template} />
       </div>
-      {rejectionLine ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <p className="line-clamp-2 max-w-56 cursor-default text-xs leading-4 text-muted-foreground">
-              {rejectionLine}
-            </p>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-sm">{rejectionLine}</TooltipContent>
-        </Tooltip>
+      {rejection ? (
+        <div className="max-w-64 text-muted-foreground">
+          <TemplateRejectionText template={template} compact />
+        </div>
       ) : (
         hint &&
         !isDraft(template) && (
@@ -185,6 +179,14 @@ function RowMenu({
               <DropdownMenuItem onSelect={() => actions.onDuplicate(template)}>
                 <Copy className="size-4" />
                 Duplicate
+              </DropdownMenuItem>
+            )}
+            {!draft && actions.onAddTranslation && (
+              <DropdownMenuItem
+                onSelect={() => actions.onAddTranslation?.(template)}
+              >
+                <Languages className="size-4" />
+                Add translation
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />

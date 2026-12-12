@@ -1,14 +1,21 @@
-// Why Meta rejected a template (backend 0093e94), in plain words. Meta's own
-// sentences (rejectionInfo) come first; without them, its code
-// (rejectionReason) in words. On a draft, rejectionReason can also be the
-// sentence from a submit that failed.
+// Why WhatsApp rejected a template, or why a draft's send for review
+// failed, in plain words. The server sends `rejection` ({ title, fix, note,
+// detail }, backend dbcf0f1); older data falls back to its code
+// (rejectionReason) and WhatsApp's own sentences (rejectionInfo).
 
-import type { MessageTemplate } from "@/client-api/types/templates.type";
+import type {
+  MessageTemplate,
+  TemplateRejectionInfo
+} from "@/client-api/types/templates.type";
 
 export interface TemplateRejectionView {
   title: string;
-  reason: string | null;
-  recommendation: string | null;
+  /** What to change. */
+  fix: string;
+  /** Our sentence from a send for review that failed. */
+  detail: string | null;
+  /** WhatsApp's own explanation. */
+  note: string | null;
 }
 
 const CODE_TEXT: Record<string, string> = {
@@ -18,11 +25,11 @@ const CODE_TEXT: Record<string, string> = {
     "WhatsApp thinks this template belongs in another category, usually Marketing."
 };
 
-// Meta's codes are upper case with underscores; "NONE" means no reason.
+// WhatsApp's codes are upper case with underscores; "NONE" means no reason.
 const isRejectionCode = (value: string) =>
   /^[A-Z][A-Z0-9_]*$/.test(value) && value !== "NONE";
 
-/** "TAG_CONTENT_MISMATCH" → "Meta's reason: tag content mismatch". */
+/** "TAG_CONTENT_MISMATCH" → "WhatsApp's reason: tag content mismatch". */
 export const rejectionCodeText = (code: string) =>
   CODE_TEXT[code] ||
   `WhatsApp's reason: ${code.toLowerCase().replace(/_+/g, " ").trim()}`;
@@ -30,16 +37,34 @@ export const rejectionCodeText = (code: string) =>
 const clean = (value?: string | null) =>
   typeof value === "string" && value.trim() ? value.trim() : null;
 
+const fromServer = (
+  rejection: TemplateRejectionInfo
+): TemplateRejectionView | null => {
+  const title = clean(rejection.title);
+  const fix = clean(rejection.fix);
+  if (!title && !fix) return null;
+  const detail = clean(rejection.detail);
+  const note = clean(rejection.note);
+  return {
+    title: title || "WhatsApp didn't approve this template",
+    fix: fix || "",
+    detail: detail && detail !== fix ? detail : null,
+    note
+  };
+};
+
 /**
- * What to show for a rejected template, or a draft whose submit failed.
- * Null when there's nothing to say (the generic status line stays).
+ * What to show for a rejected template, or a draft whose send for review
+ * failed. Null when there's nothing to say (the generic status line stays).
  */
 export const templateRejection = (
   template: Pick<
     MessageTemplate,
-    "status" | "source" | "rejectionReason" | "rejectionInfo"
+    "status" | "source" | "rejectionReason" | "rejectionInfo" | "rejection"
   >
 ): TemplateRejectionView | null => {
+  if (template.rejection) return fromServer(template.rejection);
+
   const rejected = String(template.status || "").toUpperCase() === "REJECTED";
   const isDraft = template.source === "draft";
   if (!rejected && !isDraft) return null;
@@ -52,13 +77,30 @@ export const templateRejection = (
         ? null
         : code
     : null;
-  const reason = clean(template.rejectionInfo?.reason) || codeText;
-  const recommendation = clean(template.rejectionInfo?.recommendation);
-  if (!reason && !recommendation) return null;
+  const note =
+    [
+      clean(template.rejectionInfo?.reason),
+      clean(template.rejectionInfo?.recommendation)
+    ]
+      .filter(Boolean)
+      .join(" ") || null;
+  if (!rejected) {
+    // A draft: only a failed send for review has something to say.
+    return codeText
+      ? {
+          title: "This couldn't be sent for review",
+          fix: codeText,
+          detail: null,
+          note: null
+        }
+      : null;
+  }
+  if (!codeText && !note) return null;
   return {
-    title: rejected ? "Why WhatsApp rejected it" : "Why it wasn't submitted",
-    reason,
-    recommendation
+    title: "WhatsApp didn't approve this template",
+    fix: codeText || "Change the template and send it for review again.",
+    detail: null,
+    note
   };
 };
 

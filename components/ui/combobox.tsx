@@ -37,6 +37,8 @@ interface ComboboxProps {
   disabled?: boolean;
   isLoading?: boolean;
   type?: string;
+  /** Open the list on first render (e.g. the one thing left to choose). */
+  defaultOpen?: boolean;
 }
 
 interface ReactElementWithChildren extends React.ReactElement {
@@ -93,9 +95,10 @@ export function Combobox({
   className,
   disabled,
   isLoading,
-  type
+  type,
+  defaultOpen = false
 }: ComboboxProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const selected = options.find((opt) => opt.value === value);
 
   return (

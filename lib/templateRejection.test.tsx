@@ -45,8 +45,46 @@ const template = (extra: Partial<MessageTemplate>): MessageTemplate => ({
   ...extra
 });
 
-describe("why Meta rejected a template", () => {
-  it("uses Meta's own sentences first", () => {
+// What the server sends now (backend dbcf0f1).
+const SERVER_REJECTION = {
+  title: "The category doesn't match the message",
+  fix: "Choose Marketing, or remove the offer from the message.",
+  note: META_REASON
+};
+
+describe("why WhatsApp rejected a template", () => {
+  it("uses the server's plain reason first", () => {
+    expect(
+      templateRejection(
+        template({
+          rejectionReason: "INCORRECT_CATEGORY",
+          rejection: SERVER_REJECTION
+        })
+      )
+    ).toEqual({ ...SERVER_REJECTION, detail: null });
+  });
+
+  it("keeps a failed send's sentence when it says something new", () => {
+    expect(
+      templateRejection(
+        template({
+          source: "draft",
+          status: "DRAFT",
+          rejection: {
+            title: "This couldn't be sent for review",
+            fix: "WhatsApp didn't accept this template: the body is too long."
+          }
+        })
+      )
+    ).toEqual({
+      title: "This couldn't be sent for review",
+      fix: "WhatsApp didn't accept this template: the body is too long.",
+      detail: null,
+      note: null
+    });
+  });
+
+  it("falls back to WhatsApp's code and sentences on older data", () => {
     expect(
       templateRejection(
         template({
@@ -58,18 +96,11 @@ describe("why Meta rejected a template", () => {
         })
       )
     ).toEqual({
-      title: "Why WhatsApp rejected it",
-      reason: META_REASON,
-      recommendation: META_RECOMMENDATION
+      title: "WhatsApp didn't approve this template",
+      fix: "The format isn't accepted, often the variables. Write them as {{1}}, {{2}}.",
+      detail: null,
+      note: `${META_REASON} ${META_RECOMMENDATION}`
     });
-  });
-
-  it("puts Meta's code in words when that's all there is", () => {
-    expect(
-      templateRejection(template({ rejectionReason: "INVALID_FORMAT" }))?.reason
-    ).toBe(
-      "The format isn't accepted, often the variables. Write them as {{1}}, {{2}}."
-    );
     expect(rejectionCodeText("INCORRECT_CATEGORY")).toBe(
       "WhatsApp thinks this template belongs in another category, usually Marketing."
     );
@@ -86,9 +117,12 @@ describe("why Meta rejected a template", () => {
         template({ status: "APPROVED", rejectionReason: "INVALID_FORMAT" })
       )
     ).toBe(null);
+    expect(
+      templateRejection(template({ source: "draft", status: "DRAFT" }))
+    ).toBe(null);
   });
 
-  it("explains a draft's failed submit, and a rejected draft", () => {
+  it("explains an older draft's failed submit", () => {
     expect(
       templateRejection(
         template({
@@ -98,22 +132,11 @@ describe("why Meta rejected a template", () => {
         })
       )
     ).toEqual({
-      title: "Why it wasn't submitted",
-      reason: "Template name already exists in this language.",
-      recommendation: null
+      title: "This couldn't be sent for review",
+      fix: "Template name already exists in this language.",
+      detail: null,
+      note: null
     });
-    expect(
-      templateRejection(
-        template({
-          source: "draft",
-          status: "rejected",
-          rejectionReason: "INCORRECT_CATEGORY"
-        })
-      )?.title
-    ).toBe("Why WhatsApp rejected it");
-    expect(
-      templateRejection(template({ source: "draft", status: "DRAFT" }))
-    ).toBe(null);
   });
 
   it("links web addresses, leaving the sentence's full stop out", () => {
@@ -126,21 +149,17 @@ describe("why Meta rejected a template", () => {
 });
 
 describe("the reason on screen", () => {
-  it("shows the reason and what to change above the edit form", () => {
+  it("shows the title, the fix and WhatsApp's note above the edit form", () => {
     render(
       <TemplateRejectionCallout
         template={template({
-          rejectionReason: "INVALID_FORMAT",
-          rejectionInfo: {
-            reason: META_REASON,
-            recommendation: META_RECOMMENDATION
-          }
+          rejection: { ...SERVER_REJECTION, note: META_RECOMMENDATION }
         })}
       />
     );
-    expect(screen.getByText("Why WhatsApp rejected it")).toBeTruthy();
-    expect(screen.getByText(META_REASON)).toBeTruthy();
-    expect(screen.getByText("What to change:")).toBeTruthy();
+    expect(screen.getByText(SERVER_REJECTION.title)).toBeTruthy();
+    expect(screen.getByText(SERVER_REJECTION.fix)).toBeTruthy();
+    expect(screen.getByText("WhatsApp's note:")).toBeTruthy();
     const link = screen.getByRole("link", { name: GUIDELINES_URL });
     expect(link.getAttribute("href")).toBe(GUIDELINES_URL);
     expect(link.getAttribute("target")).toBe("_blank");
@@ -157,10 +176,7 @@ describe("the reason on screen", () => {
     render(
       <TemplatesTable
         templates={[
-          template({
-            rejectionReason: "INVALID_FORMAT",
-            rejectionInfo: { reason: META_REASON }
-          }),
+          template({ rejection: SERVER_REJECTION }),
           template({
             _id: "t2",
             templateId: "meta-2",
@@ -173,7 +189,7 @@ describe("the reason on screen", () => {
         onDuplicate={vi.fn()}
       />
     );
-    expect(screen.getAllByText(META_REASON).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(SERVER_REJECTION.fix).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText("WhatsApp rejected this. Edit it and send it again.")
         .length

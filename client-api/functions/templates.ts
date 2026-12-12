@@ -9,6 +9,7 @@ import {
   SyncTemplatesResponse,
   TemplateResponse,
   TemplatesResponse,
+  TemplateUsageResponse,
   UpdateApprovedTemplatePayload,
   UpdateDraftPayload,
   UpdateTemplateQuickReplyRoutesPayload
@@ -173,6 +174,16 @@ export const linkTemplateMedia = async ({
   const res = await api.patch<TemplateResponse>(
     TEMPLATE_ENDPOINTS.LINK_MEDIA(templateId),
     { mediaId }
+  );
+  return res.data;
+};
+
+/** What sends this template: unfinished broadcasts, live drips, Store messages. */
+export const getTemplateUsage = async (
+  templateId: string
+): Promise<TemplateUsageResponse> => {
+  const res = await api.get<TemplateUsageResponse>(
+    TEMPLATE_ENDPOINTS.USAGE(templateId)
   );
   return res.data;
 };

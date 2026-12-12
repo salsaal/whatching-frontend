@@ -43,7 +43,9 @@ import {
   CreateTemplatePayload,
   MessageTemplate,
   TemplateCategory,
-  TemplateCreationType
+  TemplateComponent,
+  TemplateCreationType,
+  TemplateUsage
 } from "@/client-api/types/templates.type";
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
 import { MediaUploadButton } from "@/components/media/MediaUploadButton";
@@ -80,11 +82,14 @@ import {
 } from "@/components/ui/tooltip";
 import { StoreUseBadge } from "@/components/templates/StoreUseBadge";
 import { TemplateRejectionCallout } from "@/components/templates/TemplateRejection";
+import { TemplateUsageList } from "@/components/templates/TemplateUsageList";
 import { WhatsAppNumberSwitcher } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { formatFileSize, formatRelative } from "@/lib/displayFormat";
 import { STOP_PROMOTIONS_LABEL } from "@/lib/drips";
 import { templateCategoryPresentation } from "@/lib/statusPresentation";
+import { editTimeText, nextEditAfter } from "@/lib/templateEditLimits";
+import { usageSaveText, usageTotal } from "@/lib/templateUsage";
 import {
   unnumberedVariables,
   unnumberedVariablesMessage
@@ -116,6 +121,7 @@ import {
   sanitizeTemplateName,
   suitsStopPromotionsButton,
   syncStopPromotionsButton,
+  TEMPLATE_NAME_MISSING,
   variableKeys
 } from "./editor/templateDraft";
 import {
@@ -317,13 +323,47 @@ interface TemplateCreateFormProps {
    * reviews it again, and those messages wait until it's approved.
    */
   storeUses?: string[];
+  /**
+   * Add translation: the same name and category in another language. The
+   * languages it already has are left out of the picker.
+   */
+  translationOf?: MessageTemplate | null;
+  usedLanguages?: string[];
+  /** What sends it (an existing template): asked before saving an edit. */
+  usage?: TemplateUsage | null;
 }
+
+/** "13 Dec" */
+const dayText = (value: string) =>
+  new Date(value).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short"
+  });
+
+// On an edit, a media header with no new file goes without its old example:
+// that handle is WhatsApp's and has expired, and the server uploads the
+// template's saved file again instead.
+const withoutSavedHeaderExample = (components: TemplateComponent[]) =>
+  components.map((component) => {
+    if (
+      component.type !== "HEADER" ||
+      component.mediaId ||
+      !component.example?.header_handle
+    )
+      return component;
+    const rest = { ...component };
+    delete rest.example;
+    return rest;
+  });
 
 export default function TemplateCreateForm({
   initialTemplate,
   editKind,
   duplicateOf,
-  storeUses = []
+  storeUses = [],
+  translationOf,
+  usedLanguages = [],
+  usage
 }: TemplateCreateFormProps) {
   const { can } = useCurrentMembership();
   const router = useRouter();
@@ -373,11 +413,20 @@ export default function TemplateCreateForm({
   const [footerText, setFooterText] = useState(DEFAULT_FOOTER_TEXT);
   const [buttons, setButtons] = useState<ButtonDraft[]>([]);
   const [isTypeChangeConfirmOpen, setIsTypeChangeConfirmOpen] = useState(false);
-  // Asked before saving an edit to a template the Store uses; remembers
-  // whether a type change was already confirmed on the way.
-  const [storeConfirm, setStoreConfirm] = useState<{
+  // Asked before saving an edit to a template in use (broadcasts, drips,
+  // the Store); remembers whether a type change was already confirmed.
+  const [usageConfirm, setUsageConfirm] = useState<{
     typeChangeConfirmed: boolean;
   } | null>(null);
+  // WhatsApp's edit limit on an approved template: known in advance from
+  // approvedEditTimes, or from the server's 429.
+  const [canEditAfter, setCanEditAfter] = useState<Date | null>(() =>
+    editKind === "meta" ? nextEditAfter(initialTemplate || null) : null
+  );
+  const [submittedMessage, setSubmittedMessage] = useState("");
+  const isTranslation = Boolean(translationOf && !initialTemplate);
+  // A translation's language starts unchosen, with the picker open.
+  const [languageChosen, setLanguageChosen] = useState(!isTranslation);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [wallpaper, setWallpaper] = useState<"light" | "dark">("light");
   const [formError, setFormError] = useState<{
@@ -468,7 +517,7 @@ export default function TemplateCreateForm({
   }, [activeOrgId, queryClient, templateDraftsQueryKey, templatesQueryKey]);
 
   // Load an existing template (edit) or a source to copy (duplicate).
-  const source = initialTemplate || duplicateOf || null;
+  const source = initialTemplate || duplicateOf || translationOf || null;
   useEffect(() => {
     if (!source) return;
     const header = getHeaderComponent(source.components);
@@ -491,7 +540,7 @@ export default function TemplateCreateForm({
       duplicateOf && !initialTemplate ? `${source.name}_copy` : source.name
     );
     setCategory(source.category);
-    setLanguage(source.language);
+    if (!isTranslation) setLanguage(source.language);
     setTemplateType(inferredType);
     setHeaderFormat(header?.format || "NONE");
     setHeaderText(header?.text || "");
@@ -639,11 +688,23 @@ export default function TemplateCreateForm({
     meta: { showToast: false },
     onSuccess: async (data) => {
       upsertTemplate(data.data.template);
+      setSubmittedMessage(data.message || "");
       setSubmitted("edit");
       await refreshTemplateListCaches();
     },
-    onError: (error: AxiosError<{ message?: string }>) =>
-      handleMutationError(error, "Template edit could not be submitted.")
+    onError: (
+      error: AxiosError<{
+        message?: string;
+        details?: { canEditAfter?: string } | null;
+      }>
+    ) => {
+      // 429: WhatsApp's edit limit. Save stays off until then.
+      const after = error.response?.data?.details?.canEditAfter;
+      if (error.response?.status === 429 && after) {
+        setCanEditAfter(new Date(after));
+      }
+      handleMutationError(error, "Template edit could not be submitted.");
+    }
   });
 
   const editorState = {
@@ -703,7 +764,17 @@ export default function TemplateCreateForm({
     ? { "header:1": headerSample }
     : {};
 
+  const languageMissing = () => {
+    if (languageChosen) return false;
+    setFormError({
+      message: "Choose the language of the translation.",
+      section: "basics"
+    });
+    return true;
+  };
+
   const buildPayload = (): CreateTemplatePayload | null => {
+    if (languageMissing()) return null;
     if (missing.length) {
       setFormError({
         message: missing[0].problem || missing[0].label,
@@ -732,12 +803,10 @@ export default function TemplateCreateForm({
       ...newTemplateNumber
     };
     if (!payload.name) {
-      setFormError({
-        message: "Give the template a name before saving.",
-        section: "basics"
-      });
+      setFormError({ message: TEMPLATE_NAME_MISSING, section: "basics" });
       return;
     }
+    if (languageMissing()) return;
     if (isDraftEdit && initialTemplate?.draftId) {
       patchDraft({
         draftId: initialTemplate.draftId,
@@ -755,9 +824,20 @@ export default function TemplateCreateForm({
     saveDraft(payload);
   };
 
+  // Usage known: ask on an approved template something sends. Not loaded:
+  // ask when the Store uses it, as before.
+  const isApprovedTemplate =
+    (initialTemplate?.status || "").toUpperCase() === "APPROVED";
+  const needsUsageConfirm = usage
+    ? isApprovedTemplate && usageTotal(usage) > 0
+    : storeUses.length > 0;
+  const isEditLimited =
+    isMetaTemplateEdit &&
+    Boolean(canEditAfter && canEditAfter.getTime() > Date.now());
+
   const handleSubmitForReview = (
     confirmedTypeChange = false,
-    confirmedStoreUse = false
+    confirmedUsage = false
   ) => {
     setFormError(null);
     const payload = buildPayload();
@@ -773,8 +853,8 @@ export default function TemplateCreateForm({
       return;
     }
 
-    if (isMetaTemplateEdit && storeUses.length && !confirmedStoreUse) {
-      setStoreConfirm({ typeChangeConfirmed: confirmedTypeChange });
+    if (isMetaTemplateEdit && needsUsageConfirm && !confirmedUsage) {
+      setUsageConfirm({ typeChangeConfirmed: confirmedTypeChange });
       return;
     }
 
@@ -782,7 +862,7 @@ export default function TemplateCreateForm({
       patchApproved({
         templateId: initialTemplate.templateId,
         payload: {
-          components: payload.components,
+          components: withoutSavedHeaderExample(payload.components),
           ...(category.toUpperCase() !==
           (initialTemplate.category || "").toUpperCase()
             ? { category: category as TemplateCategory }
@@ -967,7 +1047,8 @@ export default function TemplateCreateForm({
     category.toUpperCase() === "AUTHENTICATION"
       ? ["MARKETING", "UTILITY", "AUTHENTICATION"]
       : ["MARKETING", "UTILITY"];
-  const nameIsValid = isValidTemplateName(sanitizeTemplateName(name));
+  const normalizedName = sanitizeTemplateName(name);
+  const nameIsValid = isValidTemplateName(normalizedName);
   const isBusy =
     isPending || isSubmittingDraft || isPatchingDraft || isPatchingApproved;
   const sectionError = (section: EditorSection) =>
@@ -1033,6 +1114,14 @@ export default function TemplateCreateForm({
     </div>
   );
 
+  const usageCard =
+    isMetaTemplateEdit && usage && usageTotal(usage) > 0 ? (
+      <div className="rounded-lg bg-white p-4 shadow-xs">
+        <p className="text-sm font-semibold">Used in</p>
+        <TemplateUsageList usage={usage} className="mt-2" />
+      </div>
+    ) : null;
+
   if (submitted) {
     return (
       <div className="mx-auto max-w-xl rounded-lg bg-white p-8 text-center shadow-xs">
@@ -1045,8 +1134,9 @@ export default function TemplateCreateForm({
             : "Sent to WhatsApp for review"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Usually minutes to a few hours. It shows as In review on your
-          templates list until WhatsApp decides.
+          {submitted === "edit" && submittedMessage
+            ? submittedMessage
+            : "Usually minutes to a few hours. It shows as In review on your templates list until WhatsApp decides."}
         </p>
         <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
           <Button asChild variant="outline">
@@ -1080,10 +1170,17 @@ export default function TemplateCreateForm({
       // An unchanged edit would still go back to review (and use the day's
       // one edit), so Save waits for a change.
       disabled={
-        !canEditFields || missing.length > 0 || (isMetaTemplateEdit && !isDirty)
+        !canEditFields ||
+        missing.length > 0 ||
+        isEditLimited ||
+        (isMetaTemplateEdit && !isDirty)
       }
       tooltip={
-        isMetaTemplateEdit && !isDirty ? "Change something to save" : undefined
+        isEditLimited && canEditAfter
+          ? `WhatsApp allows the next change after ${editTimeText(canEditAfter)}`
+          : isMetaTemplateEdit && !isDirty
+            ? "Change something to save"
+            : undefined
       }
     >
       {submitLabel}
@@ -1113,7 +1210,9 @@ export default function TemplateCreateForm({
                 ? "Edit template"
                 : duplicateOf
                   ? "Duplicate template"
-                  : "Create template"}
+                  : isTranslation
+                    ? "Add translation"
+                    : "Create template"}
             </h1>
             {isMetaTemplateEdit && <StoreUseBadge uses={storeUses} />}
           </div>
@@ -1186,6 +1285,27 @@ export default function TemplateCreateForm({
           once every 24 hours.
         </div>
       )}
+      {isMetaTemplateEdit &&
+        initialTemplate?.categoryChange?.to &&
+        initialTemplate.categoryChange.at && (
+          <div className="mb-4 rounded-lg bg-muted/60 p-4 text-sm text-muted-foreground shadow-xs">
+            WhatsApp moved this to{" "}
+            {
+              templateCategoryPresentation(initialTemplate.categoryChange.to)
+                .label
+            }{" "}
+            on {dayText(initialTemplate.categoryChange.at)}.
+          </div>
+        )}
+      {isEditLimited && canEditAfter && !isPendingEdit && (
+        <div className="mb-4 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          <p>
+            Next edit possible after {editTimeText(canEditAfter)}. WhatsApp
+            allows one change a day, and 10 in 30 days, to an approved template.
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,720px)_360px] lg:justify-center">
         <div className="min-w-0 space-y-4">
@@ -1215,35 +1335,72 @@ export default function TemplateCreateForm({
               </Field>
             )}
 
-            {isMetaTemplateEdit ? (
+            {isMetaTemplateEdit || isTranslation ? (
               <div className="grid gap-4 sm:grid-cols-2">
                 <ReadOnlyField
                   label="Template name"
                   value={<span className="font-mono">{name}</span>}
                 />
-                <ReadOnlyField
-                  label="Language"
-                  value={languageLabel(language)}
-                />
+                {isTranslation ? (
+                  <Field
+                    label="Language"
+                    hint="A translation shares the name; pick its language."
+                  >
+                    <Combobox
+                      value={languageChosen ? language : ""}
+                      onChange={(value) => {
+                        if (!value) return;
+                        setLanguage(value);
+                        setLanguageChosen(true);
+                      }}
+                      options={languages
+                        .filter((item) => !usedLanguages.includes(item.value))
+                        .map((item) => ({
+                          ...item,
+                          searchText: `${item.label} ${item.value}`
+                        }))}
+                      placeholder="Choose a language"
+                      defaultOpen
+                      className="h-10"
+                    />
+                  </Field>
+                ) : (
+                  <ReadOnlyField
+                    label="Language"
+                    value={languageLabel(language)}
+                  />
+                )}
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field
                   label="Template name"
                   hint={
-                    <span className="flex items-center gap-1">
-                      {nameIsValid && (
-                        <Check className="size-3.5 text-emerald-600" />
-                      )}
-                      Lowercase letters, numbers and underscores.
-                    </span>
+                    name.trim() && !normalizedName ? (
+                      <span className="text-destructive">
+                        {TEMPLATE_NAME_MISSING}
+                      </span>
+                    ) : normalizedName && normalizedName !== name ? (
+                      <span>
+                        Sent to WhatsApp as{" "}
+                        <span className="font-mono text-foreground">
+                          {normalizedName}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1">
+                        {nameIsValid && (
+                          <Check className="size-3.5 text-emerald-600" />
+                        )}
+                        Lowercase letters, numbers and underscores.
+                      </span>
+                    )
                   }
                 >
                   <Input
                     value={name}
-                    onChange={(event) =>
-                      setName(sanitizeTemplateName(event.target.value))
-                    }
+                    // Typed as words; shown below in WhatsApp's format.
+                    onChange={(event) => setName(event.target.value)}
                     disabled={!canEditFields}
                     placeholder="summer_sale_2026"
                     aria-label="Template name"
@@ -1604,6 +1761,7 @@ export default function TemplateCreateForm({
               </span>
               Review
             </h2>
+            {usageCard}
             {checklistCard}
           </div>
         </div>
@@ -1611,6 +1769,7 @@ export default function TemplateCreateForm({
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-4">
             <div className="rounded-lg bg-white p-3 shadow-xs">{preview}</div>
+            {usageCard}
             {checklistCard}
           </div>
         </aside>
@@ -1687,31 +1846,30 @@ export default function TemplateCreateForm({
       </div>
 
       <AlertDialog
-        open={Boolean(storeConfirm)}
-        onOpenChange={(open) => !open && setStoreConfirm(null)}
+        open={Boolean(usageConfirm)}
+        onOpenChange={(open) => !open && setUsageConfirm(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Edit a template your Store uses?
-            </AlertDialogTitle>
+            <AlertDialogTitle>Save and send for review?</AlertDialogTitle>
             <AlertDialogDescription>
-              This template is used by your Store ({storeUses.join(", ")}).
-              After you edit it, WhatsApp reviews it again, and those messages
-              aren&apos;t sent until it&apos;s approved. Edit anyway?
+              {usage
+                ? usageSaveText(usage)
+                : `This template is used by your Store (${storeUses.join(", ")}). After you save, WhatsApp reviews the change, usually within minutes to a day. Those messages wait until it's approved again.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {usage && <TemplateUsageList usage={usage} />}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 const typeChangeConfirmed =
-                  storeConfirm?.typeChangeConfirmed || false;
-                setStoreConfirm(null);
+                  usageConfirm?.typeChangeConfirmed || false;
+                setUsageConfirm(null);
                 handleSubmitForReview(typeChangeConfirmed, true);
               }}
             >
-              Edit anyway
+              Save and send for review
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

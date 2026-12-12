@@ -114,6 +114,40 @@ export interface MessageTemplate {
   rejectionReason?: string | null;
   /** Meta's own words on why it rejected the template, and what to change. */
   rejectionInfo?: { reason?: string; recommendation?: string } | null;
+  /** Why it was rejected (or a send for review failed), in plain words. */
+  rejection?: TemplateRejectionInfo | null;
+  /** Edits made while approved (WhatsApp: 1 a day, 10 in 30 days). */
+  approvedEditTimes?: string[];
+  /** WhatsApp moved it to another category. */
+  categoryChange?: { from?: string; to?: string; at?: string } | null;
+}
+
+export interface TemplateRejectionInfo {
+  title: string;
+  /** What to change. */
+  fix: string;
+  /** WhatsApp's own explanation, when it sent one. */
+  note?: string;
+  /** Our sentence from a send for review that failed. */
+  detail?: string;
+}
+
+/** Unfinished broadcasts, live drips and Store messages that send it. */
+export interface TemplateUsage {
+  broadcasts: Array<{
+    id: string;
+    name: string;
+    status: string;
+    statusText?: string;
+  }>;
+  drips: Array<{ id: string; name: string; status: string }>;
+  storeMessages: string[];
+  total: number;
+}
+
+export interface TemplateUsageResponse {
+  status: string;
+  data: { usage: TemplateUsage };
 }
 
 export type TemplateHealthState =
@@ -143,6 +177,7 @@ export interface TemplatesResponse {
 
 export interface TemplateResponse {
   status: string;
+  message?: string;
   data: {
     template: MessageTemplate;
   };

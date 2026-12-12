@@ -61,11 +61,21 @@ export interface TemplateEditorState {
   buttons: ButtonDraft[];
 }
 
+/**
+ * A typed name in WhatsApp's format, by the server's rule: lowercase,
+ * spaces and dashes become _, every other character is dropped, and
+ * repeated or edge _ are trimmed. "Diwali Offer!" → "diwali_offer".
+ */
 export const sanitizeTemplateName = (value: string) =>
   value
     .toLowerCase()
-    .replace(/\s+/g, "_")
-    .replace(/[^a-z0-9_]/g, "");
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+export const TEMPLATE_NAME_MISSING =
+  "Give the template a name using letters or numbers.";
 
 export const isValidTemplateName = (value: string) =>
   /^[a-z0-9_]{1,512}$/.test(value);
@@ -383,8 +393,7 @@ export const buildChecklist = (state: TemplateEditorState): ChecklistItem[] => {
       label: "Name is valid",
       ok: isValidTemplateName(state.name),
       section: "basics",
-      problem:
-        "Give the template a name (lowercase letters, numbers, underscores)"
+      problem: TEMPLATE_NAME_MISSING
     },
     {
       id: "body",
