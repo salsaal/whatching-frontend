@@ -83,6 +83,50 @@ function PreviewField({ field }: { field: FormField }) {
   );
 }
 
+function PreviewPicker({
+  label,
+  icon = false
+}: {
+  label: string;
+  icon?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-slate-500">
+      <span className="truncate">{label}</span>
+      {icon ? (
+        <CalendarDays className="size-4 shrink-0" />
+      ) : (
+        <ChevronDown className="size-4 shrink-0" />
+      )}
+    </div>
+  );
+}
+
+/** What {booking} becomes, for the preview. */
+const sampleBooking = (booking: NonNullable<FormContent["booking"]>) =>
+  booking.mode === "table"
+    ? "Sat 14 Dec, 7:30 pm, 4 people"
+    : `${booking.services[0]?.name.trim() || "Appointment"}, Sat 14 Dec, 5:30 pm`;
+
+/** A booking form's own questions, before the others. */
+function BookingPickers({
+  booking
+}: {
+  booking: NonNullable<FormContent["booking"]>;
+}) {
+  const isTable = booking.mode === "table";
+  return (
+    <>
+      {!isTable && booking.services.length > 1 && (
+        <PreviewPicker label="Service" />
+      )}
+      <PreviewPicker label="Day" icon />
+      <PreviewPicker label="Time (only free times)" />
+      {isTable && <PreviewPicker label="How many people" />}
+    </>
+  );
+}
+
 /**
  * What the customer sees: the chat message with its button, the form
  * itself (title bar, intro, fields, the button at the bottom) and the
@@ -93,6 +137,12 @@ export function FormPreview({ content }: { content: FormContent }) {
     content.messageText.trim() || "Please fill in this short form.";
   const buttonText = content.buttonText.trim() || "Fill in";
   const submitText = content.submitText.trim() || "Send";
+  const thankYouText = content.booking
+    ? content.thankYouText.replaceAll(
+        "{booking}",
+        sampleBooking(content.booking)
+      )
+    : content.thankYouText;
 
   return (
     <div className="space-y-4">
@@ -132,6 +182,7 @@ export function FormPreview({ content }: { content: FormContent }) {
                 {content.intro}
               </p>
             )}
+            {content.booking && <BookingPickers booking={content.booking} />}
             {content.fields.map((field, index) => (
               <PreviewField key={field.key || index} field={field} />
             ))}
@@ -151,7 +202,7 @@ export function FormPreview({ content }: { content: FormContent }) {
           </p>
           <div className="rounded-lg bg-[#efeae2] p-3" style={WALLPAPER}>
             <div className="max-w-[260px] rounded-lg rounded-tl-none bg-white p-2 text-[13px] leading-5 whitespace-pre-wrap break-words text-slate-900 shadow-xs">
-              {content.thankYouText}
+              {thankYouText}
             </div>
           </div>
         </section>

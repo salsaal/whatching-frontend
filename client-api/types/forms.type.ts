@@ -1,6 +1,8 @@
 // WhatsApp Forms (backend docs/WHATSAPP_FORMS_FRONTEND_SPEC.md): short
 // forms customers fill in inside WhatsApp.
 
+import type { BookingSettings } from "./bookings.type";
+
 export type FormFieldType =
   | "name"
   | "short_text"
@@ -13,7 +15,14 @@ export type FormFieldType =
   | "multi_choice"
   | "consent";
 
-export type FormKind = "callback" | "appointment" | "feedback" | "blank";
+export type FormKind =
+  | "callback"
+  | "appointment"
+  | "feedback"
+  | "blank"
+  /** Booking forms show only free times (live from our server). */
+  | "table_booking"
+  | "appointment_booking";
 
 export type FormStatus = "draft" | "published" | "retired";
 
@@ -45,11 +54,15 @@ export interface FormContent {
   /** Empty: no thank-you message. */
   thankYouText: string;
   addTags: string[];
+  /** Booking forms only: hours, services or tables, and the rest. */
+  booking?: BookingSettings | null;
 }
 
 export interface WhatsAppForm extends FormContent {
   id: string;
   kind: FormKind;
+  /** A table or appointment booking form (has booking settings). */
+  isBooking?: boolean;
   status: FormStatus;
   /** Edited since published: customers still get the old one. */
   hasUnpublishedChanges: boolean;
@@ -71,7 +84,8 @@ export interface WhatsAppForm extends FormContent {
   updatedAt?: string;
 }
 
-export interface ReadyMadeForm extends Omit<FormContent, "addTags"> {
+export interface ReadyMadeForm
+  extends Omit<FormContent, "addTags" | "booking"> {
   kind: FormKind;
 }
 

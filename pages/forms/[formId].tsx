@@ -29,6 +29,7 @@ import type {
   WhatsAppForm
 } from "@/client-api/types/forms.type";
 import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
+import { BookingSettingsEditor } from "@/components/forms/BookingSettingsEditor";
 import { FormAnswers } from "@/components/forms/FormAnswers";
 import {
   CountedInput,
@@ -467,9 +468,21 @@ function FormEditor() {
                 />
               </Section>
 
+              {draft.booking && (
+                <BookingSettingsEditor
+                  settings={draft.booking}
+                  disabled={!canEdit}
+                  onChange={(booking) => update({ booking })}
+                />
+              )}
+
               <Section
-                title="Fields"
-                description={`${draft.fields.length} of ${FORM_LIMITS.fields}. Each answer is saved on the contact.`}
+                title={draft.booking ? "Other questions" : "Fields"}
+                description={
+                  draft.booking
+                    ? "Asked after the day and time. Each answer is saved on the contact."
+                    : `${draft.fields.length} of ${FORM_LIMITS.fields}. Each answer is saved on the contact.`
+                }
               >
                 <div className="space-y-3">
                   {draft.fields.map((field, index) => (
@@ -560,7 +573,11 @@ function FormEditor() {
                   value={draft.thankYouText}
                   max={FORM_LIMITS.thankYouText}
                   multiline
-                  hint="Leave it empty to send none."
+                  hint={
+                    draft.booking
+                      ? "{booking} becomes what they booked, like “Haircut, Sat 14 Dec, 5:30 pm”."
+                      : "Leave it empty to send none."
+                  }
                   disabled={!canEdit}
                   onChange={(thankYouText) => update({ thankYouText })}
                 />

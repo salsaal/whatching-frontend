@@ -19,6 +19,9 @@ describe("bell links", () => {
     expect(notificationHref({ page: "billing", conversationId: null })).toBe(
       "/settings/billing"
     );
+    expect(notificationHref({ page: "bookings", conversationId: null })).toBe(
+      "/bookings"
+    );
     expect(notificationHref({ page: "help", conversationId: null })).toBe(
       "/settings/help"
     );

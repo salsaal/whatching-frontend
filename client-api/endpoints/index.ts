@@ -392,6 +392,14 @@ export const FORM_ENDPOINTS = {
   EXPORT: (formId: string) => `${FORMS_BASE}/${formId}/responses/export`
 };
 
+// Bookings (backend bookingRoutes).
+const BOOKINGS_BASE = `${ORGANIZATIONS_BASE}/bookings`;
+export const BOOKING_ENDPOINTS = {
+  LIST: BOOKINGS_BASE,
+  AVAILABILITY: `${BOOKINGS_BASE}/availability`,
+  BY_ID: (bookingId: string) => `${BOOKINGS_BASE}/${bookingId}`
+};
+
 // Settings → API keys (owner/admin; backend branch public-api).
 export const API_KEY_ENDPOINTS = {
   LIST: `${ORGANIZATIONS_BASE}/api-keys`,

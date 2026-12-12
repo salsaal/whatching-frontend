@@ -3,8 +3,10 @@ import { AxiosError } from "axios";
 import {
   CalendarCheck,
   FilePlus2,
+  CalendarClock,
   MessageSquareHeart,
-  PhoneCall
+  PhoneCall,
+  UtensilsCrossed
 } from "lucide-react";
 import { useRouter } from "next/router";
 import { toast } from "sonner";
@@ -84,7 +86,9 @@ const KIND_ICON: Record<FormKind, typeof PhoneCall> = {
   callback: PhoneCall,
   appointment: CalendarCheck,
   feedback: MessageSquareHeart,
-  blank: FilePlus2
+  blank: FilePlus2,
+  table_booking: UtensilsCrossed,
+  appointment_booking: CalendarClock
 };
 
 /** What each ready-made form asks, in a line. */
@@ -92,7 +96,9 @@ const KIND_LINE: Record<FormKind, string> = {
   callback: "Name, phone number and the best time to call.",
   appointment: "Name, a date, a time of day and a note.",
   feedback: "A rating from Excellent to Very poor, and comments.",
-  blank: "Just a name to start. Add what you need."
+  blank: "Just a name to start. Add what you need.",
+  table_booking: "Customers pick a day, a free time and how many of them.",
+  appointment_booking: "Customers pick a service, a day and a free time."
 };
 
 /**

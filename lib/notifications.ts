@@ -7,6 +7,7 @@ const PAGE_PATHS: Record<string, string> = {
   plans: "/plans",
   billing: "/settings/billing",
   contacts: "/contacts",
+  bookings: "/bookings",
   templates: "/templates",
   store: "/store",
   overview: "/overview",

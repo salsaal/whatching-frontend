@@ -211,6 +211,62 @@ describe("the form editor", () => {
     ).toBeTruthy();
   });
 
+  it("edits a booking form's hours and services and saves them", async () => {
+    const booking = {
+      mode: "appointment" as const,
+      services: [{ id: "service_1", name: "Haircut", minutes: 30 }],
+      hours: { mon: [{ from: "10:00", to: "18:00" }] },
+      stepMinutes: 30,
+      capacity: 1,
+      maxPartySize: 8,
+      tableMinutes: 90,
+      daysAhead: 30,
+      minNoticeMinutes: 60,
+      closedDates: [],
+      timezone: "Asia/Kolkata"
+    };
+    const saved = form({
+      kind: "appointment_booking",
+      isBooking: true,
+      fields: [
+        { key: "name", type: "name", label: "Your name", required: true }
+      ],
+      thankYouText: "You’re booked: {booking}.",
+      booking
+    });
+    api.getForm.mockResolvedValue({ data: { form: saved } });
+    api.updateForm.mockImplementation(async (_id, content) => ({
+      data: { form: { ...saved, ...content } }
+    }));
+    renderPage(<FormPage />);
+    expect(await screen.findByText("Opening hours")).toBeTruthy();
+    // The preview shows the booking questions and fills in {booking}.
+    const preview = screen.getByLabelText("Form preview");
+    expect(within(preview).getByText("Time (only free times)")).toBeTruthy();
+    expect(
+      screen.getByText("You’re booked: Haircut, Sat 14 Dec, 5:30 pm.")
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch", { name: "Open on Tuesday" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add service/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // An unnamed service stops the save.
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Service 2 needs a name."
+    );
+    fireEvent.change(screen.getByLabelText("Service 2 name"), {
+      target: { value: "Beard trim" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.updateForm).toHaveBeenCalled());
+    const sent = api.updateForm.mock.calls[0][1].booking;
+    expect(sent.hours.tue).toEqual([{ from: "10:00", to: "18:00" }]);
+    expect(sent.services).toEqual([
+      { id: "service_1", name: "Haircut", minutes: 30 },
+      { id: "service_2", name: "Beard trim", minutes: 30 }
+    ]);
+  });
+
   it("says where publishing failed, by number", async () => {
     api.getForm.mockResolvedValue({ data: { form: form() } });
     api.publishForm.mockResolvedValue({

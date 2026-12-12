@@ -11,6 +11,7 @@ import type {
   WhatsAppForm
 } from "@/client-api/types/forms.type";
 import type { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
+import { bookingProblems, bookingSettingsOf } from "@/lib/bookings";
 import { formatCount } from "@/lib/displayFormat";
 
 export const FORM_LIMITS = {
@@ -167,7 +168,8 @@ export const formContentOf = (form: FormContent): FormContent => ({
   buttonText: form.buttonText,
   messageText: form.messageText,
   thankYouText: form.thankYouText,
-  addTags: form.addTags || []
+  addTags: form.addTags || [],
+  ...(form.booking ? { booking: bookingSettingsOf(form.booking) } : {})
 });
 
 const clean = (value?: string | null) => (value || "").trim();
@@ -274,6 +276,7 @@ export const formProblems = (content: FormContent): string[] => {
   if ((content.addTags || []).length > FORM_LIMITS.tags) {
     problems.push(`Add at most ${FORM_LIMITS.tags} tags.`);
   }
+  if (content.booking) problems.push(...bookingProblems(content.booking));
   return problems;
 };
 
