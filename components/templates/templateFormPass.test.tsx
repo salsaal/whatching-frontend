@@ -267,3 +267,53 @@ describe("a media header with no saved file", () => {
     );
   });
 });
+
+describe("Save on an approved template", () => {
+  const cartReminder = approved({
+    name: "store_cart_reminder",
+    language: "en",
+    components: [
+      {
+        type: "BODY",
+        text: "Hi {{1}}, you left {{2}} in your cart at {{3}}. Your total is {{4}}. Tap below to complete your order.",
+        example: {
+          body_text: [["Asha", "Blue T-shirt ×2", "Your Store", "₹1,499.00"]]
+        }
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          {
+            type: "URL",
+            text: "Complete my order",
+            url: "https://shop.example.com/?whatching_cart={{1}}",
+            // As the Store saves it: just the {{1}} part, not a full link.
+            example: ["a1b2c3d4e5f6"]
+          }
+        ]
+      }
+    ]
+  });
+
+  it("turns on after a body edit", async () => {
+    renderForm({ initialTemplate: cartReminder, editKind: "meta" });
+    expect(saveButton().disabled).toBe(true);
+    await settle();
+    fireEvent.change(screen.getByLabelText("Message body"), {
+      target: {
+        value:
+          "Hi {{1}}, you left {{2}} in your cart at {{3}}. Your total is {{4}}. Tap below to finish your order now."
+      }
+    });
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("turns on after a footer edit", async () => {
+    renderForm({ initialTemplate: cartReminder, editKind: "meta" });
+    await settle();
+    fireEvent.change(screen.getByLabelText("Footer"), {
+      target: { value: "Thanks for shopping with us" }
+    });
+    expect(saveButton().disabled).toBe(false);
+  });
+});

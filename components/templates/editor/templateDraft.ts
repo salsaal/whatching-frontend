@@ -117,12 +117,14 @@ export const buttonsFromTemplate = (
       return { type: "QUICK_REPLY", text: button.text || "" };
     }
     if (button.type === "URL") {
-      return {
-        type: "URL",
-        text: button.text || "",
-        url: button.url || "",
-        sample: first
-      };
+      const url = button.url || "";
+      // WhatsApp also accepts just the {{1}} part as the sample (the Store's
+      // cart reminder is saved that way); the editor holds a full link.
+      const sample =
+        first && hasVariable(url) && !isHttpUrl(first)
+          ? url.replace(/{{\s*1\s*}}/, first)
+          : first;
+      return { type: "URL", text: button.text || "", url, sample };
     }
     if (button.type === "COPY_CODE") {
       return { type: "COPY_CODE", text: "", code: first };
