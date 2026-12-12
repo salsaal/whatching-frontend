@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The bell on Overview.
+// The bell in the top bar (every page with one).
 
 const push = vi.fn();
 vi.mock("next/router", () => ({

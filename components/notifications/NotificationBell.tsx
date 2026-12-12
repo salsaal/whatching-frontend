@@ -191,22 +191,21 @@ export function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
+        {/* In the top bar on every page, where the inbox icon was. */}
+        <button
           type="button"
-          variant="outline"
-          size="sm"
-          className="relative"
           aria-label={
             unreadCount ? `Notifications, ${badge} unread` : "Notifications"
           }
+          className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-muted"
         >
-          <Bell className="size-4" />
+          <Bell className="size-5" />
           {badge && (
-            <span className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white">
+            <span className="absolute top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-white">
               {badge}
             </span>
           )}
-        </Button>
+        </button>
       </PopoverTrigger>
       <PopoverContent
         align="end"

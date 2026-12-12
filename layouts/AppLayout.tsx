@@ -1,4 +1,4 @@
-import { AlertCircle, Menu, MessageCircle, Plug, X, Zap } from "lucide-react";
+import { AlertCircle, Menu, Plug, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import { UserAvatar, UserMenu } from "@/components/account/UserMenu";
 import { AppSidebar } from "@/components/app/AppSidebar";
 import { breadcrumbFor, isFullWidthPage } from "@/components/app/navigation";
 import { WorkspacePausedNotice } from "@/components/app/WorkspacePausedNotice";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ContactPacksDialog } from "@/components/billing/ContactPacks";
 import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
 import { useContactLimit } from "@/components/contacts/MakeRoom";
@@ -649,22 +650,7 @@ export default function AppLayout({
                   })}
                 </ol>
               </nav>
-              <Link
-                href="/conversations"
-                aria-label={
-                  unreadChatBadge
-                    ? `Inbox, ${unreadChatBadge} unread ${unreadChatBadge === "1" ? "chat" : "chats"}`
-                    : "Inbox"
-                }
-                className="relative flex size-10 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <MessageCircle className="size-5" />
-                {unreadChatBadge && (
-                  <span className="absolute top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-white">
-                    {unreadChatBadge}
-                  </span>
-                )}
-              </Link>
+              <NotificationBell />
               <div className="shrink-0 lg:hidden">
                 <UserMenu
                   plan={planMenu}

@@ -49,7 +49,6 @@ import {
 } from "@/components/ui/dialog";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
-import { NotificationBell } from "@/components/notifications/NotificationBell";
 import WhatsAppNumbersPanel from "@/components/whatsapp/WhatsAppNumbersPanel";
 import { cn, formatCompactNumber, formatTokenCount } from "@/lib/utils";
 import { formatWhen } from "@/lib/displayFormat";
@@ -770,7 +769,6 @@ export default function OverviewPage() {
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            <NotificationBell />
             {isMetaReady && canSyncIntegration && (
               <Button
                 type="button"
