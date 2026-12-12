@@ -16,7 +16,14 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { parseAsString, useQueryState } from "nuqs";
-import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { toast } from "sonner";
@@ -42,6 +49,7 @@ import MediaPickerDialog from "@/components/media/MediaPickerDialog";
 import { MediaUploadButton } from "@/components/media/MediaUploadButton";
 import { mediaKindOf } from "@/lib/mediaUpload";
 import { useSidebarCollapsed } from "@/lib/sidebarState";
+import { useLeaveWarning } from "@/hooks/useLeaveWarning";
 import LocationPickerDialog, {
   PickedLocation
 } from "@/components/location/LocationPickerDialog";
@@ -539,6 +547,7 @@ export default function TemplateCreateForm({
     });
     setBodyExamples(nextExamples);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    markClean();
   }, [source]);
 
   useEffect(() => {
@@ -586,6 +595,7 @@ export default function TemplateCreateForm({
       toast.success("Draft saved.");
       await refreshTemplateListCaches();
       // Continue on the saved draft so later saves update it.
+      allowLeaveRef.current = true;
       router.replace({
         pathname: `/templates/${data.data.draft._id}`,
         query: { source: "draft" }
@@ -601,6 +611,7 @@ export default function TemplateCreateForm({
     onSuccess: (data) => {
       upsertTemplate(mapDraftToTemplate(data.data.draft));
       setDraftSavedAt(new Date().toISOString());
+      markClean();
     },
     onError: (error: AxiosError<{ message?: string }>) =>
       handleMutationError(error, "Draft could not be saved.")
@@ -652,6 +663,31 @@ export default function TemplateCreateForm({
     supportsFooter,
     buttons
   };
+  // Unsaved changes: what would be saved, against what was loaded or last
+  // saved. Loading sets fields over a few renders, so the starting point
+  // follows them for a moment before it holds.
+  const snapshot = JSON.stringify({
+    name: editorState.name,
+    language,
+    category,
+    components: composeTemplateComponents(editorState)
+  });
+  const [baseline, setBaseline] = useState<string | null>(null);
+  const settleUntilRef = useRef(0);
+  const allowLeaveRef = useRef(false);
+  const markClean = useCallback(() => {
+    settleUntilRef.current = Date.now() + 500;
+    setBaseline(null);
+  }, []);
+  useEffect(() => {
+    if (!settleUntilRef.current) settleUntilRef.current = Date.now() + 500;
+    if (baseline === null || Date.now() < settleUntilRef.current) {
+      setBaseline(snapshot);
+    }
+  }, [baseline, snapshot]);
+  const isDirty = baseline !== null && snapshot !== baseline;
+  useLeaveWarning(isDirty && !submitted, undefined, allowLeaveRef);
+
   const checklist = buildChecklist(editorState);
   const missing = checklist.filter((item) => !item.ok);
   const sectionComplete = (section: EditorSection) =>
@@ -1041,7 +1077,14 @@ export default function TemplateCreateForm({
     <Button
       type="submit"
       isLoading={isBusy}
-      disabled={!canEditFields || missing.length > 0}
+      // An unchanged edit would still go back to review (and use the day's
+      // one edit), so Save waits for a change.
+      disabled={
+        !canEditFields || missing.length > 0 || (isMetaTemplateEdit && !isDirty)
+      }
+      tooltip={
+        isMetaTemplateEdit && !isDirty ? "Change something to save" : undefined
+      }
     >
       {submitLabel}
     </Button>
