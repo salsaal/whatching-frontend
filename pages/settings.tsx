@@ -3,14 +3,11 @@
 import {
   ChevronRight,
   CreditCard,
-  Instagram,
   KeyRound,
   LifeBuoy,
   Loader2,
-  Phone,
   Settings,
   SlidersHorizontal,
-  Store,
   Trash2,
   UserRound,
   UsersRound,
@@ -42,7 +39,6 @@ import AppLayout from "@/layouts/AppLayout";
 import { shopifyCancelledOnDelete } from "@/lib/shopifyBilling";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
-import { useStore } from "@/hooks/useStore";
 
 const settingsLinks: Array<{
   href: string;
@@ -53,8 +49,6 @@ const settingsLinks: Array<{
   /** Owners and admins, not agents. */
   ownerOrAdminOnly?: boolean;
   permission?: string;
-  /** Shown only when the store backend answers (as in the sidebar). */
-  needsStore?: boolean;
 }> = [
   {
     href: "/settings/general",
@@ -62,29 +56,6 @@ const settingsLinks: Array<{
     description: "Business name and timezone.",
     icon: SlidersHorizontal,
     ownerOnly: false
-  },
-  {
-    href: "/overview#whatsapp-numbers",
-    title: "WhatsApp numbers",
-    description: "Connect, rename and choose the default number.",
-    icon: Phone,
-    ownerOnly: false,
-    permission: "whatsapp_numbers:view"
-  },
-  {
-    href: "/instagram",
-    title: "Instagram",
-    description: "Connect your Instagram account and its replies.",
-    icon: Instagram,
-    ownerOnly: false
-  },
-  {
-    href: "/store",
-    title: "Store",
-    description: "Your Shopify or WooCommerce store and its messages.",
-    icon: Store,
-    ownerOnly: false,
-    needsStore: true
   },
   {
     href: "/settings/agents",
@@ -143,10 +114,8 @@ export default function SettingsPage() {
   );
   const queryClient = useQueryClient();
   const { isOwner, isOwnerOrAdmin, can } = useCurrentMembership();
-  const { isAvailable: isStoreAvailable } = useStore();
   const visibleSettingsLinks = settingsLinks.filter(
     (item) =>
-      (!item.needsStore || isStoreAvailable) &&
       (!item.ownerOnly || isOwner) &&
       (!item.ownerOrAdminOnly || isOwnerOrAdmin) &&
       (!item.permission || can(item.permission))
