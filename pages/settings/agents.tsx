@@ -2,15 +2,19 @@
 
 import {
   AlertTriangle,
+  Clock,
   Loader2,
   Mail,
   Pencil,
   Phone,
+  RotateCw,
+  Send,
   ShieldCheck,
   Trash2,
   UserPlus,
   UserRound,
-  UsersRound
+  UsersRound,
+  X
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -18,17 +22,20 @@ import { AxiosError } from "axios";
 import { toast } from "sonner";
 
 import {
-  addAgent,
-  checkAgentEmail,
+  cancelTeamInvite,
   getTeam,
+  getTeamInvites,
+  inviteTeamMember,
   removeTeamMember,
+  resendTeamInvite,
   updateTeamMemberPermissions
 } from "@/client-api/functions/organizations";
 import {
-  CheckAgentEmailResponse,
   PermissionAccessLevel,
   PermissionAccessState,
   PermissionGroup,
+  TeamInvite,
+  TeamInvitePayload,
   TeamMember
 } from "@/client-api/types/organizations.type";
 import {
@@ -55,9 +62,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import PhoneNumberInput, {
-  buildInternationalPhoneNumber
-} from "@/components/ui/phone-number-input";
 import {
   Select,
   SelectContent,
@@ -69,42 +73,23 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsBackLink } from "@/components/settings/SettingsBackLink";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
-import { getInitials } from "@/lib/displayFormat";
+import { formatDate, getInitials } from "@/lib/displayFormat";
 import { formatMemberLabel, summarizeAgentAccess } from "@/lib/permissions";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { PermissionGate } from "@/components/common/NoAccess";
 
-// "member" = already an active member: nothing to submit, so it's blocked.
-type AgentFormStep = "email" | "new" | "existing" | "member";
-
-function AgentForm({
+function InviteForm({
   onSubmit,
   isSaving,
   permissionSchema,
   defaultPermissionAccess
 }: {
-  onSubmit: (payload: {
-    name?: string;
-    email: string;
-    phoneNumber?: string;
-    countryIso?: string;
-    password?: string;
-    permissionAccess?: PermissionAccessState;
-  }) => void;
+  onSubmit: (payload: TeamInvitePayload) => void;
   isSaving: boolean;
   permissionSchema: PermissionGroup[];
   defaultPermissionAccess: PermissionAccessState;
 }) {
-  const [step, setStep] = useState<AgentFormStep>("email");
-  const [emailCheck, setEmailCheck] = useState<
-    CheckAgentEmailResponse["data"] | null
-  >(null);
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [countryCode, setCountryCode] = useState("+91");
-  const [countryIso, setCountryIso] = useState("IN");
-  const [password, setPassword] = useState("");
   const [permissionAccess, setPermissionAccess] =
     useState<PermissionAccessState>(defaultPermissionAccess);
 
@@ -112,60 +97,15 @@ function AgentForm({
     setPermissionAccess(defaultPermissionAccess || {});
   }, [defaultPermissionAccess]);
 
-  const { mutate: checkEmailMutate, isPending: isCheckingEmail } = useMutation({
-    mutationFn: checkAgentEmail,
-    meta: { showToast: false },
-    onSuccess: (response) => {
-      setEmailCheck(response.data);
-      setStep(
-        response.data.alreadyMember
-          ? "member"
-          : response.data.exists
-            ? "existing"
-            : "new"
-      );
-    },
-    onError: (error: AxiosError<{ message?: string }>) => {
-      toast.error(
-        error.response?.data?.message || "Couldn't check that email. Try again."
-      );
-    }
-  });
-
-  const handleEmailSubmit = (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!email.trim()) {
       toast.error("Enter an email address.");
       return;
     }
-    checkEmailMutate(email.trim());
-  };
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (step === "member") return;
-    const permissionPayload = permissionSchema.length
-      ? { permissionAccess }
-      : {};
-
-    // Existing accounts only need the email + permissions -- the backend
-    // never reads name/phone/password when linking or restoring access.
-    if (step === "existing") {
-      onSubmit({ email: email.trim(), ...permissionPayload });
-      return;
-    }
-
-    if (!name.trim() || !phoneNumber.trim() || !password) {
-      toast.error("Add a name, phone number, and temporary password.");
-      return;
-    }
     onSubmit({
-      name: name.trim(),
       email: email.trim(),
-      phoneNumber: buildInternationalPhoneNumber(countryCode, phoneNumber),
-      countryIso,
-      password,
-      ...permissionPayload
+      ...(permissionSchema.length ? { permissionAccess } : {})
     });
   };
 
@@ -198,106 +138,25 @@ function AgentForm({
     });
   };
 
-  if (step === "email") {
-    return (
-      <form className="space-y-4" onSubmit={handleEmailSubmit}>
-        <div className="space-y-1.5">
-          <Label>Email</Label>
-          <Input
-            type="email"
-            value={email}
-            placeholder="staff@whatching.com"
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </div>
-        <Button type="submit" className="w-full" isLoading={isCheckingEmail}>
-          Continue
-        </Button>
-      </form>
-    );
-  }
-
-  const personLabel = emailCheck?.name || email;
-
-  if (step === "member") {
-    return (
-      <div className="space-y-4">
-        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-          <p className="font-medium">{personLabel} is already on your team.</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Manage their access from the team list instead.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          onClick={() => setStep("email")}
-        >
-          Use a different email
-        </Button>
-      </div>
-    );
-  }
-
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      {step === "existing" && (
-        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-          <p className="font-medium">
-            {emailCheck?.membershipStatus === "disabled"
-              ? `Restore ${personLabel}'s access`
-              : `Add ${personLabel} to your team`}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {emailCheck?.membershipStatus === "disabled"
-              ? "They were removed earlier. Restoring brings them back as an agent with the permissions below."
-              : "They already have a Whatching account, so no password is needed -- just choose their permissions."}
-          </p>
-        </div>
-      )}
-      {step === "new" && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Name</Label>
-            <Input
-              value={name}
-              placeholder="Staff Member"
-              onChange={(event) => setName(event.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Phone number</Label>
-            <PhoneNumberInput
-              countryCode={countryCode}
-              countryIso={countryIso}
-              phoneNumber={phoneNumber}
-              placeholder="8777019926"
-              onCountryCodeChange={setCountryCode}
-              onCountryIsoChange={setCountryIso}
-              onPhoneNumberChange={setPhoneNumber}
-            />
-          </div>
-        </div>
-      )}
-      {step === "new" && (
-        <div className="space-y-1.5">
-          <Label>Temporary password</Label>
-          <Input
-            type="password"
-            value={password}
-            placeholder="Choose a password for them"
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </div>
-      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="invite-email">Email</Label>
+        <Input
+          id="invite-email"
+          type="email"
+          value={email}
+          placeholder="staff@yourbusiness.com"
+          autoComplete="off"
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
       {permissionSchema.length > 0 && (
         <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
           <div>
-            <p className="text-sm font-medium">Agent permissions</p>
+            <p className="text-sm font-medium">What they can do</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Owners and admins keep full access. These permissions apply to the
-              new agent account.
+              Owners and admins keep full access. You can change this later.
             </p>
           </div>
           <div className="grid max-h-72 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
@@ -370,23 +229,10 @@ function AgentForm({
           </div>
         </div>
       )}
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setStep("email")}
-        >
-          Back
-        </Button>
-        <Button type="submit" className="flex-1" isLoading={isSaving}>
-          <UserPlus className="size-4" />
-          {step === "existing"
-            ? emailCheck?.membershipStatus === "disabled"
-              ? "Restore access"
-              : "Add to team"
-            : "Add agent"}
-        </Button>
-      </div>
+      <Button type="submit" className="w-full" isLoading={isSaving}>
+        <Send className="size-4" />
+        Send invite
+      </Button>
     </form>
   );
 }
@@ -425,6 +271,76 @@ function AgentAccessSummary({
           {hidden.length} more
         </Badge>
       )}
+    </div>
+  );
+}
+
+function InviteRow({
+  invite,
+  isBusy,
+  onResend,
+  onCancel
+}: {
+  invite: TeamInvite;
+  isBusy: boolean;
+  onResend: () => void;
+  onCancel: () => void;
+}) {
+  const expired = invite.status === "expired";
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-dashed bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar className="size-11">
+          <AvatarFallback className="bg-muted text-muted-foreground">
+            <Mail className="size-5" aria-hidden />
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="truncate font-medium">{invite.email}</p>
+            <Badge variant="secondary">{formatMemberLabel(invite.role)}</Badge>
+            <Badge
+              variant="outline"
+              className={expired ? "text-destructive" : undefined}
+            >
+              {expired ? "Expired" : "Invited"}
+            </Badge>
+          </div>
+          <p className="mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground">
+            <Clock className="size-3.5" />
+            {expired
+              ? `The link ran out on ${formatDate(invite.expiresAt)}. Send it again.`
+              : `Sent ${formatDate(invite.lastSentAt)} · works until ${formatDate(invite.expiresAt)}`}
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          disabled={isBusy}
+          tooltip="Email the invite again with a fresh link"
+          onClick={onResend}
+        >
+          {isBusy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RotateCw className="size-4" />
+          )}
+          Resend
+        </Button>
+        {!expired && (
+          <Button
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={isBusy}
+            tooltip="Cancel the invite. The link stops working."
+            onClick={onCancel}
+          >
+            <X className="size-4" />
+            Cancel
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -589,19 +505,64 @@ function AgentsSettingsPageContent() {
     [team]
   );
 
-  const { mutate: createAgent, isPending: isAdding } = useMutation({
-    mutationFn: addAgent,
+  // Open invites (owner only). They take a seat until they expire.
+  const invitesQuery = useQuery({
+    queryKey: ["team-invites", activeOrganization?._id],
+    queryFn: getTeamInvites,
+    enabled: Boolean(activeOrganization?._id) && isOwner,
+    refetchOnMount: "always"
+  });
+  const invites = invitesQuery.data?.data.invites || [];
+  const refetchInvites = () => invitesQuery.refetch();
+
+  const { mutate: sendInvite, isPending: isInviting } = useMutation({
+    mutationFn: inviteTeamMember,
     // Local toast already covers success/error messaging below -- suppress
     // the global MutationCache toast (pages/_app.tsx) to avoid duplicates.
     meta: { showToast: false },
     onSuccess: async (response) => {
-      toast.success(response.message || "Agent added.");
+      toast.success(response.message || "Invite sent.");
       setIsAddOpen(false);
-      await refetch();
+      await refetchInvites();
     },
     onError: (error: AxiosError<{ message?: string }>) => {
-      toast.error(error.response?.data?.message || "Couldn't add agent.");
+      toast.error(
+        error.response?.data?.message || "Couldn't send the invite. Try again."
+      );
     }
+  });
+
+  // Which invite a Resend or Cancel is running on.
+  const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
+  const { mutate: resendInvite } = useMutation({
+    mutationFn: resendTeamInvite,
+    meta: { showToast: false },
+    onMutate: (inviteId) => setBusyInviteId(inviteId),
+    onSuccess: async (response) => {
+      toast.success(response.message || "Invite sent again.");
+      await refetchInvites();
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(
+        error.response?.data?.message || "Couldn't send the invite again."
+      );
+    },
+    onSettled: () => setBusyInviteId(null)
+  });
+  const { mutate: cancelInvite } = useMutation({
+    mutationFn: cancelTeamInvite,
+    meta: { showToast: false },
+    onMutate: (inviteId) => setBusyInviteId(inviteId),
+    onSuccess: async (response) => {
+      toast.success(response.message || "Invite canceled.");
+      await refetchInvites();
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(
+        error.response?.data?.message || "Couldn't cancel the invite."
+      );
+    },
+    onSettled: () => setBusyInviteId(null)
   });
 
   const { mutate: deleteMember, isPending: isRemoving } = useMutation({
@@ -648,7 +609,7 @@ function AgentsSettingsPageContent() {
               <h1 className="font-heading text-3xl font-semibold">Agents</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 {isOwner || isMembershipLoading
-                  ? "Add staff accounts so conversations can be assigned and handled by your team."
+                  ? "Invite your staff by email. They set their own password and join once they accept."
                   : "Only the workspace owner can add, edit or remove members."}
               </p>
             </div>
@@ -656,10 +617,10 @@ function AgentsSettingsPageContent() {
           {isOwner && (
             <Button
               onClick={() => setIsAddOpen(true)}
-              tooltip="Add a staff account to this workspace"
+              tooltip="Invite someone to this workspace by email"
             >
               <UserPlus className="size-4" />
-              Add agent
+              Invite agent
             </Button>
           )}
         </section>
@@ -679,6 +640,11 @@ function AgentsSettingsPageContent() {
               <p className="mt-2 font-heading text-3xl font-semibold">
                 {agentCount}
               </p>
+              {isOwner && invites.length > 0 && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  + {invites.length} invited
+                </p>
+              )}
             </CardContent>
           </Card>
           <Card className="rounded-lg py-0">
@@ -781,6 +747,16 @@ function AgentsSettingsPageContent() {
                 )}
               </div>
             ))}
+            {isOwner &&
+              invites.map((invite) => (
+                <InviteRow
+                  key={invite.id}
+                  invite={invite}
+                  isBusy={busyInviteId === invite.id}
+                  onResend={() => resendInvite(invite.id)}
+                  onCancel={() => cancelInvite(invite.id)}
+                />
+              ))}
           </section>
         )}
       </div>
@@ -788,15 +764,15 @@ function AgentsSettingsPageContent() {
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Add agent</DialogTitle>
+            <DialogTitle>Invite agent</DialogTitle>
           </DialogHeader>
           <div className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
-            We create an account for them, or add their existing Whatching
-            account to this business.
+            We email them a link that works for 7 days. They join once they
+            accept. An open invite counts toward your plan&apos;s team size.
           </div>
-          <AgentForm
-            onSubmit={createAgent}
-            isSaving={isAdding}
+          <InviteForm
+            onSubmit={sendInvite}
+            isSaving={isInviting}
             permissionSchema={permissionSchema}
             defaultPermissionAccess={defaultPermissionAccess}
           />

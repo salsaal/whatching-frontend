@@ -10,7 +10,13 @@ export const AUTH_ENDPOINTS = {
   FORGOT_PASSWORD: `${BASE}/forgot-password`,
   RESEND_VERIFICATION: `${BASE}/resend-verification`,
   RESET_PASSWORD: `${BASE}/reset-password`,
-  VERIFY_EMAIL: `${BASE}/verify`
+  VERIFY_EMAIL: `${BASE}/verify`,
+  /** The team invite link (no login needed to read it). */
+  INVITE: (token: string) => `${BASE}/invites/${token}`,
+  /** A new person makes their account from the invite and joins. */
+  INVITE_ACCEPT_NEW: (token: string) => `${BASE}/invites/${token}/accept-new`,
+  /** A signed-in person joins (their email must be the invited one). */
+  INVITE_ACCEPT: (token: string) => `${BASE}/invites/${token}/accept`
 };
 
 const ORGANIZATIONS_BASE = "/organizations";
@@ -59,13 +65,17 @@ export const ORGANIZATION_ENDPOINTS = {
     `${ORGANIZATIONS_BASE}/whatsapp/phone-numbers/${phoneNumberRecordId}/phone-contacts-import`,
   TEAM: `${ORGANIZATIONS_BASE}/team`,
   MY_MEMBERSHIP: `${ORGANIZATIONS_BASE}/me/membership`,
-  CHECK_AGENT_EMAIL: `${ORGANIZATIONS_BASE}/check-agent-email`,
-  ADD_AGENT: `${ORGANIZATIONS_BASE}/add-agent`,
+  TEAM_INVITES: `${ORGANIZATIONS_BASE}/team/invites`,
+  TEAM_INVITE: (inviteId: string) =>
+    `${ORGANIZATIONS_BASE}/team/invites/${inviteId}`,
+  TEAM_INVITE_RESEND: (inviteId: string) =>
+    `${ORGANIZATIONS_BASE}/team/invites/${inviteId}/resend`,
   TEAM_MEMBER: (membershipId: string) =>
     `${ORGANIZATIONS_BASE}/team/${membershipId}`,
   TEAM_MEMBER_PERMISSIONS: (membershipId: string) =>
     `${ORGANIZATIONS_BASE}/team/${membershipId}/permissions`,
   BILLING_START_TRIAL: `${ORGANIZATIONS_BASE}/billing/start-trial`,
+  BILLING_TRIAL_AVAILABILITY: `${ORGANIZATIONS_BASE}/billing/trial-availability`,
   BILLING_SUBSCRIBE: `${ORGANIZATIONS_BASE}/billing/subscribe`,
   BILLING_CHANGE_PLAN: `${ORGANIZATIONS_BASE}/billing/change-plan`,
   BILLING_PROFILE: `${ORGANIZATIONS_BASE}/billing/profile`,

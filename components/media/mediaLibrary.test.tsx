@@ -65,7 +65,7 @@ const asset = (
 ): MediaAsset => ({
   _id: `m-${index}`,
   orgId: "org-1",
-  name: `file-${index}.${fileType === "image" ? "png" : fileType === "video" ? "mp4" : "pdf"}`,
+  name: `file-${index}.${fileType === "image" ? "png" : fileType === "video" ? "mp4" : fileType === "audio" ? "mp3" : "pdf"}`,
   fileType,
   fileSize: 2048,
   cloudinaryUrl: `https://cdn.example.test/file-${index}.png`,
@@ -125,24 +125,66 @@ describe("Media library page", () => {
   it("loads 100 at a time and shows Load more until everything is in", async () => {
     const first = Array.from({ length: 100 }, (_, i) => asset(i));
     const second = Array.from({ length: 40 }, (_, i) => asset(100 + i));
-    api.getAllMedia.mockImplementation(({ page: p }: { page: number }) =>
-      Promise.resolve(p === 1 ? page(first, 1, 140) : page(second, 2, 140))
+    api.getAllMedia.mockImplementation(
+      ({ page: p, limit }: { page: number; limit: number }) =>
+        Promise.resolve(
+          // The tab counts ask for one file and read the total.
+          limit === 1
+            ? page([], 1, 140, 1)
+            : p === 1
+              ? page(first, 1, 140)
+              : page(second, 2, 140)
+        )
     );
     wrap(<MediaPage />);
 
     expect(await screen.findByText("Showing 100 of 140 files")).toBeTruthy();
-    expect(api.getAllMedia).toHaveBeenCalledWith({ page: 1, limit: 100 });
-    expect(screen.getByText("100+")).toBeTruthy();
+    expect(api.getAllMedia).toHaveBeenCalledWith({
+      page: 1,
+      limit: 100,
+      fileType: "image"
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await waitFor(() =>
-      expect(api.getAllMedia).toHaveBeenCalledWith({ page: 2, limit: 100 })
+      expect(api.getAllMedia).toHaveBeenCalledWith({
+        page: 2,
+        limit: 100,
+        fileType: "image"
+      })
     );
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
     );
-    expect(screen.getByText("140")).toBeTruthy();
     expect(screen.getByText("file-139.png")).toBeTruthy();
+  });
+
+  it("counts each type on the server, Audio included", async () => {
+    const totals: Record<string, number> = {
+      image: 140,
+      video: 3,
+      audio: 2,
+      document: 7
+    };
+    api.getAllMedia.mockImplementation(
+      ({ limit, fileType }: { limit: number; fileType: string }) =>
+        Promise.resolve(
+          limit === 1
+            ? page([], 1, totals[fileType], 1)
+            : page([asset(1)], 1, 140)
+        )
+    );
+    wrap(<MediaPage />);
+    await screen.findByText("file-1.png");
+    expect(await screen.findByText("140")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Audio/ }).textContent).toContain(
+      "2"
+    );
+    expect(api.getAllMedia).toHaveBeenCalledWith({
+      page: 1,
+      limit: 1,
+      fileType: "audio"
+    });
   });
 
   it("keeps the list per workspace", async () => {
@@ -150,7 +192,10 @@ describe("Media library page", () => {
     wrap(<MediaPage />);
     await screen.findByText("file-1.png");
     expect(
-      client.getQueryCache().find({ queryKey: ["media", "library", "org-1"] })
+      client.getQueryCache().find({
+        queryKey: ["media", "library", "org-1", "image", ""],
+        exact: true
+      })
     ).toBeTruthy();
   });
 
@@ -226,22 +271,23 @@ describe("Media library page", () => {
     );
   });
 
-  it("uses the same checks as media slots: 15 MB, MP4/3GP videos", async () => {
+  it("uses WhatsApp's limits: images 5 MB, MP4/3GP videos", async () => {
     api.getAllMedia.mockResolvedValue(page([], 1, 0));
     wrap(<MediaPage />);
     await screen.findByText("No images yet");
 
     pickFiles([new File(["x"], "clip.mov", { type: "video/quicktime" })]);
-    expect(await screen.findByText("clip.mov: Use an MP4 video.")).toBeTruthy();
+    expect(await screen.findByText("Use an MP4 or 3GP video.")).toBeTruthy();
+    expect(screen.getByText("clip.mov:")).toBeTruthy();
+    expect(api.uploadMedia).not.toHaveBeenCalled();
 
-    pickFiles([png("big.png", 16 * 1024 * 1024)]);
+    pickFiles([png("big.png", 5 * 1024 * 1024 + 1)]);
     expect(
       await screen.findByText(
-        "big.png: This file is over 15 MB. Use a smaller one."
+        "This file is over 5 MB. Images can be up to 5 MB."
       )
     ).toBeTruthy();
 
-    // 5 MB images were refused before (1 MB limit); now fine.
     api.uploadMedia.mockResolvedValue({
       status: "success",
       message: "1 file added.",
@@ -249,6 +295,44 @@ describe("Media library page", () => {
     });
     pickFiles([png("photo.png", 5 * 1024 * 1024)]);
     await waitFor(() => expect(api.uploadMedia).toHaveBeenCalledTimes(1));
+  });
+
+  it("sends the good files and lists why the others weren't added", async () => {
+    api.getAllMedia.mockResolvedValue(page([], 1, 0));
+    api.uploadMedia.mockResolvedValue({
+      status: "success",
+      message: "1 of 2 files added. 1 couldn't be added.",
+      data: {
+        media: [asset(1)],
+        uploadedCount: 1,
+        failedCount: 1,
+        failed: [
+          {
+            name: "b.png",
+            reason: "b.png: WhatsApp accepts JPG and PNG images."
+          }
+        ]
+      }
+    });
+    wrap(<MediaPage />);
+    await screen.findByText("No images yet");
+
+    pickFiles([
+      png("a.png"),
+      png("b.png"),
+      new File(["x"], "song.wav", { type: "audio/wav" })
+    ]);
+    await waitFor(() => expect(api.uploadMedia).toHaveBeenCalledTimes(1));
+    expect(
+      api.uploadMedia.mock.calls[0][0].map((file: File) => file.name)
+    ).toEqual(["a.png", "b.png"]);
+    expect(
+      await screen.findByText("b.png: WhatsApp accepts JPG and PNG images.")
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Use an MP3, M4A, AAC, AMR or OGG audio file.")
+    ).toBeTruthy();
+    expect(screen.getByText("2 files couldn't be added")).toBeTruthy();
   });
 
   it("keeps the delete dialog open until the delete is done", async () => {

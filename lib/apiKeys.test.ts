@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  LOGIN_CODE_TEMPLATE_NAME,
-  loginCodeRejectionReason,
-  loginCodeState
-} from "@/lib/apiKeys";
+import { loginCodeRejectionReason, loginCodeState } from "@/lib/apiKeys";
 
-const t = (status: string, name = LOGIN_CODE_TEMPLATE_NAME) => ({
-  name,
-  status
+const t = (status: string, rejectionReason: string | null = null) => ({
+  status,
+  rejectionReason
 });
 
 describe("the login codes status", () => {
-  it("is Not set up without the template", () => {
-    expect(loginCodeState([t("APPROVED", "order_update")])).toBe("none");
+  it("is Not set up without the message", () => {
+    expect(loginCodeState([])).toBe("none");
+    expect(loginCodeState([null])).toBe("none");
   });
   it("reads WhatsApp's review", () => {
     expect(loginCodeState([t("PENDING")])).toBe("waiting");
@@ -24,37 +21,32 @@ describe("the login codes status", () => {
     expect(loginCodeState([t("SOMETHING_NEW")])).toBe("waiting");
     expect(loginCodeState([t("REINSTATED")])).toBe("ready");
   });
-  it("counts the best one when there are several", () => {
+  it("counts the best one when there are several sending accounts", () => {
     expect(loginCodeState([t("REJECTED"), t("APPROVED")])).toBe("ready");
     expect(loginCodeState([t("REJECTED"), t("PENDING")])).toBe("waiting");
   });
 });
 
 describe("why login codes were rejected", () => {
-  it("prefers WhatsApp's own sentence, then its code in words", () => {
-    expect(
-      loginCodeRejectionReason([
-        {
-          ...t("REJECTED"),
-          rejectionReason: "INVALID_FORMAT",
-          rejectionInfo: { reason: "Body has a link." }
-        }
-      ])
-    ).toBe("Body has a link.");
-    expect(
-      loginCodeRejectionReason([
-        { ...t("REJECTED"), rejectionReason: "TAG_CONTENT_MISMATCH" }
-      ])
-    ).toBe("Meta's reason: tag content mismatch");
+  it("puts WhatsApp's code in plain words", () => {
+    expect(loginCodeRejectionReason([t("REJECTED", "INVALID_FORMAT")])).toBe(
+      "The message's format wasn't accepted."
+    );
+    expect(loginCodeRejectionReason([t("REJECTED", "SCAM_RISK")])).toBe(
+      "WhatsApp's reason: scam risk."
+    );
   });
-  it("says nothing without a reason or for other templates", () => {
-    expect(
-      loginCodeRejectionReason([{ ...t("REJECTED"), rejectionReason: "NONE" }])
-    ).toBe(null);
-    expect(
-      loginCodeRejectionReason([
-        { ...t("REJECTED", "order_update"), rejectionReason: "INVALID_FORMAT" }
-      ])
-    ).toBe(null);
+  it("never says Meta or template", () => {
+    for (const code of ["INVALID_FORMAT", "INCORRECT_CATEGORY", "OTHER"]) {
+      const text = loginCodeRejectionReason([t("REJECTED", code)]) || "";
+      expect(text).not.toMatch(/meta|template/i);
+    }
+  });
+  it("says nothing without a reason or when not rejected", () => {
+    expect(loginCodeRejectionReason([t("REJECTED", "NONE")])).toBe(null);
+    expect(loginCodeRejectionReason([t("REJECTED")])).toBe(null);
+    expect(loginCodeRejectionReason([t("APPROVED", "INVALID_FORMAT")])).toBe(
+      null
+    );
   });
 });

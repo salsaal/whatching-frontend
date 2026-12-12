@@ -818,37 +818,44 @@ export interface TeamResponse {
   };
 }
 
-export interface AddAgentPayload {
-  // Required only when creating a brand-new account; ignored when linking or
-  // restoring an existing user.
-  name?: string;
+/** Invite someone to the team by email; they join once they accept. */
+export interface TeamInvitePayload {
   email: string;
-  phoneNumber?: string;
-  password?: string;
-  countryIso?: string;
+  role?: "agent" | "admin";
   permissionAccess?: PermissionAccessState;
 }
 
-export interface AddAgentResponse {
-  status: string;
-  message?: string;
-  data?: {
-    agent?: {
-      id: string;
-      name: string;
-      email: string;
-      phoneNumber: string;
-    };
-  };
+/** An open invite: "expired" ones can be sent again. */
+export interface TeamInvite {
+  id: string;
+  email: string;
+  role: "agent" | "admin" | string;
+  permissions: string[];
+  status: "pending" | "expired" | string;
+  invitedAt: string;
+  lastSentAt: string;
+  expiresAt: string;
+  invitedBy: { id: string; name: string } | null;
 }
 
-export interface CheckAgentEmailResponse {
+export interface TeamInviteResponse {
+  status: string;
+  message?: string;
+  data: { invite: TeamInvite };
+}
+
+export interface TeamInvitesResponse {
+  status: string;
+  data: { invites: TeamInvite[] };
+}
+
+/** Is the owner's free trial still on offer for this workspace? */
+export interface TrialAvailabilityResponse {
   status: string;
   data: {
-    exists: boolean;
-    alreadyMember: boolean;
-    membershipStatus: string | null;
-    name: string | null;
+    trialAvailable: boolean;
+    /** Why not, in plain words; null when it is available. */
+    trialUnavailableMessage: string | null;
   };
 }
 

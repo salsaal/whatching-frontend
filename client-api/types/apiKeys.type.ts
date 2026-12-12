@@ -10,9 +10,24 @@ export interface ApiKeyRecord {
   revokedAt: string | null;
 }
 
+/** The login code message on one sending account (WhatsApp's review). */
+export interface LoginCodeTemplate {
+  name: string;
+  language: string;
+  status: string;
+  /** WhatsApp's reason code when rejected, else null. */
+  rejectionReason: string | null;
+  wabaId: string;
+}
+
 export interface ApiKeysResponse {
   status: string;
-  data: { enabledForPlan: boolean; keys: ApiKeyRecord[] };
+  data: {
+    enabledForPlan: boolean;
+    keys: ApiKeyRecord[];
+    /** One per sending account. Missing on an older server. */
+    loginCodeTemplates?: Array<LoginCodeTemplate | null>;
+  };
 }
 
 export interface CreateApiKeyResponse {

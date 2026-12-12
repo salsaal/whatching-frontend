@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useHasUsedFreeTrial } from "@/hooks/useHasUsedFreeTrial";
+import { useTrialAvailability } from "@/hooks/useTrialAvailability";
 import { usePlanActions } from "@/hooks/usePlanActions";
 import AppLayout from "@/layouts/AppLayout";
 import {
@@ -296,6 +297,7 @@ export default function PlansPage() {
   const { isOwner, isLoading: isMembershipLoading } = useCurrentMembership();
   const trialUnavailable = useAuthStore((state) => state.trialUnavailable);
   const { hasUsedTrial } = useHasUsedFreeTrial();
+  const trialAvailability = useTrialAvailability();
   const { plans, isLoading, isError, refetch } = useBillingPlans();
   const planActions = usePlanActions();
   // Null until picked: the phone tabs open on the workspace's own plan.
@@ -354,7 +356,24 @@ export default function PlansPage() {
   }
 
   const currentTier = organization?.planTier || "none";
-  const preferDirectSubscribe = trialUnavailable || hasUsedTrial;
+  // The server says when the trial isn't on offer (and why).
+  const preferDirectSubscribe =
+    trialUnavailable || hasUsedTrial || trialAvailability.unavailable;
+  // The server's reason, shown only where "Start free trial" would have been.
+  const trialUnavailableNote =
+    trialAvailability.message &&
+    plans.some((plan) => {
+      const definition = getPlanByTier(plan.tier);
+      return (
+        definition &&
+        !plan.byRequest &&
+        buildPlanAction(definition, organization, {
+          preferDirectSubscribe: trialUnavailable || hasUsedTrial
+        }).kind === "trial"
+      );
+    })
+      ? trialAvailability.message
+      : "";
   const periodEnd = formatDate(organization?.subscriptionCurrentPeriodEnd);
 
   // How often to pay: a plan paid now opens on its own period; a new buyer
@@ -566,6 +585,11 @@ export default function PlansPage() {
               paidPeriod={paidPeriodText(organization)}
             />
           </div>
+          {trialUnavailableNote && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {trialUnavailableNote}
+            </p>
+          )}
         </div>
 
         {hasSwitch && !isLoading && !isError && (

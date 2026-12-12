@@ -2,6 +2,7 @@ import api from "../axiosInstance";
 import { MEDIA_ENDPOINTS } from "../endpoints";
 import {
   BulkDeleteMediaResponse,
+  MediaFileType,
   MediaResponse,
   SingleMediaResponse
 } from "../types/media.type";
@@ -17,15 +18,23 @@ export interface GetMediaParams {
   limit?: number;
   /** Search by file name (server side). */
   q?: string;
+  /** Only this type; with limit 1, pagination.total is its count. */
+  fileType?: MediaFileType;
 }
 
 export const getAllMedia = async ({
   page = 1,
   limit = MEDIA_PAGE_SIZE,
-  q
+  q,
+  fileType
 }: GetMediaParams = {}): Promise<MediaResponse> => {
   const res = await api.get<MediaResponse>(MEDIA_ENDPOINTS.GET_ALL, {
-    params: { page, limit, ...(q?.trim() ? { q: q.trim() } : {}) }
+    params: {
+      page,
+      limit,
+      ...(q?.trim() ? { q: q.trim() } : {}),
+      ...(fileType ? { fileType } : {})
+    }
   });
   return res.data;
 };

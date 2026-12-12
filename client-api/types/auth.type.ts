@@ -73,3 +73,42 @@ export interface MeResponse {
     user: AuthUser;
   };
 }
+
+/** What the invite link shows before anyone signs in. */
+export interface InvitePreview {
+  workspaceName: string;
+  inviterName: string | null;
+  email: string;
+  hasAccount: boolean;
+  expiresAt: string;
+}
+
+export interface InvitePreviewResponse {
+  status: string;
+  data: { invite: InvitePreview };
+}
+
+export interface AcceptInviteNewPayload {
+  name: string;
+  phoneNumber: string;
+  countryIso?: string;
+  password: string;
+  passwordConfirm: string;
+}
+
+/** Like login: the new person is signed in and joined. */
+export interface AcceptInviteNewResponse {
+  status: string;
+  token: string;
+  data: {
+    user: AuthUser;
+    orgId: string;
+    workspaceName: string;
+  };
+}
+
+export interface AcceptInviteResponse {
+  status: string;
+  message?: string;
+  data: { orgId: string; workspaceName: string };
+}

@@ -4,17 +4,20 @@ import {
   FileText,
   ImageIcon,
   Loader2,
+  Music,
+  Search,
   Trash2,
   Upload,
   Video
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { toast } from "sonner";
 
 import {
   bulkDeleteMedia,
+  getAllMedia,
   MEDIA_UPLOAD_BATCH_SIZE,
   uploadMedia
 } from "@/client-api/functions/media";
@@ -31,6 +34,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,9 +44,19 @@ import { describePermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
 import { formatDate } from "@/lib/displayFormat";
-import { uploadAccept, uploadProblem } from "@/lib/mediaUpload";
+import {
+  MEDIA_LIMITS_TEXT,
+  mediaKindOfFile,
+  uploadAccept,
+  uploadProblem
+} from "@/lib/mediaUpload";
 import { MediaLoadMore } from "@/components/media/MediaLoadMore";
-import { useMediaLibrary } from "@/components/media/useMediaLibrary";
+import {
+  mediaCountKey,
+  useMediaLibrary
+} from "@/components/media/useMediaLibrary";
+import { useDebounce } from "@/hooks/utils/useDebounce";
+import { useOrganizationStore } from "@/stores/organizationStore";
 
 const mediaTabs: Array<{
   value: MediaFileType;
@@ -51,6 +65,7 @@ const mediaTabs: Array<{
 }> = [
   { value: "image", label: "Images", icon: ImageIcon },
   { value: "video", label: "Videos", icon: Video },
+  { value: "audio", label: "Audio", icon: Music },
   { value: "document", label: "Documents", icon: FileText }
 ];
 
@@ -61,36 +76,26 @@ const formatFileSize = (bytes: number) => {
   return `${(bytes / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`;
 };
 
-// What the file is, so it's checked by the same rules as a media slot
-// (lib/mediaUpload): 15 MB, JPG/PNG images, MP4/3GP videos.
-const getUploadFileType = (file: File): MediaFileType => {
-  const name = file.name.toLowerCase();
-  if (
-    file.type.startsWith("image/") ||
-    /\.(jpe?g|png|webp|svg|gif|heic|bmp)$/.test(name)
-  ) {
-    return "image";
-  }
-  if (
-    file.type.startsWith("video/") ||
-    /\.(mp4|3gp|mov|avi|mkv|webm|m4v)$/.test(name)
-  ) {
-    return "video";
-  }
-  return "document";
-};
-
-const libraryAccept = (["image", "video", "document"] as const)
+const libraryAccept = (["image", "video", "audio", "document"] as const)
   .map((kind) => uploadAccept(kind))
   .join(",");
 
 const uploadErrorMessage = (error: unknown) =>
   (error as AxiosError<{ message?: string }>)?.response?.data?.message || "";
 
+interface FailedFile {
+  name: string;
+  reason: string;
+}
+
 interface UploadSummary {
   added: number;
   failed: number;
   total: number;
+  /** Why each file that didn't go in was refused. */
+  failedFiles: FailedFile[];
+  /** The types of the files added. */
+  addedTypes: MediaFileType[];
   /** The server's own words, when everything went in one request. */
   message?: string;
 }
@@ -104,6 +109,8 @@ const uploadInBatches = async (files: File[]): Promise<UploadSummary> => {
   let failed = 0;
   let message: string | undefined;
   let firstError: unknown = null;
+  const failedFiles: FailedFile[] = [];
+  const addedTypes: MediaFileType[] = [];
   const batches = Math.ceil(files.length / MEDIA_UPLOAD_BATCH_SIZE);
 
   for (let index = 0; index < files.length; index += MEDIA_UPLOAD_BATCH_SIZE) {
@@ -113,15 +120,27 @@ const uploadInBatches = async (files: File[]): Promise<UploadSummary> => {
       const ok = response.data.uploadedCount ?? response.data.media.length;
       added += ok;
       failed += response.data.failedCount ?? Math.max(batch.length - ok, 0);
+      failedFiles.push(...(response.data.failed || []));
+      addedTypes.push(...response.data.media.map((item) => item.fileType));
       if (batches === 1) message = response.message;
     } catch (error) {
       failed += batch.length;
+      // A batch where every file was refused: the server's one message.
+      const reason = uploadErrorMessage(error);
+      if (reason) failedFiles.push({ name: "", reason });
       firstError ??= error;
     }
   }
 
   if (!added && firstError) throw firstError;
-  return { added, failed, total: files.length, message };
+  return {
+    added,
+    failed,
+    total: files.length,
+    failedFiles,
+    addedTypes,
+    message
+  };
 };
 
 const plural = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
@@ -134,7 +153,11 @@ function MediaPageContent() {
   const [activeTab, setActiveTab] = useState<MediaFileType>("image");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [uploadError, setUploadError] = useState("");
+  // Files that couldn't be added, each with why.
+  const [uploadProblems, setUploadProblems] = useState<FailedFile[]>([]);
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search.trim(), 300);
+  const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
 
   const {
     media,
@@ -147,12 +170,30 @@ function MediaPageContent() {
     fetchNextPage,
     isFetchingNextPage,
     isFetchNextPageError
-  } = useMediaLibrary({ refetchOnMount: "always" });
+  } = useMediaLibrary({
+    refetchOnMount: "always",
+    fileType: activeTab,
+    q: debouncedSearch
+  });
+
+  // Each tab's count from the server (one file asked, the total read).
+  const countQueries = useQueries({
+    queries: mediaTabs.map((tab) => ({
+      queryKey: mediaCountKey(orgId, tab.value),
+      queryFn: () => getAllMedia({ page: 1, limit: 1, fileType: tab.value }),
+      enabled: Boolean(orgId),
+      refetchOnMount: "always" as const
+    }))
+  });
+  const countFor = (index: number) =>
+    countQueries[index]?.data?.pagination?.total;
 
   const refreshLibrary = () =>
     queryClient.invalidateQueries({ queryKey: ["media"] });
   const activeTabLabel =
     mediaTabs.find((tab) => tab.value === activeTab)?.label || "Files";
+  // The server filters by type; checked again so a file never shows on the
+  // wrong tab.
   const visibleMedia = useMemo(
     () => media.filter((item) => item.fileType === activeTab),
     [activeTab, media]
@@ -168,10 +209,23 @@ function MediaPageContent() {
   const { mutate: uploadFiles, isPending: isUploading } = useMutation({
     mutationFn: uploadInBatches,
     meta: { showToast: false },
-    onSuccess: ({ added, failed, total: picked, message }) => {
+    onSuccess: ({
+      added,
+      failed,
+      total: picked,
+      failedFiles,
+      addedTypes,
+      message
+    }) => {
       setSelectedIds([]);
-      setUploadError("");
+      setUploadProblems((current) => [...current, ...failedFiles]);
       refreshLibrary();
+      // All of one type: show the tab they went to.
+      const types = Array.from(new Set(addedTypes));
+      if (types.length === 1 && types[0] !== activeTab) {
+        setActiveTab(types[0]);
+        setSearch("");
+      }
       const text =
         message ||
         (failed
@@ -182,10 +236,11 @@ function MediaPageContent() {
     },
     onError: (error) => {
       refreshLibrary();
-      toast.error(
+      const reason =
         uploadErrorMessage(error) ||
-          "Upload failed. Check the file and try again."
-      );
+        "Upload failed. Check the file and try again.";
+      setUploadProblems((current) => [...current, { name: "", reason }]);
+      toast.error("Nothing was added.");
     }
   });
 
@@ -226,20 +281,20 @@ function MediaPageContent() {
     );
   };
 
+  // Files that break WhatsApp's rules are listed with why; the rest go up.
   const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
 
-    for (const file of files) {
-      const problem = uploadProblem(file, getUploadFileType(file));
-      if (problem) {
-        setUploadError(`${file.name}: ${problem}`);
-        return;
-      }
-    }
+    const problems: FailedFile[] = [];
+    const ready = files.filter((file) => {
+      const reason = uploadProblem(file, mediaKindOfFile(file));
+      if (reason) problems.push({ name: file.name, reason });
+      return !reason;
+    });
 
-    setUploadError("");
-    if (files.length) uploadFiles(files);
+    setUploadProblems(problems);
+    if (ready.length) uploadFiles(ready);
   };
 
   const renderPreview = (item: MediaAsset) => {
@@ -264,6 +319,20 @@ function MediaPageContent() {
       );
     }
 
+    if (item.fileType === "audio") {
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-4 bg-muted px-3">
+          <Music className="size-10 text-primary" />
+          <audio
+            src={item.cloudinaryUrl}
+            controls
+            preload="none"
+            className="w-full"
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="flex h-full items-center justify-center bg-muted">
         <FileText className="size-10 text-primary" />
@@ -281,7 +350,11 @@ function MediaPageContent() {
               Media library
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Upload and manage reusable WhatsApp images, videos, and documents.
+              Upload and manage reusable WhatsApp images, videos, audio and
+              documents.
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {MEDIA_LIMITS_TEXT}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Files in chats are kept for 15 days and messages for 180 days.
@@ -336,9 +409,7 @@ function MediaPageContent() {
               {mediaTabs.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.value;
-                const count = media.filter(
-                  (item) => item.fileType === tab.value
-                ).length;
+                const count = countFor(mediaTabs.indexOf(tab));
 
                 return (
                   <button
@@ -357,32 +428,77 @@ function MediaPageContent() {
                   >
                     <Icon className="size-4" />
                     {tab.label}
-                    <span className="text-xs text-muted-foreground">
-                      {/* Only what's loaded so far; "+" while there's more. */}
-                      {count}
-                      {hasNextPage ? "+" : ""}
-                    </span>
+                    {count !== undefined && (
+                      <span className="text-xs text-muted-foreground">
+                        {count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            {canManageMedia && (
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Checkbox
-                  checked={
-                    visibleMedia.length > 0 &&
-                    selectedVisibleIds.length === visibleMedia.length
-                  }
-                  disabled={!visibleMedia.length}
-                  onCheckedChange={toggleAllVisible}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative sm:w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setSelectedIds([]);
+                  }}
+                  placeholder="Search by file name"
+                  aria-label="Search media by file name"
+                  className="h-10 pl-9"
                 />
-                Select all
-              </label>
-            )}
+              </div>
+              {canManageMedia && (
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Checkbox
+                    checked={
+                      visibleMedia.length > 0 &&
+                      selectedVisibleIds.length === visibleMedia.length
+                    }
+                    disabled={!visibleMedia.length}
+                    onCheckedChange={toggleAllVisible}
+                  />
+                  Select all
+                </label>
+              )}
+            </div>
           </div>
-          {uploadError && (
-            <p className="mt-3 text-sm text-destructive">{uploadError}</p>
+          {uploadProblems.length > 0 && (
+            <div
+              role="alert"
+              className="mt-3 rounded-sm border border-destructive/20 bg-destructive/5 p-3 text-sm"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-medium text-destructive">
+                  {uploadProblems.length === 1
+                    ? "1 file couldn't be added"
+                    : `${uploadProblems.length} files couldn't be added`}
+                </p>
+                <button
+                  type="button"
+                  className="shrink-0 cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => setUploadProblems([])}
+                >
+                  Dismiss
+                </button>
+              </div>
+              <ul className="mt-1.5 space-y-1 text-muted-foreground">
+                {uploadProblems.map((problem, index) => (
+                  <li key={`${problem.name}-${index}`}>
+                    {problem.name && !problem.reason.includes(problem.name) ? (
+                      <span className="font-medium text-foreground">
+                        {problem.name}:{" "}
+                      </span>
+                    ) : null}
+                    {problem.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
 
@@ -459,11 +575,15 @@ function MediaPageContent() {
         ) : (
           <section className="rounded-lg bg-white shadow-xs">
             <EmptyState
-              icon={ImageIcon}
-              title={`No ${activeTabLabel.toLowerCase()} yet`}
+              icon={debouncedSearch ? Search : ImageIcon}
+              title={
+                debouncedSearch
+                  ? `No ${activeTabLabel.toLowerCase()} match that name`
+                  : `No ${activeTabLabel.toLowerCase()} yet`
+              }
               description={
-                hasNextPage
-                  ? "None in the files loaded so far. Load more to see the rest."
+                debouncedSearch
+                  ? "Try another name, or clear the search."
                   : "Upload files to build this workspace's media library."
               }
             />

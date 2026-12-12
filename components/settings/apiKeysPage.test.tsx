@@ -41,6 +41,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/client-api/functions/apiKeys", () => api);
 const templatesApi = vi.hoisted(() => ({ getAllTemplates: vi.fn() }));
+// The login code status comes from /api-keys now, never the Templates list.
 vi.mock("@/client-api/functions/templates", () => templatesApi);
 
 const { default: ApiKeysPage } = await import("@/pages/settings/api-keys");
@@ -211,21 +212,46 @@ describe("the API keys page", () => {
 
   it("says why WhatsApp rejected the login codes", async () => {
     api.listApiKeys.mockResolvedValue({
-      data: { enabledForPlan: true, keys: [keyRecord] }
-    });
-    templatesApi.getAllTemplates.mockResolvedValue({
       data: {
-        templates: [
+        enabledForPlan: true,
+        keys: [keyRecord],
+        loginCodeTemplates: [
           {
             name: "whatching_login_code",
+            language: "en",
             status: "REJECTED",
-            rejectionReason: "INVALID_FORMAT"
+            rejectionReason: "INVALID_FORMAT",
+            wabaId: "w1"
           }
         ]
       }
     });
     renderPage();
-    expect(await screen.findByText("Rejected")).toBeTruthy();
-    expect(screen.getByText(/The format isn.t accepted/)).toBeTruthy();
+    expect(await screen.findByText("Rejected by WhatsApp")).toBeTruthy();
+    expect(
+      screen.getByText("The message's format wasn't accepted.")
+    ).toBeTruthy();
+    expect(templatesApi.getAllTemplates).not.toHaveBeenCalled();
+  });
+
+  it("shows Ready from the api-keys answer", async () => {
+    api.listApiKeys.mockResolvedValue({
+      data: {
+        enabledForPlan: true,
+        keys: [keyRecord],
+        loginCodeTemplates: [
+          {
+            name: "whatching_login_code",
+            language: "en",
+            status: "APPROVED",
+            rejectionReason: null,
+            wabaId: "w1"
+          }
+        ]
+      }
+    });
+    renderPage();
+    expect(await screen.findByText("Ready")).toBeTruthy();
+    expect(screen.queryByText("Set up login codes")).toBe(null);
   });
 });

@@ -10,6 +10,8 @@ const PUBLIC_ROUTES = [
   "/auth/verify",
   "/verify",
   "/reset-password",
+  // Team invites: anyone with the link can open it (signed in or not).
+  "/invite",
   "/404"
 ];
 

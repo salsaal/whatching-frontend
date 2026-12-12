@@ -40,6 +40,13 @@ vi.mock("@/layouts/AppLayout", () => ({
 vi.mock("@/hooks/useCurrentMembership", () => ({
   useCurrentMembership: () => ({ isOwner: true, isLoading: false })
 }));
+vi.mock("@/hooks/useTrialAvailability", () => ({
+  useTrialAvailability: () => ({
+    unavailable: false,
+    message: null,
+    isLoading: false
+  })
+}));
 vi.mock("@/hooks/useHasUsedFreeTrial", () => ({
   useHasUsedFreeTrial: () => ({ hasUsedTrial: true })
 }));

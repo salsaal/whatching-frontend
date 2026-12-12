@@ -213,7 +213,9 @@ type MediaPickerTarget =
 const mediaContentFor = (media: MediaAsset) => ({
   mediaId: media._id,
   mediaName: media.name,
-  mediaType: media.fileType,
+  // Flow blocks take images, videos and documents; the picker and Upload
+  // here never offer audio.
+  mediaType: media.fileType as "image" | "video" | "document",
   mediaUrl: media.cloudinaryUrl,
   filename: media.fileType === "document" ? media.name : undefined
 });

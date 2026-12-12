@@ -1,4 +1,4 @@
-export type MediaFileType = "image" | "video" | "document";
+export type MediaFileType = "image" | "video" | "audio" | "document";
 
 export interface MediaAsset {
   _id: string;

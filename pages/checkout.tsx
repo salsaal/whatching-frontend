@@ -40,6 +40,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingPlans } from "@/hooks/useBillingPlans";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useHasUsedFreeTrial } from "@/hooks/useHasUsedFreeTrial";
+import { useTrialAvailability } from "@/hooks/useTrialAvailability";
 import AppLayout from "@/layouts/AppLayout";
 import {
   buildPlanAction,
@@ -125,6 +126,7 @@ export default function CheckoutPage() {
   );
   const { isOwner, isLoading: isMembershipLoading } = useCurrentMembership();
   const { hasUsedTrial } = useHasUsedFreeTrial();
+  const trialAvailability = useTrialAvailability();
   const billingPlans = useBillingPlans();
   const plan = useMemo(() => getPlanByTier(router.query.tier), [router.query]);
   const paidPlan =
@@ -132,10 +134,23 @@ export default function CheckoutPage() {
       ? { ...plan, id: plan.id as PaidPlanTier }
       : null;
   const preferDirectSubscribe =
-    router.query.intent === "subscribe" || trialUnavailable || hasUsedTrial;
+    router.query.intent === "subscribe" ||
+    trialUnavailable ||
+    hasUsedTrial ||
+    trialAvailability.unavailable;
   const action = plan
     ? buildPlanAction(plan, activeOrganization, { preferDirectSubscribe })
     : null;
+  // Why there's no free trial, where one would otherwise be offered.
+  const trialUnavailableNote =
+    plan &&
+    trialAvailability.message &&
+    router.query.intent !== "subscribe" &&
+    buildPlanAction(plan, activeOrganization, {
+      preferDirectSubscribe: trialUnavailable || hasUsedTrial
+    }).kind === "trial"
+      ? trialAvailability.message
+      : "";
   const isPaidAction =
     action?.kind === "subscribe" || action?.kind === "change";
   const isTrialAction = action?.kind === "trial";
@@ -711,6 +726,11 @@ export default function CheckoutPage() {
         <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
           {title}
         </h1>
+        {trialUnavailableNote && (
+          <p className="text-sm text-muted-foreground">
+            {trialUnavailableNote}
+          </p>
+        )}
 
         <section className="rounded-lg border bg-white p-4 shadow-xs sm:p-5">
           {billingPlans.isLoading && !isTrialAction ? (

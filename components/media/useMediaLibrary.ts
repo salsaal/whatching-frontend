@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { getAllMedia, MEDIA_PAGE_SIZE } from "@/client-api/functions/media";
-import { MediaAsset } from "@/client-api/types/media.type";
+import { MediaAsset, MediaFileType } from "@/client-api/types/media.type";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 /**
@@ -10,8 +10,25 @@ import { useOrganizationStore } from "@/stores/organizationStore";
  * Starts with "media" so `invalidateQueries({ queryKey: ["media"] })`
  * (uploads, deletes) refreshes it.
  */
-export const mediaLibraryKey = (orgId?: string | null) =>
-  ["media", "library", orgId ?? null] as const;
+export const mediaLibraryKey = (
+  orgId?: string | null,
+  filter: { fileType?: MediaFileType; q?: string } = {}
+) =>
+  filter.fileType || filter.q?.trim()
+    ? ([
+        "media",
+        "library",
+        orgId ?? null,
+        filter.fileType ?? null,
+        filter.q?.trim() ?? ""
+      ] as const)
+    : (["media", "library", orgId ?? null] as const);
+
+/** A type's count (server side): "media" first so uploads refresh it. */
+export const mediaCountKey = (
+  orgId: string | null | undefined,
+  fileType: MediaFileType
+) => ["media", "count", orgId ?? null, fileType] as const;
 
 /**
  * The Media library, newest first, a page of 100 at a time. `media` is every
@@ -19,14 +36,29 @@ export const mediaLibraryKey = (orgId?: string | null) =>
  */
 export function useMediaLibrary({
   enabled = true,
-  refetchOnMount
-}: { enabled?: boolean; refetchOnMount?: boolean | "always" } = {}) {
+  refetchOnMount,
+  fileType,
+  q
+}: {
+  enabled?: boolean;
+  refetchOnMount?: boolean | "always";
+  /** Only this type, filtered by the server. */
+  fileType?: MediaFileType;
+  /** Name search, by the server. */
+  q?: string;
+} = {}) {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
+  const search = q?.trim() || "";
 
   const query = useInfiniteQuery({
-    queryKey: mediaLibraryKey(orgId),
+    queryKey: mediaLibraryKey(orgId, { fileType, q: search }),
     queryFn: ({ pageParam }) =>
-      getAllMedia({ page: pageParam, limit: MEDIA_PAGE_SIZE }),
+      getAllMedia({
+        page: pageParam,
+        limit: MEDIA_PAGE_SIZE,
+        ...(fileType ? { fileType } : {}),
+        ...(search ? { q: search } : {})
+      }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
       const pagination = lastPage.pagination;

@@ -125,7 +125,11 @@ export default function AccountProfilePage() {
       </section>
 
       <div className="flex justify-end">
-        <Button variant="outline" isLoading={isLoggingOut} onClick={logout}>
+        <Button
+          variant="outline"
+          isLoading={isLoggingOut}
+          onClick={() => void logout()}
+        >
           <LogOut className="size-4" />
           Log out
         </Button>

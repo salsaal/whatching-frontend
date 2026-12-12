@@ -22,7 +22,6 @@ import {
   setUpLoginCodeTemplate
 } from "@/client-api/functions/apiKeys";
 import { getApiErrorMessage } from "@/client-api/functions/bot";
-import { getAllTemplates } from "@/client-api/functions/templates";
 import type { ApiKeyRecord } from "@/client-api/types/apiKeys.type";
 import { PlansLink } from "@/components/billing/PlansLink";
 import { NoAccess } from "@/components/common/NoAccess";
@@ -88,12 +87,7 @@ function ApiKeysContent() {
     (key) => !key.revokedAt
   );
 
-  const templatesQuery = useQuery({
-    queryKey: ["templates", orgId, "login-code"],
-    queryFn: () => getAllTemplates(),
-    enabled: Boolean(orgId) && enabledForPlan === true
-  });
-  const loginTemplates = templatesQuery.data?.data?.templates || [];
+  const loginTemplates = keysQuery.data?.data?.loginCodeTemplates || [];
   const loginCodes = loginCodeState(loginTemplates);
   const rejectionReason =
     loginCodes === "rejected" ? loginCodeRejectionReason(loginTemplates) : null;
@@ -144,8 +138,11 @@ function ApiKeysContent() {
     mutationFn: setUpLoginCodeTemplate,
     meta: { showToast: false },
     onSuccess: (response) => {
-      toast.success(response.message || "Sent to WhatsApp for approval.");
-      void queryClient.invalidateQueries({ queryKey: ["templates", orgId] });
+      toast.success(
+        response.message ||
+          "Your login code message was sent to WhatsApp for approval."
+      );
+      void refreshKeys();
     },
     onError: (error) =>
       toast.error(
@@ -285,7 +282,7 @@ function ApiKeysContent() {
                     WhatsApp through the API.
                   </p>
                   <p className="mt-1.5 text-xs">
-                    {templatesQuery.isLoading ? (
+                    {keysQuery.isFetching && !keysQuery.data ? (
                       <span className="text-muted-foreground">Checking…</span>
                     ) : (
                       <span
@@ -320,7 +317,7 @@ function ApiKeysContent() {
                   )}
                 </div>
               </div>
-              {loginCodes === "none" && !templatesQuery.isLoading && (
+              {loginCodes === "none" && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Select
                     value={codeMinutes}

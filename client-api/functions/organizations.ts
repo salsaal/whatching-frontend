@@ -10,9 +10,10 @@ import {
   DeleteOrganizationResponse,
   EmbeddedSignupConnectPayload,
   IntegrationStatusResponse,
-  AddAgentPayload,
-  AddAgentResponse,
-  CheckAgentEmailResponse,
+  TeamInvitePayload,
+  TeamInviteResponse,
+  TeamInvitesResponse,
+  TrialAvailabilityResponse,
   AiTokenPackagesResponse,
   AiTokenTopupResponse,
   AiTokenUsageResponse,
@@ -355,25 +356,51 @@ export const getCurrentMembership = async (): Promise<CurrentMembership> => {
   };
 };
 
-export const checkAgentEmail = async (
-  email: string
-): Promise<CheckAgentEmailResponse> => {
-  const res = await api.get<CheckAgentEmailResponse>(
-    ORGANIZATION_ENDPOINTS.CHECK_AGENT_EMAIL,
-    { params: { email } }
-  );
-  return res.data;
-};
-
-export const addAgent = async (
-  payload: AddAgentPayload
-): Promise<AddAgentResponse> => {
-  const res = await api.post<AddAgentResponse>(
-    ORGANIZATION_ENDPOINTS.ADD_AGENT,
+/** Emails an invite (201), or sends it again for the same email (200). */
+export const inviteTeamMember = async (
+  payload: TeamInvitePayload
+): Promise<TeamInviteResponse> => {
+  const res = await api.post<TeamInviteResponse>(
+    ORGANIZATION_ENDPOINTS.TEAM_INVITES,
     payload
   );
   return res.data;
 };
+
+export const getTeamInvites = async (): Promise<TeamInvitesResponse> => {
+  const res = await api.get<TeamInvitesResponse>(
+    ORGANIZATION_ENDPOINTS.TEAM_INVITES
+  );
+  return res.data;
+};
+
+/** At most once a minute and 10 times in all (429 with a message). */
+export const resendTeamInvite = async (
+  inviteId: string
+): Promise<TeamInviteResponse> => {
+  const res = await api.post<TeamInviteResponse>(
+    ORGANIZATION_ENDPOINTS.TEAM_INVITE_RESEND(inviteId)
+  );
+  return res.data;
+};
+
+export const cancelTeamInvite = async (
+  inviteId: string
+): Promise<TeamInviteResponse> => {
+  const res = await api.delete<TeamInviteResponse>(
+    ORGANIZATION_ENDPOINTS.TEAM_INVITE(inviteId)
+  );
+  return res.data;
+};
+
+/** Owner only. */
+export const getTrialAvailability =
+  async (): Promise<TrialAvailabilityResponse> => {
+    const res = await api.get<TrialAvailabilityResponse>(
+      ORGANIZATION_ENDPOINTS.BILLING_TRIAL_AVAILABILITY
+    );
+    return res.data;
+  };
 
 export const removeTeamMember = async (membershipId: string): Promise<void> => {
   await api.delete(ORGANIZATION_ENDPOINTS.TEAM_MEMBER(membershipId));

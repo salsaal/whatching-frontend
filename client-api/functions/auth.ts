@@ -2,6 +2,10 @@ import api from "../axiosInstance";
 import { AUTH_ENDPOINTS } from "../endpoints";
 import { ApiResponse } from "../types/api";
 import {
+  AcceptInviteNewPayload,
+  AcceptInviteNewResponse,
+  AcceptInviteResponse,
+  InvitePreviewResponse,
   LoginResponse,
   MeResponse,
   ResetPasswordResponse,
@@ -96,6 +100,39 @@ export const updatePassword = async (payload: {
   const res = await api.patch<LoginResponse>(
     AUTH_ENDPOINTS.UPDATE_PASSWORD,
     payload
+  );
+  return res.data;
+};
+
+/** A 410 means the link no longer works; its message says so. */
+export const getInvite = async (
+  token: string
+): Promise<InvitePreviewResponse> => {
+  const res = await api.get<InvitePreviewResponse>(
+    AUTH_ENDPOINTS.INVITE(token)
+  );
+  return res.data;
+};
+
+export const acceptInviteAsNewUser = async ({
+  token,
+  ...payload
+}: AcceptInviteNewPayload & {
+  token: string;
+}): Promise<AcceptInviteNewResponse> => {
+  const res = await api.post<AcceptInviteNewResponse>(
+    AUTH_ENDPOINTS.INVITE_ACCEPT_NEW(token),
+    payload,
+    { withCredentials: true }
+  );
+  return res.data;
+};
+
+export const acceptInvite = async (
+  token: string
+): Promise<AcceptInviteResponse> => {
+  const res = await api.post<AcceptInviteResponse>(
+    AUTH_ENDPOINTS.INVITE_ACCEPT(token)
   );
   return res.data;
 };

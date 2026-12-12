@@ -13,21 +13,27 @@ export function useLogout() {
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const logout = useCallback(async () => {
-    setIsLoggingOut(true);
-    try {
-      // Best effort: a network failure here must never trap the user in a
-      // logged-in UI, so local state is cleared regardless.
-      await logoutUser();
-    } catch {
-      // Ignore -- the refresh token simply expires on its own schedule.
-    } finally {
-      clearAuth();
-      clearOrganizations();
-      setIsLoggingOut(false);
-      router.push("/auth/login");
-    }
-  }, [clearAuth, clearOrganizations, router]);
+  /** `next`: where to go after signing in again (e.g. back to an invite). */
+  const logout = useCallback(
+    async (next?: string) => {
+      setIsLoggingOut(true);
+      try {
+        // Best effort: a network failure here must never trap the user in a
+        // logged-in UI, so local state is cleared regardless.
+        await logoutUser();
+      } catch {
+        // Ignore -- the refresh token simply expires on its own schedule.
+      } finally {
+        clearAuth();
+        clearOrganizations();
+        setIsLoggingOut(false);
+        router.push(
+          next ? { pathname: "/auth/login", query: { next } } : "/auth/login"
+        );
+      }
+    },
+    [clearAuth, clearOrganizations, router]
+  );
 
   return { logout, isLoggingOut };
 }

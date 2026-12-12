@@ -207,6 +207,10 @@ const pageMeta: Record<string, PageMeta> = {
     title: "Settings | Whatching",
     description: "Manage team members, billing, AI knowledge, and support."
   },
+  "/invite/[token]": {
+    title: "Join a team | Whatching",
+    description: "Accept an invite to a Whatching workspace."
+  },
   "/settings/agents": {
     title: "Agents and Permissions | Whatching",
     description:
