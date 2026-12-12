@@ -222,6 +222,11 @@ function ConversationsPageContent() {
     typeof searchRouter.query.startWith === "string"
       ? searchRouter.query.startWith
       : "";
+  // From the bell on Overview: ?conversation=<id> opens that chat.
+  const linkedConversationId =
+    typeof searchRouter.query.conversation === "string"
+      ? searchRouter.query.conversation
+      : "";
   useEffect(() => {
     if (!linkedSearch) return;
     // Searched at once, and the first match opens.
@@ -516,6 +521,19 @@ function ConversationsPageContent() {
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+
+  // Opened once per link; picking another chat afterwards is kept.
+  const linkedConversationHandledRef = useRef("");
+  useEffect(() => {
+    if (
+      !linkedConversationId ||
+      linkedConversationHandledRef.current === linkedConversationId
+    )
+      return;
+    linkedConversationHandledRef.current = linkedConversationId;
+    setSelectedId(linkedConversationId);
+    setIsSelectionDeliberate(true);
+  }, [linkedConversationId]);
 
   // With nothing open (first visit, or a filter just changed), wide
   // screens open the first chat. An open chat stays open, even when a

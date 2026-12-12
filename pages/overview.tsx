@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import WhatsAppNumbersPanel from "@/components/whatsapp/WhatsAppNumbersPanel";
 import { cn, formatCompactNumber, formatTokenCount } from "@/lib/utils";
 import { formatWhen } from "@/lib/displayFormat";
@@ -768,23 +769,25 @@ export default function OverviewPage() {
               )}
             </p>
           </div>
-          {isMetaReady && canSyncIntegration && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="self-start sm:self-auto"
-              disabled={isSyncingIntegration}
-              onClick={() => syncIntegrationMutate()}
-            >
-              {isSyncingIntegration ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <RefreshCw className="size-4" />
-              )}
-              Check connection
-            </Button>
-          )}
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <NotificationBell />
+            {isMetaReady && canSyncIntegration && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isSyncingIntegration}
+                onClick={() => syncIntegrationMutate()}
+              >
+                {isSyncingIntegration ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-4" />
+                )}
+                Check connection
+              </Button>
+            )}
+          </div>
         </section>
 
         {isMetaReady && can("conversations:view") && <InboxSummary />}
