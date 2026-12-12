@@ -51,6 +51,7 @@ export function ContactNoteBox({
   canEdit,
   onSave,
   isSaving = false,
+  startEditing: openInEditor = false,
   className
 }: {
   note?: ContactNote | null;
@@ -58,12 +59,14 @@ export function ContactNoteBox({
   /** Saves the text ("" removes the note); resolves once saved. */
   onSave: (text: string) => Promise<unknown>;
   isSaving?: boolean;
+  /** Opens straight in the editor (the note button on a Contacts row). */
+  startEditing?: boolean;
   className?: string;
 }) {
   const currentUserId = useAuthStore((state) => state.user?._id);
-  const [isEditing, setIsEditing] = useState(false);
-  const [draft, setDraft] = useState("");
   const text = note?.text || "";
+  const [isEditing, setIsEditing] = useState(openInEditor && canEdit);
+  const [draft, setDraft] = useState(openInEditor ? text : "");
   const edited = noteEditedLine(note, currentUserId);
 
   const startEditing = () => {

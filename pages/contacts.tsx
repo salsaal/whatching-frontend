@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  InfiniteData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -50,7 +51,8 @@ import {
   ContactFilter,
   ContactSort,
   Subscriber,
-  SubscriberPayload
+  SubscriberPayload,
+  SubscribersResponse
 } from "@/client-api/types/subscribers.type";
 import {
   CreateTagPayload,
@@ -404,6 +406,48 @@ function ContactsPageContent() {
       refreshContacts();
     }
   });
+
+  // A row's note: saved with the contact, the row's icon changes at once.
+  const saveRowNote = async (contact: Subscriber, text: string) => {
+    try {
+      await updateSubscriber({
+        subscriberId: contact._id,
+        payload: { note: text || null }
+      });
+    } catch (error) {
+      toast.error(
+        messageOf(error, "The note couldn't be saved. Please try again.")
+      );
+      throw error;
+    }
+    const note = text
+      ? {
+          text,
+          updatedBy: userId || undefined,
+          updatedAt: new Date().toISOString()
+        }
+      : null;
+    queryClient.setQueriesData<InfiniteData<SubscribersResponse>>(
+      { queryKey: ["subscribers", orgId] },
+      (old) =>
+        old?.pages
+          ? {
+              ...old,
+              pages: old.pages.map((page) => ({
+                ...page,
+                data: {
+                  ...page.data,
+                  subscribers: (page.data?.subscribers || []).map((row) =>
+                    row._id === contact._id ? { ...row, note } : row
+                  )
+                }
+              }))
+            }
+          : old
+    );
+    queryClient.invalidateQueries({ queryKey: ["subscriber", contact._id] });
+    queryClient.invalidateQueries({ queryKey: ["conversation-context"] });
+  };
 
   const { mutateAsync: createTagFromPicker, isPending: isCreatingTag } =
     useMutation({
@@ -1052,6 +1096,8 @@ function ContactsPageContent() {
                     onToggle={toggleOne}
                     onToggleAll={toggleAllShown}
                     onOpen={(contact) => setPanelId(contact._id)}
+                    canEditNote={canManageContacts}
+                    onSaveNote={saveRowNote}
                   />
                   <div ref={loadMoreRef} className="h-px" />
                   {isFetchingNextPage && (

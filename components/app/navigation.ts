@@ -9,7 +9,7 @@ import {
   Instagram,
   LayoutDashboard,
   Megaphone,
-  MessageCircle,
+  MessageSquare,
   Settings,
   Store,
   Target,
@@ -50,7 +50,7 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "inbox",
     label: "Inbox",
     items: [
-      { label: "Conversations", href: "/conversations", icon: MessageCircle },
+      { label: "Conversations", href: "/conversations", icon: MessageSquare },
       { label: "Contacts", href: "/contacts", icon: Contact }
     ]
   },

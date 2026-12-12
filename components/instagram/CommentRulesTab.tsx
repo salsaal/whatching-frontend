@@ -3,7 +3,7 @@ import {
   useMutation,
   useQueryClient
 } from "@tanstack/react-query";
-import { Loader2, MessageCircle, Plus } from "lucide-react";
+import { Loader2, MessageSquare, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -240,7 +240,7 @@ export function CommentRulesTab({
           </div>
         ) : (
           <div className="rounded-xl border border-dashed bg-white p-12 text-center">
-            <MessageCircle className="mx-auto size-9 text-primary" />
+            <MessageSquare className="mx-auto size-9 text-primary" />
             <p className="mt-3 font-medium">No comment replies yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
               For example: when someone comments “price”, reply under it and

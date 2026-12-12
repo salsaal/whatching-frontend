@@ -7,7 +7,7 @@ import {
   ChevronDown,
   ContactRound,
   Loader2,
-  MessageCircle,
+  MessageSquare,
   MoreHorizontal,
   Search,
   Send,
@@ -1793,7 +1793,7 @@ function ConversationsPageContent() {
               </>
             ) : (
               <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground">
-                <MessageCircle className="mb-3 size-10 text-primary" />
+                <MessageSquare className="mb-3 size-10 text-primary" />
                 Select a conversation to read and reply.
               </div>
             )}

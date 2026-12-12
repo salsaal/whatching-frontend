@@ -1,8 +1,15 @@
-import { MessageCircle } from "lucide-react";
+import { MessageSquare, StickyNote } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
 import type { Subscriber } from "@/client-api/types/subscribers.type";
+import { ContactNoteBox } from "@/components/contacts/ContactNote";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger
+} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   BroadcastStatus,
@@ -79,8 +86,81 @@ function OpenChatLink({
         className
       )}
     >
-      <MessageCircle className="size-4" />
+      <MessageSquare className="size-4" />
     </Link>
+  );
+}
+
+/** The first ~80 characters of a note, for the button's tooltip. */
+export const notePreview = (text: string, max = 80) => {
+  const flat = text.trim().replace(/\s+/g, " ");
+  return flat.length > max ? `${flat.slice(0, max).trimEnd()}…` : flat;
+};
+
+/**
+ * The team's note, from the row: green when there is one (its start on
+ * hover), grey "Add a note" when there isn't. Opens the note to edit.
+ */
+function NoteButton({
+  contact,
+  name,
+  canEdit,
+  onSave
+}: {
+  contact: Subscriber;
+  name: string;
+  canEdit: boolean;
+  onSave?: (contact: Subscriber, text: string) => Promise<unknown>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const text = contact.note?.text?.trim() || "";
+  // Nothing to show someone who can't add one.
+  if (!text && !canEdit) return null;
+  const save = async (next: string) => {
+    if (!onSave) return;
+    setIsSaving(true);
+    try {
+      await onSave(contact, next);
+      setOpen(false);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          onClick={(event) => event.stopPropagation()}
+          aria-label={text ? `Note on ${name}` : `Add a note on ${name}`}
+          title={text ? notePreview(text) : "Add a note"}
+          className={cn(
+            "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            text ? "text-primary" : "text-muted-foreground hover:text-primary"
+          )}
+        >
+          <StickyNote
+            className={cn("size-4", text && "fill-primary/20")}
+            aria-hidden
+          />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="w-80 p-0"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <ContactNoteBox
+          note={contact.note}
+          canEdit={canEdit && Boolean(onSave)}
+          onSave={save}
+          isSaving={isSaving}
+          startEditing
+          className="border-0 shadow-none"
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -119,7 +199,9 @@ export function ContactsList({
   canSelect,
   onToggle,
   onToggleAll,
-  onOpen
+  onOpen,
+  canEditNote = false,
+  onSaveNote
 }: {
   contacts: Subscriber[];
   selectedIds: string[];
@@ -130,6 +212,10 @@ export function ContactsList({
   onToggle: (id: string) => void;
   onToggleAll: () => void;
   onOpen: (contact: Subscriber) => void;
+  /** Can add and change notes (Manage contacts); anyone here can read them. */
+  canEditNote?: boolean;
+  /** Saves a row's note ("" removes it); rejects when it isn't saved. */
+  onSaveNote?: (contact: Subscriber, text: string) => Promise<unknown>;
 }) {
   const isTicked = (id: string) => allSelected || selectedIds.includes(id);
   const pageTicked =
@@ -169,8 +255,8 @@ export function ContactsList({
             <th className="px-2 py-3 font-medium">Tags</th>
             <th className="px-2 py-3 font-medium">Broadcasts</th>
             <th className="px-2 py-3 text-right font-medium">Last message</th>
-            <th className="w-12 px-2 py-3">
-              <span className="sr-only">Open chat</span>
+            <th className="w-20 px-2 py-3">
+              <span className="sr-only">Chat and note</span>
             </th>
           </tr>
         </thead>
@@ -238,11 +324,19 @@ export function ContactsList({
                 >
                   {active.text}
                 </td>
-                <td className="px-2 py-1.5 text-right">
-                  <OpenChatLink
-                    contact={contact}
-                    name={title || "this contact"}
-                  />
+                <td className="px-2 py-1.5">
+                  <span className="flex items-center justify-end gap-0.5">
+                    <OpenChatLink
+                      contact={contact}
+                      name={title || "this contact"}
+                    />
+                    <NoteButton
+                      contact={contact}
+                      name={title || "this contact"}
+                      canEdit={canEditNote}
+                      onSave={onSaveNote}
+                    />
+                  </span>
                 </td>
               </tr>
             );
@@ -306,11 +400,18 @@ export function ContactsList({
                   )}
                 </span>
               </button>
-              <OpenChatLink
-                contact={contact}
-                name={title || "this contact"}
-                className="-mr-2 self-center"
-              />
+              <span className="-mr-2 flex items-center self-center">
+                <OpenChatLink
+                  contact={contact}
+                  name={title || "this contact"}
+                />
+                <NoteButton
+                  contact={contact}
+                  name={title || "this contact"}
+                  canEdit={canEditNote}
+                  onSave={onSaveNote}
+                />
+              </span>
             </li>
           );
         })}

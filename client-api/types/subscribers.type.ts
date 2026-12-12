@@ -120,7 +120,7 @@ export interface Subscriber {
     channel: "whatsapp" | "instagram";
     lastMessageAt?: string | null;
   } | null;
-  /** The team's note; on the contact itself, not on list rows. */
+  /** The team's note (on list rows too; there `updatedBy` is an id). */
   note?: ContactNote | null;
   createdAt: string;
   updatedAt: string;

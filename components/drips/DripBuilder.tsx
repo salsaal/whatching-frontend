@@ -8,7 +8,7 @@ import {
   Flag,
   Info,
   Megaphone,
-  MessageCircle,
+  MessageSquare,
   Plus,
   ShoppingBag,
   Tag,
@@ -172,7 +172,7 @@ const TRIGGER_ICONS: Record<DripTriggerType, React.ElementType> = {
   manual: UserPlus,
   tag_added: Tag,
   ad_lead: Megaphone,
-  first_message: MessageCircle,
+  first_message: MessageSquare,
   order_placed: ShoppingBag
 };
 const AUTOMATIC_TRIGGERS: DripTriggerType[] = [

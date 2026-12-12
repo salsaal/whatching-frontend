@@ -4,7 +4,7 @@ import {
   ExternalLink,
   Instagram,
   Loader2,
-  MessageCircle,
+  MessageSquare,
   MessagesSquare,
   RefreshCcw,
   Sparkles
@@ -110,7 +110,7 @@ function ActivityRow({ item }: { item: InstagramActivityItem }) {
     <li className="flex gap-3 px-4 py-3">
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
         {item.kind === "comment" ? (
-          <MessageCircle className="size-4" />
+          <MessageSquare className="size-4" />
         ) : (
           <MessagesSquare className="size-4" />
         )}
@@ -399,7 +399,7 @@ export function InstagramHome({
         ) : (
           <div className="grid gap-4 md:grid-cols-3">
             <HomeCard
-              icon={MessageCircle}
+              icon={MessageSquare}
               title="Comment replies"
               isOn={overview.comments.rulesOn > 0}
               line={

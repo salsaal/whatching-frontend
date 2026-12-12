@@ -49,3 +49,79 @@ describe("Open chat on contact rows", () => {
     expect(ravi.getAttribute("href")).toBe("/conversations?contact=s2");
   });
 });
+
+describe("Note on contact rows", () => {
+  const withNote = (text: string) =>
+    ({
+      ...contact("s1", "Asha", null),
+      note: { text, updatedBy: "u1", updatedAt: "2026-12-10T10:00:00.000Z" }
+    }) as Subscriber;
+  const list = (
+    contacts: Subscriber[],
+    extra: Partial<React.ComponentProps<typeof ContactsList>> = {}
+  ) => (
+    <ContactsList
+      contacts={contacts}
+      selectedIds={[]}
+      allSelected={false}
+      isLoading={false}
+      canSelect={false}
+      onToggle={vi.fn()}
+      onToggleAll={vi.fn()}
+      onOpen={vi.fn()}
+      {...extra}
+    />
+  );
+
+  it("shows the start of the note, or Add a note", () => {
+    const long = "Prefers calls after 6 pm. ".repeat(6);
+    render(
+      list([withNote(long), contact("s2", "Ravi", null)], {
+        canEditNote: true,
+        onSaveNote: vi.fn()
+      })
+    );
+    const [asha] = screen.getAllByLabelText("Note on Asha");
+    const title = asha.getAttribute("title") || "";
+    expect(title.startsWith("Prefers calls after 6 pm.")).toBe(true);
+    expect(title.length).toBeLessThanOrEqual(81);
+    expect(title.endsWith("…")).toBe(true);
+    const [ravi] = screen.getAllByLabelText("Add a note on Ravi");
+    expect(ravi.getAttribute("title")).toBe("Add a note");
+  });
+
+  it("a blank note counts as none; no Add a note without edit rights", () => {
+    render(list([withNote("   ")]));
+    expect(screen.queryAllByLabelText(/note on Asha/i)).toHaveLength(0);
+  });
+
+  it("opens the note to edit and saves it, without opening the contact", async () => {
+    const onSaveNote = vi.fn().mockResolvedValue({});
+    const onOpen = vi.fn();
+    render(
+      list([contact("s2", "Ravi", null)], {
+        canEditNote: true,
+        onSaveNote,
+        onOpen
+      })
+    );
+    fireEvent.click(screen.getAllByLabelText("Add a note on Ravi")[0]);
+    expect(onOpen).not.toHaveBeenCalled();
+    const box = await screen.findByLabelText("Note", { selector: "textarea" });
+    fireEvent.change(box, { target: { value: "  VIP customer " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() =>
+      expect(onSaveNote).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: "s2" }),
+        "VIP customer"
+      )
+    );
+  });
+
+  it("people who can't edit read the note", async () => {
+    render(list([withNote("Call before noon")]));
+    fireEvent.click(screen.getAllByLabelText("Note on Asha")[0]);
+    expect(await screen.findByText("Call before noon")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Edit|Add/ })).toBeNull();
+  });
+});

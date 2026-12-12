@@ -9,7 +9,7 @@ import {
   Headphones,
   ImageIcon,
   MapPin,
-  MessageCircle,
+  MessageSquare,
   MessageSquareReply,
   Smartphone,
   Video,
@@ -379,7 +379,7 @@ export function MessageBubble({
               : undefined
           }
         >
-          <MessageCircle className="size-3" aria-hidden />
+          <MessageSquare className="size-3" aria-hidden />
           About their comment
         </span>
       )}

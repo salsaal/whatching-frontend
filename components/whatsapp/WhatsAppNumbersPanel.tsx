@@ -5,7 +5,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Loader2,
-  MessageCircle,
+  MessageSquare,
   Pencil,
   Smartphone,
   RefreshCw,
@@ -280,7 +280,7 @@ export default function WhatsAppNumbersPanel({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <MessageCircle className="size-5 text-emerald-600" />
+            <MessageSquare className="size-5 text-emerald-600" />
             <h2 className="font-heading text-xl font-semibold">
               WhatsApp phone numbers
             </h2>
