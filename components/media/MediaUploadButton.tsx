@@ -17,7 +17,7 @@ import { uploadAccept, uploadProblem } from "@/lib/mediaUpload";
  */
 export function MediaUploadButton({
   kind,
-  pdfOnly = false,
+  whatsappDocsOnly = false,
   disabled = false,
   size = "sm",
   variant = "outline",
@@ -26,8 +26,8 @@ export function MediaUploadButton({
 }: {
   /** What the slot takes. */
   kind: MediaFileType;
-  /** Template document headers take PDFs only. */
-  pdfOnly?: boolean;
+  /** Template document headers: only documents WhatsApp sends (no CSV). */
+  whatsappDocsOnly?: boolean;
   disabled?: boolean;
   size?: "sm" | "default";
   variant?: "outline" | "ghost" | "default";
@@ -84,7 +84,7 @@ export function MediaUploadButton({
       <input
         ref={inputRef}
         type="file"
-        accept={uploadAccept(kind, pdfOnly)}
+        accept={uploadAccept(kind, whatsappDocsOnly)}
         className="hidden"
         aria-label="Upload a file"
         onChange={(event) => {
@@ -92,7 +92,7 @@ export function MediaUploadButton({
           // Cleared so choosing the same file again still fires.
           event.target.value = "";
           if (!file) return;
-          const problem = uploadProblem(file, kind, pdfOnly);
+          const problem = uploadProblem(file, kind, whatsappDocsOnly);
           if (problem) {
             toast.error(problem);
             return;

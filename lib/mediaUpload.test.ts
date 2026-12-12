@@ -41,8 +41,11 @@ describe("uploading from a media slot", () => {
       ""
     );
     expect(uploadProblem(file("list.xlsx", ""), "document")).toBe("");
-    expect(uploadProblem(file("list.xlsx", ""), "document", true)).toBe(
-      "Use a PDF file."
+    // Template document headers: what WhatsApp sends, not CSV.
+    expect(uploadProblem(file("list.xlsx", ""), "document", true)).toBe("");
+    expect(uploadProblem(file("deck.pptx", ""), "document", true)).toBe("");
+    expect(uploadProblem(file("list.csv", "text/csv"), "document", true)).toBe(
+      "Use a PDF, Word, Excel, PowerPoint or text file."
     );
     expect(uploadProblem(file("a.png", "image/png"), "document")).toBe(
       "Use a PDF, Word, Excel, PowerPoint, CSV or text file."
@@ -96,7 +99,8 @@ describe("uploading from a media slot", () => {
   it("filters the file chooser to the slot", () => {
     expect(uploadAccept("image")).toContain(".png");
     expect(uploadAccept("image")).not.toContain("webp");
-    expect(uploadAccept("document", true)).toBe(".pdf,application/pdf");
+    expect(uploadAccept("document", true)).toContain(".docx");
+    expect(uploadAccept("document", true)).not.toContain(".csv");
     expect(uploadAccept("document")).toContain(".docx");
   });
 

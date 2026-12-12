@@ -643,7 +643,7 @@ export function SendTemplateDialog({
                               kind={
                                 mediaKindOf(selectedTemplateMediaHeader.format)!
                               }
-                              pdfOnly
+                              whatsappDocsOnly
                               disabled={isSendingTemplate}
                               onUploaded={setTemplateHeaderMedia}
                             />
@@ -850,7 +850,7 @@ export function SendTemplateDialog({
         selectedMediaId={effectiveTemplateHeaderMedia?._id}
         requiredType={selectedTemplateMediaHeader?.format}
         incompatibleHint="Image templates support JPG or PNG"
-        pdfOnly
+        whatsappDocsOnly
         onOpenChange={setTemplateMediaPickerOpen}
         onSelect={(media) => {
           setTemplateHeaderMedia(media);

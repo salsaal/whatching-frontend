@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { MediaUploadButton } from "@/components/media/MediaUploadButton";
 import { MediaLoadMore } from "@/components/media/MediaLoadMore";
+import { WHATSAPP_DOCUMENT_EXTENSIONS } from "@/lib/mediaUpload";
 import { useMediaLibrary } from "@/components/media/useMediaLibrary";
 
 const mediaTabs: Array<{
@@ -45,9 +46,15 @@ const mediaTypeByHeaderFormat: Record<string, MediaFileType> = {
 
 const DEFAULT_IMAGE_HINT = "Only JPG or PNG images can be used here";
 
-const isPdf = (item: MediaAsset) =>
-  item.mimeType === "application/pdf" ||
-  /\.pdf(?:$|[?#])/i.test(item.name || item.cloudinaryUrl);
+/** A document type WhatsApp sends (no CSV and the like). */
+const isWhatsAppDocument = (item: MediaAsset) => {
+  const match = (item.name || item.cloudinaryUrl || "").match(
+    /(\.[a-z0-9]+)(?:$|[?#])/i
+  );
+  return Boolean(
+    match && WHATSAPP_DOCUMENT_EXTENSIONS.includes(match[1].toLowerCase())
+  );
+};
 
 const isJpgOrPng = (item: MediaAsset) =>
   /\.(jpe?g|png)(?:$|[?#])/i.test(item.cloudinaryUrl || item.name);
@@ -73,8 +80,8 @@ interface MediaPickerDialogProps {
   /** Tooltip on media that can't be used here (e.g. WebP for templates). */
   incompatibleHint?: string;
   onBeforeOpenMediaLibrary?: () => Promise<void> | void;
-  /** Template document headers: an uploaded document must be a PDF. */
-  pdfOnly?: boolean;
+  /** Template document headers: only documents WhatsApp sends (no CSV). */
+  whatsappDocsOnly?: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (media: MediaAsset) => void;
 }
@@ -113,7 +120,7 @@ export default function MediaPickerDialog({
   requiredType,
   incompatibleHint = DEFAULT_IMAGE_HINT,
   onBeforeOpenMediaLibrary,
-  pdfOnly = false,
+  whatsappDocsOnly = false,
   onOpenChange,
   onSelect
 }: MediaPickerDialogProps) {
@@ -161,11 +168,15 @@ export default function MediaPickerDialog({
           item.fileType === "image"
             ? isJpgOrPng(item)
             : (!requiredKind || item.fileType === requiredKind) &&
-              // Template document headers take PDFs only.
-              !(pdfOnly && item.fileType === "document" && !isPdf(item))
+              // Template document headers: only what WhatsApp sends.
+              !(
+                whatsappDocsOnly &&
+                item.fileType === "document" &&
+                !isWhatsAppDocument(item)
+              )
       }))
       .sort((a, b) => Number(b.isCompatible) - Number(a.isCompatible));
-  }, [activeTab, media, pdfOnly, requiredKind, search]);
+  }, [activeTab, media, whatsappDocsOnly, requiredKind, search]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -196,7 +207,7 @@ export default function MediaPickerDialog({
           </p>
           <MediaUploadButton
             kind={requiredKind || activeTab}
-            pdfOnly={pdfOnly}
+            whatsappDocsOnly={whatsappDocsOnly}
             className="shrink-0 bg-white"
             onUploaded={onSelect}
           />
@@ -324,14 +335,14 @@ export default function MediaPickerDialog({
                     <TooltipTrigger asChild>{tile}</TooltipTrigger>
                     <TooltipContent>
                       {item.fileType === "document"
-                        ? "Use a PDF file here"
+                        ? "Use a PDF, Word, Excel, PowerPoint or text file here"
                         : item.fileType === "image"
                           ? incompatibleHint
                           : `Use ${
                               requiredKind === "video"
                                 ? "a video"
                                 : requiredKind === "document"
-                                  ? "a PDF file"
+                                  ? "a document"
                                   : "an image"
                             } here`}
                     </TooltipContent>

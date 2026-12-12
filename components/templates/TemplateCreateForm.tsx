@@ -1487,7 +1487,7 @@ export default function TemplateCreateForm({
                       {mediaKindOf(headerFormat) && (
                         <MediaUploadButton
                           kind={mediaKindOf(headerFormat)!}
-                          pdfOnly
+                          whatsappDocsOnly
                           disabled={!canEditFields}
                           onUploaded={(media) => applyPickedMedia(media, null)}
                         />
@@ -1587,9 +1587,6 @@ export default function TemplateCreateForm({
               isCarousel={format === "carousel"}
               disabled={!canEditFields}
               formChoices={formButtons.choices}
-              // A submitted template keeps its buttons; labels and links
-              // can still change.
-              structureLocked={isMetaTemplateEdit}
             />
           </Section>
 
@@ -1768,7 +1765,7 @@ export default function TemplateCreateForm({
           setIsMediaPickerOpen(open);
           if (!open) setCarouselMediaIndex(null);
         }}
-        pdfOnly
+        whatsappDocsOnly
         onSelect={(media: MediaAsset) => {
           applyPickedMedia(media, carouselMediaIndex);
           setIsMediaPickerOpen(false);

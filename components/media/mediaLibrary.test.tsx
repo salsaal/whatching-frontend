@@ -407,22 +407,23 @@ describe("Media picker", () => {
     expect(await screen.findByText("menu.png")).toBeTruthy();
   });
 
-  it("takes PDFs only for a template document header", async () => {
+  it("takes only documents WhatsApp sends for a template header", async () => {
     api.getAllMedia.mockResolvedValue(
       page(
         [
           { ...asset(1, "document"), name: "menu.pdf" },
-          { ...asset(2, "document"), name: "prices.docx" }
+          { ...asset(2, "document"), name: "prices.docx" },
+          { ...asset(3, "document"), name: "list.csv" }
         ],
         1,
-        2
+        3
       )
     );
     wrap(
       <MediaPickerDialog
         open
         requiredType="DOCUMENT"
-        pdfOnly
+        whatsappDocsOnly
         onOpenChange={vi.fn()}
         onSelect={vi.fn()}
       />
@@ -430,7 +431,9 @@ describe("Media picker", () => {
     const pdf = (await screen.findByText("menu.pdf")).closest("[role=button]");
     const docx = screen.getByText("prices.docx").closest("[role=button]");
     expect(pdf?.getAttribute("aria-disabled")).toBe("false");
-    expect(docx?.getAttribute("aria-disabled")).toBe("true");
+    const csv = screen.getByText("list.csv").closest("[role=button]");
+    expect(docx?.getAttribute("aria-disabled")).toBe("false");
+    expect(csv?.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("shows an error with Try again instead of 'No images yet'", async () => {

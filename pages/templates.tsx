@@ -803,7 +803,7 @@ function TemplatesPageContent() {
         selectedMediaId={mediaTarget?.defaultMediaId}
         requiredType={mediaTarget ? getTemplateType(mediaTarget) : undefined}
         incompatibleHint="Use a JPG or PNG image here"
-        pdfOnly
+        whatsappDocsOnly
         onOpenChange={(open) => !open && setMediaTarget(null)}
         onSelect={(media: MediaAsset) => {
           if (!mediaTarget) return;

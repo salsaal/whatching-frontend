@@ -33,6 +33,22 @@ const AUDIO_TYPES = [
   "audio/opus"
 ];
 const AUDIO_EXTENSIONS = [".mp3", ".m4a", ".aac", ".amr", ".ogg", ".opus"];
+/**
+ * Documents WhatsApp sends (its media reference): text, PDF, Word, Excel
+ * and PowerPoint. Template document headers take only these; the library
+ * also keeps CSV files.
+ */
+export const WHATSAPP_DOCUMENT_EXTENSIONS = [
+  ".txt",
+  ".pdf",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+  ".ppt",
+  ".pptx"
+];
+
 const DOCUMENT_EXTENSIONS = [
   ".pdf",
   ".doc",
@@ -51,18 +67,20 @@ const extension = (name: string) => {
 };
 
 /** The file chooser's filter for a slot. */
-export const uploadAccept = (kind: MediaFileType, pdfOnly = false) => {
+export const uploadAccept = (kind: MediaFileType, whatsappDocsOnly = false) => {
   if (kind === "image") return ".jpg,.jpeg,.png,image/jpeg,image/png";
   if (kind === "video") return ".mp4,.3gp,video/mp4,video/3gpp";
   if (kind === "audio") return [...AUDIO_EXTENSIONS, ...AUDIO_TYPES].join(",");
-  return pdfOnly ? ".pdf,application/pdf" : DOCUMENT_EXTENSIONS.join(",");
+  return (
+    whatsappDocsOnly ? WHATSAPP_DOCUMENT_EXTENSIONS : DOCUMENT_EXTENSIONS
+  ).join(",");
 };
 
 /** Why this file can't go in this slot, or "" when it can. */
 export const uploadProblem = (
   file: Pick<File, "name" | "type" | "size">,
   kind: MediaFileType,
-  pdfOnly = false
+  whatsappDocsOnly = false
 ) => {
   const ext = extension(file.name);
   const isWebpOrSvg =
@@ -88,10 +106,10 @@ export const uploadProblem = (
     if (!ok) return "Use an MP3, M4A, AAC, AMR or OGG audio file.";
   }
   if (kind === "document") {
-    if (pdfOnly && ext !== ".pdf" && file.type !== "application/pdf") {
-      return "Use a PDF file.";
+    if (whatsappDocsOnly && !WHATSAPP_DOCUMENT_EXTENSIONS.includes(ext)) {
+      return "Use a PDF, Word, Excel, PowerPoint or text file.";
     }
-    if (!pdfOnly && !DOCUMENT_EXTENSIONS.includes(ext)) {
+    if (!whatsappDocsOnly && !DOCUMENT_EXTENSIONS.includes(ext)) {
       return "Use a PDF, Word, Excel, PowerPoint, CSV or text file.";
     }
   }
