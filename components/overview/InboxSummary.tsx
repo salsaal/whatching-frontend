@@ -3,7 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  MessagesSquare,
+  MessageSquareText,
   Send
 } from "lucide-react";
 import Link from "next/link";
@@ -257,7 +257,7 @@ function NeedsYouCard({
     body = (
       <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
         <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <MessagesSquare className="size-5" />
+          <MessageSquareText className="size-5" />
         </div>
         <p className="mt-3 font-medium">No chats yet</p>
         <p className="mt-1 max-w-xs text-sm text-muted-foreground">

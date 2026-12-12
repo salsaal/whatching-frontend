@@ -4,8 +4,8 @@ import {
   ExternalLink,
   Instagram,
   Loader2,
-  MessageSquare,
-  MessagesSquare,
+  MessageSquareQuote,
+  MessageSquareText,
   RefreshCcw,
   Sparkles
 } from "lucide-react";
@@ -110,9 +110,9 @@ function ActivityRow({ item }: { item: InstagramActivityItem }) {
     <li className="flex gap-3 px-4 py-3">
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
         {item.kind === "comment" ? (
-          <MessageSquare className="size-4" />
+          <MessageSquareQuote className="size-4" />
         ) : (
-          <MessagesSquare className="size-4" />
+          <MessageSquareText className="size-4" />
         )}
       </span>
       <div className="min-w-0 flex-1">
@@ -399,7 +399,7 @@ export function InstagramHome({
         ) : (
           <div className="grid gap-4 md:grid-cols-3">
             <HomeCard
-              icon={MessageSquare}
+              icon={MessageSquareText}
               title="Comment replies"
               isOn={overview.comments.rulesOn > 0}
               line={

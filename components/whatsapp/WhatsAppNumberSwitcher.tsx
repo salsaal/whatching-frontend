@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { MessageSquare, Settings2 } from "lucide-react";
+import { MessageSquareText, Settings2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useRouter } from "next/router";
 
@@ -186,7 +186,7 @@ export function WhatsAppNumberSwitcher({
             : undefined
         }
       >
-        <MessageSquare className="size-4 shrink-0 text-emerald-600" />
+        <MessageSquareText className="size-4 shrink-0 text-emerald-600" />
         {prefix && (
           <span className="shrink-0 text-muted-foreground">{prefix}</span>
         )}

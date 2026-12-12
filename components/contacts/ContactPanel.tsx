@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import {
   Archive,
-  MessageSquare,
+  MessageSquareText,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -250,7 +250,7 @@ export function ContactPanel({
             {latestChat ? (
               <Button asChild>
                 <Link href={`/conversations?contact=${contact._id}`}>
-                  <MessageSquare className="size-4" />
+                  <MessageSquareText className="size-4" />
                   Open chat
                 </Link>
               </Button>

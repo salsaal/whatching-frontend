@@ -2,7 +2,7 @@ import {
   CheckCircle2,
   GalleryHorizontal,
   ImageIcon,
-  MessageSquare,
+  MessageSquareText,
   MousePointerClick,
   PauseCircle,
   Reply,
@@ -18,7 +18,7 @@ import type { PickerPalette } from "@/components/flows/FlowBlockPicker";
 import { BLOCK_LABELS, IgFlowNode, isMainMenu } from "./instagramFlow";
 
 export const BLOCK_ICONS: Record<InstagramBlockType, React.ElementType> = {
-  send_text: MessageSquare,
+  send_text: MessageSquareText,
   send_image: ImageIcon,
   send_video: Video,
   quick_replies: Reply,
@@ -32,7 +32,7 @@ export const BLOCK_ICONS: Record<InstagramBlockType, React.ElementType> = {
 };
 
 export const getBlockIcon = (type: InstagramBlockType) =>
-  BLOCK_ICONS[type] || MessageSquare;
+  BLOCK_ICONS[type] || MessageSquareText;
 
 export const getBlockLabel = (type: InstagramBlockType) =>
   BLOCK_LABELS[type] || "Block";

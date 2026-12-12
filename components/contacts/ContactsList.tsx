@@ -1,4 +1,4 @@
-import { MessageSquare, StickyNote } from "lucide-react";
+import { MessageSquareText, Plus, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -92,7 +92,7 @@ function OpenChatLink({
         compact ? "w-8" : "px-2.5"
       )}
     >
-      <MessageSquare className="size-3.5" aria-hidden />
+      <MessageSquareText className="size-3.5" aria-hidden />
       {!compact && "Chat"}
     </Link>
   );
@@ -105,10 +105,9 @@ export const notePreview = (text: string, max = 80) => {
 };
 
 /**
- * The team's note, from the row. With a note: a green "Note" button,
- * always there, its start on hover. Without one: "Add note", only while
- * the row is pointed at (or focused), so a long list isn't a wall of
- * them. Opens the note to edit.
+ * The team's note, on every row, in two clear looks: no note is a grey
+ * dashed "Add note"; a note is a green box with the note's first words
+ * (the start of it on hover). Opens the note to read or edit.
  */
 function NoteButton({
   contact,
@@ -121,14 +120,14 @@ function NoteButton({
   name: string;
   canEdit: boolean;
   onSave?: (contact: Subscriber, text: string) => Promise<unknown>;
-  /** Icon only (phones); no Add note there (it's in the contact). */
+  /** Icon only (phones). */
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const text = contact.note?.text?.trim() || "";
-  // Nothing to show someone who can't add one, or on a phone card.
-  if (!text && (!canEdit || compact)) return null;
+  // Nothing to show someone who can't add one.
+  if (!text && !canEdit) return null;
   const save = async (next: string) => {
     if (!onSave) return;
     setIsSaving(true);
@@ -151,15 +150,23 @@ function NoteButton({
             rowButtonClass,
             compact ? "w-8" : "px-2.5",
             text
-              ? "border-primary/25 bg-primary/10 text-primary hover:bg-primary/15"
-              : "border-dashed bg-white text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-primary focus-visible:opacity-100 data-[state=open]:opacity-100"
+              ? "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
+              : "border-dashed border-slate-300 bg-slate-50 text-slate-500 shadow-none hover:border-primary/40 hover:text-primary"
           )}
         >
-          <StickyNote
-            className={cn("size-3.5", text && "fill-primary/25")}
-            aria-hidden
-          />
-          {!compact && (text ? "Note" : "Add note")}
+          {text ? (
+            <StickyNote className="size-3.5 fill-primary/30" aria-hidden />
+          ) : (
+            <Plus className="size-3.5" aria-hidden />
+          )}
+          {!compact &&
+            (text ? (
+              <span className="max-w-32 truncate font-normal">
+                {notePreview(text, 40)}
+              </span>
+            ) : (
+              "Add note"
+            ))}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -271,7 +278,7 @@ export function ContactsList({
             <th className="px-2 py-3 font-medium">Tags</th>
             <th className="px-2 py-3 font-medium">Broadcasts</th>
             <th className="px-2 py-3 text-right font-medium">Last message</th>
-            <th className="w-44 px-4 py-3">
+            <th className="w-64 px-4 py-3">
               <span className="sr-only">Chat and note</span>
             </th>
           </tr>

@@ -8,7 +8,7 @@ import {
   Copy,
   Eye,
   Lightbulb,
-  MessageSquare,
+  MessageSquareText,
   MoreHorizontal,
   PauseCircle,
   PlayCircle,
@@ -974,7 +974,7 @@ function BroadcastDetailsPageContent() {
                 </>
               ) : (
                 <div className="p-10 text-center text-sm text-muted-foreground">
-                  <MessageSquare className="mx-auto mb-2 size-8 text-muted-foreground/60" />
+                  <MessageSquareText className="mx-auto mb-2 size-8 text-muted-foreground/60" />
                   {broadcast.status === "draft" ||
                   broadcast.status === "scheduled"
                     ? "Recipients appear here once the broadcast starts."
@@ -1037,7 +1037,7 @@ function RecipientMenu({ search }: { search: string }) {
       <DropdownMenuContent align="end">
         <DropdownMenuItem asChild>
           <Link href={`/conversations?search=${encodeURIComponent(search)}`}>
-            <MessageSquare className="size-4" />
+            <MessageSquareText className="size-4" />
             Open conversation
           </Link>
         </DropdownMenuItem>

@@ -90,6 +90,18 @@ describe("Note on contact rows", () => {
     expect(ravi.getAttribute("title")).toBe("Add a note");
   });
 
+  it("shows Add note on every row for people who can edit", () => {
+    render(
+      list([contact("s2", "Ravi", null)], {
+        canEditNote: true,
+        onSaveNote: vi.fn()
+      })
+    );
+    // The table and the phone card both have it, without hovering.
+    expect(screen.getAllByLabelText("Add a note on Ravi")).toHaveLength(2);
+    expect(screen.getByText("Add note")).toBeTruthy();
+  });
+
   it("a blank note counts as none; no Add a note without edit rights", () => {
     render(list([withNote("   ")]));
     expect(screen.queryAllByLabelText(/note on Asha/i)).toHaveLength(0);
@@ -121,7 +133,8 @@ describe("Note on contact rows", () => {
   it("people who can't edit read the note", async () => {
     render(list([withNote("Call before noon")]));
     fireEvent.click(screen.getAllByLabelText("Note on Asha")[0]);
-    expect(await screen.findByText("Call before noon")).toBeTruthy();
+    // On the row (its first words) and in the open note.
+    expect((await screen.findAllByText("Call before noon")).length).toBe(2); // the table row and the open note (phones show the icon);
     expect(screen.queryByRole("button", { name: /Edit|Add/ })).toBeNull();
   });
 });
