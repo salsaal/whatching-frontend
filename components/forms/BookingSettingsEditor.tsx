@@ -120,8 +120,8 @@ function DayHours({
       ranges.map((range, at) => (at === index ? { ...range, ...patch } : range))
     );
   return (
-    <div className="flex flex-col gap-2 border-b py-3 last:border-b-0 sm:flex-row sm:items-start">
-      <div className="flex w-36 shrink-0 items-center gap-3 sm:pt-1.5">
+    <div className="flex flex-col gap-2 border-b py-2.5 last:border-b-0 sm:flex-row sm:items-start">
+      <div className="flex w-36 shrink-0 items-center gap-3 sm:h-11">
         <Switch
           checked={isOpen}
           disabled={disabled}
@@ -171,20 +171,29 @@ function DayHours({
                   <X className="size-4" />
                 </Button>
               )}
+              {!disabled &&
+                index === ranges.length - 1 &&
+                ranges.length < BOOKING_LIMITS.rangesPerDay && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2 text-muted-foreground"
+                    aria-label={`Add more hours on ${label}`}
+                    title="Add more hours, like after a lunch break"
+                    onClick={() => onChange([...ranges, nextRange(ranges)])}
+                  >
+                    <Plus className="size-4" />
+                    <span className="hidden sm:inline">Hours</span>
+                  </Button>
+                )}
             </div>
           ))}
-          {!disabled && ranges.length < BOOKING_LIMITS.rangesPerDay && (
-            <button
-              type="button"
-              className="w-fit cursor-pointer text-sm font-medium text-primary hover:underline"
-              onClick={() => onChange([...ranges, nextRange(ranges)])}
-            >
-              + Add more hours
-            </button>
-          )}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground sm:pt-1.5">Closed</p>
+        <p className="text-sm text-muted-foreground sm:leading-[2.75rem]">
+          Closed
+        </p>
       )}
     </div>
   );

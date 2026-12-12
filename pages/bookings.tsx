@@ -311,11 +311,16 @@ function BookingsPage() {
               </div>
             </div>
 
-            <p className="text-sm text-muted-foreground">{countsLine(all)}</p>
+            {shown.length > 0 && (
+              <p className="text-sm text-muted-foreground">{countsLine(all)}</p>
+            )}
 
             {days.length === 0 ? (
               <p className="rounded-lg border border-dashed bg-white px-4 py-8 text-center text-sm text-muted-foreground">
                 No bookings from {dayText(start)} to {dayText(to)}.
+                {cancelledCount > 0 &&
+                  !showCancelled &&
+                  ` ${formatCount(cancelledCount)} cancelled, hidden.`}
               </p>
             ) : (
               <div className="space-y-4">
@@ -384,8 +389,10 @@ function BookingsPage() {
               booking?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {cancelling?.summary}. The time becomes free again. They
-              aren&apos;t told, so message them in the chat.
+              {cancelling?.summary}. The time becomes free again.{" "}
+              {cancelling?.conversationId || cancelling?.contactId
+                ? "They aren't told, so message them in the chat."
+                : "They aren't told."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
