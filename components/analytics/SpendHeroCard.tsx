@@ -106,6 +106,8 @@ export function SpendHeroCard({
         )
       : 0;
 
+  // Today has one day: no daily chart, average or peak.
+  const isToday = days === 1;
   // Over the whole chosen period, so nothing here is fixed to 7 or 30 days.
   const dailyAverage = days > 0 ? totals.conversationCount / days : 0;
   const peakDay = useMemo(
@@ -128,11 +130,11 @@ export function SpendHeroCard({
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <p className="text-sm text-muted-foreground">
-            Messages in this period
+            Messages WhatsApp counted
           </p>
           {source && <p className="text-xs text-muted-foreground">{source}</p>}
-          <div className="mt-1 flex items-center gap-3">
-            <p className="font-heading text-4xl font-semibold">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="font-heading text-3xl font-semibold tabular-nums sm:text-4xl">
               {numberFormat.format(totals.conversationCount)}
             </p>
             {previousPeriod.conversationCount > 0 && (
@@ -144,92 +146,103 @@ export function SpendHeroCard({
           </div>
           {previousPeriod.conversationCount > 0 && (
             <p className="mt-2 text-sm text-muted-foreground">
-              The {days} days before:{" "}
+              {isToday ? "Yesterday" : `The ${days} days before`}:{" "}
               {numberFormat.format(previousPeriod.conversationCount)} messages
             </p>
           )}
         </div>
 
         <div>
-          <p className="text-sm text-muted-foreground">Charged share</p>
-          <div className="mt-1 flex items-center gap-3">
-            <p className="font-heading text-4xl font-semibold">
-              {billableShare}% charged
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">Charged</p>
+          <p className="mt-1 font-heading text-3xl font-semibold tabular-nums sm:text-4xl">
+            {numberFormat.format(billable.conversationCount)}
+            <span className="ml-2 text-base font-normal text-muted-foreground">
+              of {numberFormat.format(totals.conversationCount)} (
+              {billableShare}%)
+            </span>
+          </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            {numberFormat.format(billable.conversationCount)} charged ·{" "}
-            {numberFormat.format(freeTier.conversationCount)} free
+            Free: {numberFormat.format(freeTier.conversationCount)}
           </p>
         </div>
       </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Counted by WhatsApp for billing. Replies inside a chat are free, and not
+        all of them are counted here.
+      </p>
 
-      <div className="mt-6 h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={{ left: 0, right: 0 }}>
-            <CartesianGrid stroke={chartInk.grid} vertical={false} />
-            <XAxis
-              dataKey="label"
-              tick={{ fontSize: 11, fill: chartInk.axis }}
-              axisLine={{ stroke: chartInk.grid }}
-              tickLine={false}
-              interval="preserveStartEnd"
-              minTickGap={40}
-            />
-            <YAxis
-              tick={{ fontSize: 12, fill: chartInk.axis }}
-              axisLine={false}
-              tickLine={false}
-              tickFormatter={(value) => numberFormat.format(value)}
-              width={64}
-            />
-            <Tooltip
-              content={
-                <ChartTooltip
-                  formatValue={(value) => numberFormat.format(value)}
+      {!isToday && (
+        <>
+          <div className="mt-6 h-48 sm:h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ left: 0, right: 0 }}>
+                <CartesianGrid stroke={chartInk.grid} vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: chartInk.axis }}
+                  axisLine={{ stroke: chartInk.grid }}
+                  tickLine={false}
+                  interval="preserveStartEnd"
+                  minTickGap={40}
                 />
-              }
-              cursor={{ fill: "rgba(0,0,0,0.03)" }}
-            />
-            <Bar
-              dataKey="conversationCount"
-              name="Daily message volume"
-              fill={categorical.brand}
-              fillOpacity={0.55}
-              radius={[2, 2, 0, 0]}
-              maxBarSize={10}
-            />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+                <YAxis
+                  tick={{ fontSize: 12, fill: chartInk.axis }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(value) => numberFormat.format(value)}
+                  width={44}
+                />
+                <Tooltip
+                  content={
+                    <ChartTooltip
+                      formatValue={(value) => numberFormat.format(value)}
+                    />
+                  }
+                  cursor={{ fill: "rgba(0,0,0,0.03)" }}
+                />
+                <Bar
+                  dataKey="conversationCount"
+                  name="Daily message volume"
+                  fill={categorical.brand}
+                  fillOpacity={0.55}
+                  radius={[2, 2, 0, 0]}
+                  maxBarSize={10}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
 
-      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-        <span>{chartData[0] ? formatDateShort(chartData[0].date) : ""}</span>
-        <span>Daily message volume</span>
-        <span>
-          {chartData.length
-            ? formatDateShort(chartData[chartData.length - 1].date)
-            : ""}
-        </span>
-      </div>
-
-      <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t pt-4 text-sm">
-        <span className="text-muted-foreground">
-          Daily average{" "}
-          <span className="font-semibold text-foreground">
-            {formatDailyAverage(dailyAverage)} / day
-          </span>
-        </span>
-        {peakDay && (
-          <span className="text-muted-foreground">
-            Peak day{" "}
-            <span className="font-semibold text-foreground">
-              {formatDateShort(peakDay.date)} ·{" "}
-              {numberFormat.format(peakDay.conversationCount)}
+          <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              {chartData[0] ? formatDateShort(chartData[0].date) : ""}
             </span>
-          </span>
-        )}
-      </div>
+            <span>Daily message volume</span>
+            <span>
+              {chartData.length
+                ? formatDateShort(chartData[chartData.length - 1].date)
+                : ""}
+            </span>
+          </div>
+
+          <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t pt-4 text-sm">
+            <span className="text-muted-foreground">
+              Daily average{" "}
+              <span className="font-semibold text-foreground">
+                {formatDailyAverage(dailyAverage)} / day
+              </span>
+            </span>
+            {peakDay && (
+              <span className="text-muted-foreground">
+                Peak day{" "}
+                <span className="font-semibold text-foreground">
+                  {formatDateShort(peakDay.date)} ·{" "}
+                  {numberFormat.format(peakDay.conversationCount)}
+                </span>
+              </span>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

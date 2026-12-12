@@ -37,13 +37,14 @@ export const shouldAutoRefresh = (
   );
 
 /**
- * The latest broadcasts that went out in the chosen period (the server
- * sends the 5 most recent overall). Drafts and scheduled ones haven't gone
- * out, so they're left out.
+ * The period's broadcasts that went out (the server sends the latest 5 that
+ * ran or were made in the period); drafts and scheduled ones are left out.
+ * `from` is only used by servers from before a26fcd1, which sent the 5
+ * most recent overall.
  */
 export const broadcastsInPeriod = (
   broadcasts: RecentBroadcast[],
-  from: string | undefined
+  from?: string
 ) => {
   const start = from ? new Date(from).getTime() : NaN;
   return broadcasts.filter((broadcast) => {
@@ -189,7 +190,7 @@ export const attentionItems = ({
         : described.actionUrl
           ? {
               href: described.actionUrl,
-              label: described.actionLabel || "Open in Meta",
+              label: described.actionLabel || "Open in WhatsApp Manager",
               external: true
             }
           : undefined
@@ -201,7 +202,7 @@ export const attentionItems = ({
       items.push({
         key: `paused-template-${broadcast.id}`,
         subject: broadcast.name,
-        text: "Paused because Meta flagged its template. Resume it, or send it with another template.",
+        text: "Paused because WhatsApp flagged its template. Resume it, or send it with another template.",
         action: { href: `/broadcasts/${broadcast.id}`, label: "Open broadcast" }
       });
       continue;
@@ -215,7 +216,7 @@ export const attentionItems = ({
     items.push({
       key: `paused-${broadcast.id}`,
       subject: broadcast.name,
-      text: `Paused at Meta's daily limit. ${resumes}`,
+      text: `Paused at WhatsApp's daily limit. ${resumes}`,
       action: { href: `/broadcasts/${broadcast.id}`, label: "Open broadcast" }
     });
   }
@@ -237,9 +238,9 @@ export const attentionItems = ({
 };
 
 /**
- * Under "Messages in this period", whose counts these are:
- * "From Meta · checked 12 min ago", or, from older servers, the newest day
- * Meta has figures for.
+ * Under "Messages WhatsApp counted", whose counts these are:
+ * "From WhatsApp · checked 12 min ago", or, from older servers, the newest
+ * day WhatsApp has figures for.
  */
 export const metaSourceText = (
   costs:
@@ -249,12 +250,12 @@ export const metaSourceText = (
 ) => {
   if (costs?.lastCheckedAt) {
     const relative = formatRelative(costs.lastCheckedAt, now);
-    return `From Meta · checked ${relative === "Just now" ? "just now" : relative}`;
+    return `From WhatsApp · checked ${relative === "Just now" ? "just now" : relative}`;
   }
   if (costs?.lastSyncedDate) {
-    return `From Meta · figures up to ${formatDayKey(costs.lastSyncedDate.slice(0, 10))}`;
+    return `From WhatsApp · figures up to ${formatDayKey(costs.lastSyncedDate.slice(0, 10))}`;
   }
-  return "From Meta";
+  return "From WhatsApp";
 };
 
 const QUALITY_LABELS: Array<[string, string]> = [
@@ -280,4 +281,115 @@ export const qualitySummary = (
   ).filter(([, count]) => count > 0);
   if (counts.length === 1) return `Quality ${counts[0][0]}`;
   return `Quality: ${counts.map(([label, count]) => `${label} on ${count}`).join(", ")}`;
+};
+
+/** The period in words: "Today", or "Last 30 days" and what it's compared with. */
+export const periodWords = (range: { key?: string; days: number }) =>
+  range.key === "1d" || range.days === 1
+    ? {
+        title: "Today",
+        before: "yesterday",
+        compared: "Compared with yesterday"
+      }
+    : {
+        title: `Last ${range.days} days`,
+        before: `the ${range.days} days before`,
+        compared: `Compared with the ${range.days} days before`
+      };
+
+export interface SourceSlice {
+  key: string;
+  name: string;
+  value: number;
+}
+
+/**
+ * Who sent the period's messages; together they make "Messages sent".
+ * Drips, Store messages and Other show only when there are some.
+ */
+export const messageSourceSlices = (
+  sources: DashboardAnalytics["messageSources"]
+): SourceSlice[] =>
+  [
+    { key: "bot", name: "Bot", value: sources.bot || 0, always: true },
+    {
+      key: "agent",
+      name: "Your team",
+      value: sources.agent || 0,
+      always: true
+    },
+    {
+      key: "broadcast",
+      name: "Broadcasts",
+      value: sources.broadcast || 0,
+      always: true
+    },
+    { key: "drip", name: "Drips", value: sources.drip || 0, always: false },
+    {
+      key: "store",
+      name: "Store messages",
+      value: sources.store || 0,
+      always: false
+    },
+    { key: "other", name: "Other", value: sources.other || 0, always: false }
+  ]
+    .filter((slice) => slice.always || slice.value > 0)
+    .map(({ key, name, value }) => ({ key, name, value }));
+
+export interface DailyLimit {
+  /** "1,000", "No limit", or null when WhatsApp hasn't said. */
+  value: string | null;
+  /** "shared by all your numbers", "the lowest of your numbers", or null. */
+  note: string | null;
+}
+
+export const DAILY_LIMIT_LABEL = "People you can message first each day";
+
+/** "People you can message first each day: 1,000 · shared by all your numbers". */
+export const dailyLimitText = (limit: DailyLimit) =>
+  limit.value === "No limit"
+    ? "No daily limit on new chats"
+    : limit.value
+      ? [`${DAILY_LIMIT_LABEL}: ${limit.value}`, limit.note]
+          .filter(Boolean)
+          .join(" · ")
+      : null;
+
+/**
+ * WhatsApp's daily limit on starting chats. It's set per business now, so
+ * with several numbers it's usually one limit shared by all of them.
+ */
+export const dailyLimit = (
+  whatsapp: Pick<
+    DashboardAnalytics["integrationHealth"]["whatsapp"],
+    "messagingLimit" | "phoneNumbers"
+  >
+): DailyLimit => {
+  if (whatsapp.messagingLimit?.isUnlimited) {
+    return { value: "No limit", note: null };
+  }
+  const numbers = whatsapp.phoneNumbers || [];
+  const counts = numbers
+    .map((number) => number.messagingLimitCount)
+    .filter((count): count is number => typeof count === "number" && count > 0);
+  const count = counts.length
+    ? Math.min(...counts)
+    : whatsapp.messagingLimit?.limit || null;
+  if (!count) return { value: null, note: null };
+  const shared =
+    numbers.length > 1 &&
+    numbers.every(
+      (number) =>
+        (number.messagingLimitScope || "business_portfolio") ===
+        "business_portfolio"
+    );
+  const several = numbers.length > 1 && !shared && new Set(counts).size > 1;
+  return {
+    value: formatCount(count),
+    note: shared
+      ? "shared by all your numbers"
+      : several
+        ? "the lowest of your numbers"
+        : null
+  };
 };

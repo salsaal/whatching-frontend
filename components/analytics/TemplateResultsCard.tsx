@@ -1,13 +1,47 @@
+import { Download } from "lucide-react";
+
 import type { TemplateResult } from "@/client-api/types/analytics.type";
 import { TemplateInsightsPrompt } from "@/components/analytics/TemplateInsightsPrompt";
 import { TemplateCategoryBadge } from "@/components/shared/StatusBadges";
+import { Button } from "@/components/ui/button";
 import { formatCount, formatPercent } from "@/lib/displayFormat";
+import { downloadCsv } from "@/lib/exportCsv";
 
 const templateName = (row: TemplateResult) => row.name || "Deleted template";
 
 /** A share of sent; a dash when nothing was sent yet (all held, say). */
 const share = (value: number | null, row: TemplateResult) =>
   value === null || row.sent === 0 ? "–" : formatPercent(value, row.sent);
+
+/** The table as a CSV file: counts, not shares. */
+const downloadRows = (rows: TemplateResult[]) =>
+  downloadCsv(
+    "template-results.csv",
+    [
+      "Template",
+      "Category",
+      "Language",
+      "Sent",
+      "Delivered",
+      "Read",
+      "Replied",
+      "Clicks",
+      "Failed",
+      "Waiting for a retry"
+    ],
+    rows.map((row) => [
+      templateName(row),
+      row.category || "",
+      row.language || "",
+      row.sent,
+      row.delivered,
+      row.read,
+      row.replied ?? "",
+      row.clicks ?? "",
+      row.failed,
+      row.held
+    ])
+  );
 
 /** Failed and held, when there are any: "373 failed · 1,028 waiting". */
 const notSent = (row: TemplateResult) =>
@@ -37,7 +71,21 @@ export function TemplateResultsCard({
 
   return (
     <section className="rounded-lg bg-white p-5 shadow-xs">
-      <h2 className="font-heading text-lg font-semibold">Templates</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="font-heading text-lg font-semibold">Templates</h2>
+        {rows.length > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="-mt-1 shrink-0"
+            onClick={() => downloadRows(rows)}
+          >
+            <Download className="size-4" />
+            Download
+          </Button>
+        )}
+      </div>
       <p className="mt-0.5 text-sm text-muted-foreground">
         Every template message in this period, from broadcasts, drips and single
         sends. Shares are of messages sent.

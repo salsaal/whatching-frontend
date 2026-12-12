@@ -146,14 +146,14 @@ describe("FreeRepliesCard", () => {
   it("is hidden with no numbers, or when it can't load", async () => {
     getFreeReplies.mockResolvedValue(usage({ numbers: [] }));
     const { container, unmount } = renderWithQueries(<FreeRepliesCard />);
-    await waitFor(() => expect(getFreeReplies).toHaveBeenCalled());
-    expect(container.innerHTML).toBe("");
+    // A placeholder while it loads, then nothing.
+    await waitFor(() => expect(container.innerHTML).toBe(""));
     unmount();
 
     getFreeReplies.mockRejectedValue({ response: { status: 403 } });
     const failed = renderWithQueries(<FreeRepliesCard />);
     await waitFor(() => expect(getFreeReplies).toHaveBeenCalledTimes(2));
-    expect(failed.container.innerHTML).toBe("");
+    await waitFor(() => expect(failed.container.innerHTML).toBe(""));
   });
 });
 
@@ -176,21 +176,23 @@ describe("the hero: Meta's numbers", () => {
     breakdown: []
   };
 
-  it("counts Meta's messages, charged or free, as on the live page", () => {
+  it("counts WhatsApp's messages, charged or free, as on the live page", () => {
     render(
       <SpendHeroCard
         costs={costs}
         days={30}
-        source="From Meta · checked 12 min ago"
+        source="From WhatsApp · checked 12 min ago"
       />
     );
 
-    expect(screen.getByText("Messages in this period")).toBeTruthy();
-    expect(screen.getByText("From Meta · checked 12 min ago")).toBeTruthy();
+    expect(screen.getByText("Messages WhatsApp counted")).toBeTruthy();
+    expect(screen.getByText("From WhatsApp · checked 12 min ago")).toBeTruthy();
     expect(screen.getByText("The 30 days before: 150 messages")).toBeTruthy();
-    expect(screen.getByText("Charged share")).toBeTruthy();
-    expect(screen.getByText("25% charged")).toBeTruthy();
-    expect(screen.getByText("50 charged · 150 free")).toBeTruthy();
+    expect(screen.getByText("Charged")).toBeTruthy();
+    expect(screen.getByText(/of 200 \(\s*25%\)/)).toBeTruthy();
+    expect(screen.getByText("Free: 150")).toBeTruthy();
+    expect(screen.getByText(/Counted by WhatsApp for billing/)).toBeTruthy();
+    expect(screen.queryByText(/₹/)).toBeNull();
     expect(screen.getByText("Daily message volume")).toBeTruthy();
     // Follows the chosen period: nothing fixed to 7 or 30 days.
     expect(screen.getByText(/Daily average/)).toBeTruthy();
@@ -220,18 +222,25 @@ describe("the hero: Meta's numbers", () => {
     expect(screen.queryByText(/%$/)).toBe(null);
   });
 
-  it("says when we last checked with Meta", () => {
+  it("Today: no daily chart, and compared with yesterday", () => {
+    render(<SpendHeroCard costs={costs} days={1} />);
+    expect(screen.getByText("Yesterday: 150 messages")).toBeTruthy();
+    expect(screen.queryByText("Daily message volume")).toBeNull();
+    expect(screen.queryByText(/Daily average/)).toBeNull();
+  });
+
+  it("says when we last checked with WhatsApp", () => {
     const now = new Date("2026-12-07T12:00:00Z");
     expect(
       metaSourceText(
         { lastCheckedAt: "2026-12-07T11:48:00Z", lastSyncedDate: "2026-12-06" },
         now
       )
-    ).toBe("From Meta · checked 12 min ago");
+    ).toBe("From WhatsApp · checked 12 min ago");
     // Older servers: the newest day Meta has figures for.
     expect(
       metaSourceText({ lastSyncedDate: "2026-12-06T00:00:00.000Z" }, now)
-    ).toBe("From Meta · figures up to 6 Dec");
-    expect(metaSourceText({ lastSyncedDate: null }, now)).toBe("From Meta");
+    ).toBe("From WhatsApp · figures up to 6 Dec");
+    expect(metaSourceText({ lastSyncedDate: null }, now)).toBe("From WhatsApp");
   });
 });

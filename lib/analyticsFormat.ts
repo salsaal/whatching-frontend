@@ -129,7 +129,7 @@ export const describeHealthAlert = (
   const url = message.match(URL_PATTERN)?.[0]?.replace(/[.,]+$/, "");
   if (alert.code && PAYMENT_BLOCKED_CODES.has(alert.code)) {
     return {
-      text: "Meta won't send messages from this number until a payment method is added to your WhatsApp Business account.",
+      text: "WhatsApp won't send messages from this number until a payment method is added to your WhatsApp Business account.",
       actionUrl: url,
       actionLabel: url ? "Add payment method" : undefined
     };
@@ -145,7 +145,7 @@ export const describeHealthAlert = (
   return {
     text: text || message.replace(URL_PATTERN, "").trim(),
     actionUrl: url,
-    actionLabel: url ? "Open in Meta" : undefined
+    actionLabel: url ? "Open in WhatsApp Manager" : undefined
   };
 };
 

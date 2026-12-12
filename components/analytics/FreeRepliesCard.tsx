@@ -8,6 +8,7 @@ import {
   freeRepliesSubtitle,
   freeReplyRow
 } from "@/lib/freeReplies";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -26,15 +27,17 @@ const noteClass: Record<FreeReplyState, string> = {
 /**
  * WhatsApp's free customer replies per number this month. Owners and
  * admins only (agents get 403), so render it only on their Analytics view.
- * Hidden while loading, on an error, or when the workspace has no numbers.
+ * A placeholder while loading (so the cards beside it don't jump); hidden
+ * on an error or when the workspace has no numbers.
  */
 export function FreeRepliesCard() {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["analytics-free-replies", orgId],
     queryFn: getFreeReplies,
     enabled: Boolean(orgId)
   });
+  if (isLoading) return <Skeleton className="h-56 rounded-lg" />;
   const usage = data?.data;
   if (!usage?.numbers?.length) return null;
   const perMonth = usage.freeRepliesPerMonth || 1000;

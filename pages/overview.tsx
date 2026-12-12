@@ -1,6 +1,8 @@
 import {
   AlertCircle,
   Bot,
+  CheckCircle2,
+  Circle,
   CreditCard,
   Loader2,
   RefreshCw,
@@ -10,6 +12,7 @@ import {
   Users,
   Gauge
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import Script from "next/script";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { toast } from "sonner";
 
+import { getDashboardAnalytics } from "@/client-api/functions/analytics";
 import { listCampaigns } from "@/client-api/functions/campaigns";
 import {
   connectMetaEmbeddedSignup,
@@ -47,11 +51,13 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
+import { useContactLimit } from "@/components/contacts/MakeRoom";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { DAILY_LIMIT_LABEL, dailyLimit } from "@/lib/analyticsResults";
 import AppLayout from "@/layouts/AppLayout";
 import WhatsAppNumbersPanel from "@/components/whatsapp/WhatsAppNumbersPanel";
 import { cn, formatCompactNumber, formatTokenCount } from "@/lib/utils";
-import { formatWhen } from "@/lib/displayFormat";
+import { formatCount, formatWhen } from "@/lib/displayFormat";
 import {
   AccountStrip,
   type AccountStat
@@ -225,12 +231,29 @@ export default function OverviewPage() {
     enabled: Boolean(activeOrgId && isMetaReady) && canViewNumbers,
     refetchOnMount: "always"
   });
-  const { data: campaignsData } = useQuery({
+  // The same 7-day figures as the cards at the top (one request): contacts
+  // and the daily limit come from here, so they match Analytics.
+  const canViewDashboard = can("conversations:view");
+  const timezone = useMemo(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    []
+  );
+  const { data: dashboardData, isLoading: isDashboardLoading } = useQuery({
+    queryKey: ["analytics-dashboard", activeOrgId, "7d", timezone],
+    queryFn: () => getDashboardAnalytics({ range: "7d", timezone }),
+    enabled: Boolean(activeOrgId) && canViewDashboard
+  });
+  const dashboard = dashboardData?.data.dashboard;
+  const { data: contactLimitData } = useContactLimit({
+    enabled: can("contacts:view")
+  });
+  const contactLimit = contactLimitData?.data.contactLimit;
+  const { data: campaignsData, isLoading: isCampaignsLoading } = useQuery({
     queryKey: ["campaigns", "overview-count"],
     queryFn: () => listCampaigns({ limit: 1 }),
     enabled: Boolean(activeOrgId) && canViewCampaigns
   });
-  const { data: aiTokenUsageData } = useQuery({
+  const { data: aiTokenUsageData, isLoading: isAiUsageLoading } = useQuery({
     queryKey: ["ai-token-usage", activeOrgId],
     queryFn: getAiTokenUsage,
     enabled: Boolean(activeOrgId) && isOwner
@@ -264,6 +287,33 @@ export default function OverviewPage() {
     phoneNumbersData?.data.phoneNumbers,
     verificationPhoneNumberRecordId
   ]);
+  // The header's line: how the numbers are, not just the workspace.
+  const connection = useMemo(() => {
+    const active = (phoneNumbersData?.data.phoneNumbers || []).filter(
+      (number) => number.status === "active"
+    );
+    const needsAttention = active.filter(
+      (number) => number.connectionStatus !== "ready"
+    ).length;
+    if (needsAttention > 0) {
+      return {
+        ok: false,
+        text:
+          active.length === 1
+            ? "Your WhatsApp number needs attention"
+            : `${needsAttention} of ${active.length} WhatsApp numbers need${
+                needsAttention === 1 ? "s" : ""
+              } attention`
+      };
+    }
+    return {
+      ok: true,
+      text:
+        active.length > 1
+          ? `${active.length} WhatsApp numbers connected`
+          : "WhatsApp is connected"
+    };
+  }, [phoneNumbersData?.data.phoneNumbers]);
   const readinessRecordId =
     verificationNumber?._id || verificationNumber?.id || "";
   const {
@@ -528,22 +578,36 @@ export default function OverviewPage() {
     Boolean(aiTokenUsage) &&
     typeof aiTokenIncludedLimit === "number" &&
     aiTokenIncludedLimit > 0;
+  const limit = dashboard
+    ? dailyLimit(dashboard.integrationHealth.whatsapp)
+    : null;
+  const metaLimitCount = activeOrganization?.metaConfig?.messagingLimitCount;
   const stats: AccountStat[] = [
-    {
-      label: "Contacts",
-      value: formatCompactNumber(
-        activeOrganization?.usage?.subscribersCount || 0
-      ),
-      detail: "On WhatsApp and Instagram",
-      icon: Users,
-      href: can("contacts:view") ? "/contacts" : undefined
-    },
+    ...(canViewDashboard
+      ? [
+          {
+            label: "Contacts",
+            value: dashboard
+              ? formatCompactNumber(dashboard.cards.totalContacts)
+              : "",
+            isLoading: isDashboardLoading,
+            detail:
+              contactLimit && contactLimit.limit !== null
+                ? `${formatCount(contactLimit.counted)} of ${formatCount(contactLimit.limit)} on your sending list`
+                : "On WhatsApp and Instagram",
+            icon: Users,
+            href: can("contacts:view") ? "/contacts" : undefined
+          }
+        ]
+      : []),
     {
       label: "AI tokens used",
       value:
         hasAiAllowance && aiTokenUsage
           ? `${formatTokenCount(aiTokenUsage.used)} of ${formatTokenCount(aiTokenIncludedLimit as number)}`
           : formatTokenCount(activeOrganization?.usage?.aiTokensUsed || 0),
+      // The owner's allowance is on its way: no other number first.
+      isLoading: isOwner && isAiUsageLoading,
       progress:
         hasAiAllowance && aiTokenUsage
           ? aiTokenUsage.used / (aiTokenIncludedLimit as number)
@@ -561,15 +625,19 @@ export default function OverviewPage() {
         : undefined
     },
     {
-      label: "Daily message limit",
-      value:
-        activeOrganization?.metaConfig?.messagingLimitCount?.toLocaleString(
-          "en-IN"
-        ) || "Not available",
-      detail: "Chats you can start each day",
+      label: "Daily limit",
+      value: limit
+        ? limit.value || "–"
+        : metaLimitCount
+          ? formatCount(metaLimitCount)
+          : "–",
+      isLoading: canViewDashboard && isDashboardLoading,
+      detail: DAILY_LIMIT_LABEL,
       icon: Gauge,
-      href: can("conversations:view") ? "/analytics" : undefined,
-      tooltip: "Business-initiated conversations in a rolling 24-hour period."
+      href: canViewNumbers ? "#whatsapp-numbers" : undefined,
+      tooltip: limit?.note
+        ? `WhatsApp's limit on starting chats, ${limit.note}.`
+        : "WhatsApp's limit on how many people you can start a chat with each day. Replies to people who wrote to you don't count."
     },
     ...(canViewCampaigns
       ? [
@@ -584,37 +652,38 @@ export default function OverviewPage() {
                   (campaignsData?.data.waitingCount || 0)
               )
             ),
+            isLoading: isCampaignsLoading,
             detail: "Ads that brought in chats",
             icon: Target,
             href: "/campaigns",
-            tooltip:
-              "Distinct Click-to-WhatsApp ad campaigns that have driven contacts."
+            tooltip: "Ads where someone tapped through to message you."
           }
         ]
       : [])
   ];
+  // Templates come in by themselves once WhatsApp is connected.
+  const hasContacts = dashboard
+    ? dashboard.cards.totalContacts > 0
+    : Boolean(activeOrganization?.usage?.subscribersCount);
   const setupItems = useMemo(
     () => [
-      { label: "Create workspace", done: Boolean(activeOrganization?._id) },
+      {
+        label: "Create your workspace",
+        done: Boolean(activeOrganization?._id)
+      },
       {
         label: "Connect WhatsApp",
-        done: isMetaReady
+        done: isMetaReady,
+        onClick: isOwner ? () => setIsChooserOpen(true) : undefined
       },
       {
-        label: "Sync templates",
-        done: Boolean(integration?.lastTemplateSyncAt)
-      },
-      {
-        label: "Import contacts",
-        done: Boolean(activeOrganization?.usage?.subscribersCount)
+        label: "Add your contacts",
+        done: hasContacts,
+        href: can("contacts:manage") ? "/contacts" : undefined
       }
     ],
-    [
-      activeOrganization?._id,
-      activeOrganization?.usage?.subscribersCount,
-      integration?.lastTemplateSyncAt,
-      isMetaReady
-    ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeOrganization?._id, hasContacts, isMetaReady, isOwner]
   );
   const isSetupComplete = setupItems.every((item) => item.done);
 
@@ -750,12 +819,23 @@ export default function OverviewPage() {
                 <span
                   className={cn(
                     "size-2 rounded-full",
-                    isMetaReady ? "bg-emerald-500" : "bg-amber-500"
+                    isMetaReady && connection.ok
+                      ? "bg-emerald-500"
+                      : "bg-amber-500"
                   )}
                 />
-                {isMetaReady
-                  ? "WhatsApp is connected"
-                  : "WhatsApp isn't connected yet"}
+                {!isMetaReady ? (
+                  "WhatsApp isn't connected yet"
+                ) : connection.ok ? (
+                  connection.text
+                ) : (
+                  <a
+                    href="#whatsapp-numbers"
+                    className="font-medium text-amber-800 hover:underline"
+                  >
+                    {connection.text}
+                  </a>
+                )}
               </span>
               {isMetaReady && integration?.lastHealthCheckAt && (
                 <span>
@@ -790,14 +870,16 @@ export default function OverviewPage() {
 
         {isMetaReady && can("conversations:view") && <InboxSummary />}
 
-        <AccountStrip
-          stats={stats}
-          action={
-            isOwner
-              ? { href: "/settings/billing", label: "Plan & billing" }
-              : undefined
-          }
-        />
+        {isMetaReady && (
+          <AccountStrip
+            stats={stats}
+            action={
+              isOwner
+                ? { href: "/settings/billing", label: "Plan & billing" }
+                : undefined
+            }
+          />
+        )}
 
         {!isSetupComplete && (
           <section className="grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
@@ -806,21 +888,61 @@ export default function OverviewPage() {
                 Setup checklist
               </h2>
               <div className="mt-5 space-y-3">
-                {setupItems.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-sm border px-4 py-3"
-                  >
-                    <span className="text-sm font-medium">{item.label}</span>
-                    <span
-                      className={
-                        item.done ? "text-primary" : "text-muted-foreground"
-                      }
-                    >
-                      {item.done ? "Done" : "Pending"}
-                    </span>
-                  </div>
-                ))}
+                {setupItems.map((item) => {
+                  const row = (
+                    <>
+                      <span className="flex items-center gap-2.5 text-sm font-medium">
+                        {item.done ? (
+                          <CheckCircle2 className="size-4 text-primary" />
+                        ) : (
+                          <Circle className="size-4 text-muted-foreground" />
+                        )}
+                        {item.label}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-sm",
+                          item.done ? "text-primary" : "text-muted-foreground"
+                        )}
+                      >
+                        {item.done ? "Done" : "To do"}
+                      </span>
+                    </>
+                  );
+                  const rowClass =
+                    "flex w-full items-center justify-between rounded-sm border px-4 py-3 text-left";
+                  if (!item.done && item.href) {
+                    return (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        className={cn(rowClass, "transition hover:bg-slate-50")}
+                      >
+                        {row}
+                      </Link>
+                    );
+                  }
+                  if (!item.done && item.onClick) {
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={item.onClick}
+                        className={cn(
+                          rowClass,
+                          "cursor-pointer transition hover:bg-slate-50"
+                        )}
+                      >
+                        {row}
+                      </button>
+                    );
+                  }
+                  return (
+                    <div key={item.label} className={rowClass}>
+                      {row}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -874,9 +996,8 @@ export default function OverviewPage() {
 
               {!metaAppId || !metaConfigId ? (
                 <div className="mt-4 rounded-sm bg-amber-50 p-3 text-sm text-amber-800">
-                  Add `NEXT_PUBLIC_META_APP_ID` and
-                  `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID` to enable Meta
-                  Embedded Signup.
+                  Connecting isn&apos;t available right now. Please try again
+                  later, or contact support.
                 </div>
               ) : null}
 
@@ -903,22 +1024,6 @@ export default function OverviewPage() {
                     {isMetaReady ? "Manage numbers" : "Connect WhatsApp"}
                   </Button>
                 )}
-                {canSyncIntegration && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full sm:w-auto"
-                    disabled={!isMetaReady || isSyncingIntegration}
-                    onClick={() => syncIntegrationMutate()}
-                  >
-                    {isSyncingIntegration ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <RefreshCw className="size-4" />
-                    )}
-                    Check connection
-                  </Button>
-                )}
                 {isOwner && (
                   <button
                     type="button"
@@ -933,8 +1038,8 @@ export default function OverviewPage() {
               {isOwner && isAdvancedConnectOpen && (
                 <div className="mt-3 rounded-md bg-muted/50 p-3 text-sm">
                   <p className="text-muted-foreground">
-                    Already have the account details from Meta? You can enter
-                    them yourself.
+                    Have your WhatsApp account ID and number ID? Enter them
+                    yourself.
                   </p>
                   <Button
                     type="button"
@@ -963,7 +1068,7 @@ export default function OverviewPage() {
                 <p className="mt-2 text-sm text-muted-foreground">
                   {readinessData?.data.blocker?.message ||
                     readiness?.failureMessage ||
-                    "Broadcasts turn on once one test message from your number is delivered. It costs about ₹0.115."}
+                    "Broadcasts turn on once one test message from your number is delivered. WhatsApp charges a small fee for it."}
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {isReadinessLoading
@@ -1020,7 +1125,7 @@ export default function OverviewPage() {
           <div className="space-y-3 text-sm leading-6 text-muted-foreground">
             <p>
               Your number is connected. To turn on broadcasts, Whatching sends
-              one test message from it. It costs about ₹0.115.
+              one test message from it. WhatsApp charges a small fee for it.
             </p>
             <div className="rounded-sm bg-muted/60 p-3">
               <p className="font-medium text-foreground">
@@ -1060,21 +1165,6 @@ export default function OverviewPage() {
                 </a>
               </Button>
             )}
-            {/* {!canStartBroadcast && readiness?.status !== "testing" && (
-              <Button
-                disabled={!readinessRecordId || isTestingReadiness}
-                onClick={() => runReadinessTest()}
-              >
-                {isTestingReadiness ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-4" />
-                )}
-                {readiness?.status === "template_pending"
-                  ? "Check approval"
-                  : "Verify broadcasts"}
-              </Button>
-            )} */}
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -74,11 +74,10 @@ export function TemplateInsightsPrompt() {
           <AlertDialogHeader>
             <AlertDialogTitle>Turn on click tracking?</AlertDialogTitle>
             <AlertDialogDescription>
-              This turns on Meta&apos;s template insights. It is a{" "}
-              <strong>permanent, one-time opt-in on Meta&apos;s side</strong> —
-              there is no API to disable it once enabled. Meta will collect and
-              anonymize chat data for link tracking on this WhatsApp Business
-              Account.
+              WhatsApp will start counting link clicks on your templates.{" "}
+              <strong>This can&apos;t be turned off later</strong>, by us or by
+              WhatsApp. To count clicks, WhatsApp collects your chat data with
+              names and numbers removed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex items-start gap-2 rounded-sm bg-muted/60 p-3 text-sm">

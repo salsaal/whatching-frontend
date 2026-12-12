@@ -1,16 +1,16 @@
-import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
 import { AnalyticsTrend } from "@/client-api/types/analytics.type";
 import { ChartTooltip } from "@/components/analytics/ChartTooltip";
+import { TrendChip } from "@/components/analytics/TrendChip";
 import { categorical } from "@/lib/analyticsColors";
-import { describeTrend } from "@/lib/analyticsFormat";
-import { cn } from "@/lib/utils";
 
 const numberFormat = new Intl.NumberFormat("en-IN");
 
 interface VolumeRow {
   label: string;
+  /** Under the value: what it's out of, e.g. "of 1,204 WhatsApp messages". */
+  hint?: string;
   value: string;
   trend?: AnalyticsTrend;
   /** A rate moves in points, not as a percentage of itself. */
@@ -19,39 +19,6 @@ interface VolumeRow {
   sparkline?: Array<{ date: string; value: number }>;
   /** How the hovered value reads, e.g. "92.4%". */
   formatValue?: (value: number) => string;
-}
-
-function TrendChip({
-  trend,
-  kind
-}: {
-  trend: AnalyticsTrend;
-  kind?: "count" | "rate";
-}) {
-  const described = describeTrend(trend, kind);
-  if (!described) return null;
-  const Icon =
-    described.direction === "up"
-      ? TrendingUp
-      : described.direction === "down"
-        ? TrendingDown
-        : Minus;
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-        described.direction === "up"
-          ? "bg-emerald-50 text-emerald-700"
-          : described.direction === "down"
-            ? "bg-red-50 text-red-700"
-            : "bg-muted text-muted-foreground"
-      )}
-      title={described.title}
-    >
-      <Icon className="size-3" />
-      {described.label}
-    </span>
-  );
 }
 
 function Sparkline({
@@ -98,19 +65,17 @@ function Sparkline({
 
 export function VolumeSummaryCard({
   rows,
-  days
+  compared
 }: {
   rows: VolumeRow[];
-  /** The chosen period, for "vs. the 30 days before". */
-  days: number;
+  /** What the changes are against: "the 30 days before", "yesterday". */
+  compared: string;
 }) {
   return (
     <div className="rounded-lg bg-white p-5 shadow-xs">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-heading text-lg font-semibold">Volume summary</h2>
-        <span className="text-xs text-muted-foreground">
-          vs. the {days} days before
-        </span>
+        <span className="text-xs text-muted-foreground">vs. {compared}</span>
       </div>
       <div className="divide-y">
         {rows.map((row) => (
@@ -123,6 +88,9 @@ export function VolumeSummaryCard({
               <p className="mt-1 font-heading text-2xl font-semibold">
                 {row.value}
               </p>
+              {row.hint && (
+                <p className="text-xs text-muted-foreground">{row.hint}</p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-3">
               {row.trend && (

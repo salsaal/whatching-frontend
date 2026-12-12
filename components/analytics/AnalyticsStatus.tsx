@@ -2,9 +2,13 @@ import { AlertCircle } from "lucide-react";
 import Link from "next/link";
 
 import type { DashboardAnalytics } from "@/client-api/types/analytics.type";
-import { type AttentionItem, qualitySummary } from "@/lib/analyticsResults";
+import {
+  type AttentionItem,
+  dailyLimit,
+  dailyLimitText,
+  qualitySummary
+} from "@/lib/analyticsResults";
 import { formatCount } from "@/lib/displayFormat";
-import { formatCompactNumber } from "@/lib/utils";
 
 /** Only when something needs someone to act; nothing otherwise. */
 export function NeedsAttention({ items }: { items: AttentionItem[] }) {
@@ -65,7 +69,7 @@ export function NeedsAttention({ items }: { items: AttentionItem[] }) {
 export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
   const whatsapp = dashboard.integrationHealth.whatsapp;
   const quality = qualitySummary(whatsapp.phoneNumbers);
-  const limit = whatsapp.messagingLimit;
+  const limit = dailyLimit(whatsapp);
   const { open, pending, resolved } = dashboard.conversationStatus;
   const channels = dashboard.channelDistribution;
 
@@ -74,13 +78,7 @@ export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
       whatsapp.activePhoneNumbers === 1 ? "" : "s"
     } active`,
     quality,
-    limit
-      ? limit.isUnlimited
-        ? "No daily limit"
-        : limit.limit
-          ? `Limit ${formatCompactNumber(limit.limit)} people a day`
-          : null
-      : null,
+    dailyLimitText(limit),
     dashboard.integrationHealth.instagram.status === "connected"
       ? "Instagram connected"
       : null
@@ -99,7 +97,7 @@ export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
       </p>
       <p className="tabular-nums lg:shrink-0 lg:whitespace-nowrap">
         <span className="text-muted-foreground">Chats now: </span>
-        {formatCount(open)} open · {formatCount(pending)} pending ·{" "}
+        {formatCount(open)} open · {formatCount(pending)} waiting for a person ·{" "}
         {formatCount(resolved)} resolved
         {channels.instagram > 0 &&
           ` · ${formatCount(channels.instagram)} on Instagram`}{" "}

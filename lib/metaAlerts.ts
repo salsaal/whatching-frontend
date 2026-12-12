@@ -63,7 +63,7 @@ export const businessAlertLines = <
             ? {
                 kind: "link",
                 href: described.actionUrl,
-                label: described.actionLabel || "Open in Meta"
+                label: described.actionLabel || "Open in WhatsApp Manager"
               }
             : undefined;
       return {

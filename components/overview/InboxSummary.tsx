@@ -3,7 +3,8 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  MessagesSquare
+  MessagesSquare,
+  Send
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
@@ -17,9 +18,9 @@ import type {
 import { ContactAvatar } from "@/components/inbox/ContactAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { recentDayActivity } from "@/lib/analyticsFormat";
+import { isLiveBroadcast } from "@/lib/analyticsResults";
 import { formatCount } from "@/lib/displayFormat";
 import {
-  contactFullName,
   describeLastMessage,
   formatListTime,
   subscriberName
@@ -51,19 +52,11 @@ const dayDate = (key: string) => new Date(`${key}T12:00:00Z`);
 
 const LIST_SIZE = 3;
 
-// Opens the chat through the inbox's ?search= link (the same one broadcast
-// recipients use): the phone number or Instagram username, else the name (a
-// WhatsApp customer with only a username has no phone to search by).
+// Opens that contact's chats in the inbox (the newest first), the same link
+// Contacts uses.
 const chatHref = (conversation: Conversation) => {
-  const subscriber = conversation.subscriberId;
-  const term =
-    (conversation.channel === "instagram"
-      ? subscriber?.instagramUsername
-      : subscriber?.phoneNumber || subscriber?.waId) ||
-    contactFullName(subscriber);
-  return term
-    ? `/conversations?search=${encodeURIComponent(term)}`
-    : "/conversations";
+  const id = conversation.subscriberId?._id;
+  return id ? `/conversations?contact=${id}` : "/conversations";
 };
 
 const byLatest = (a: Conversation, b: Conversation) =>
@@ -174,9 +167,12 @@ function ChatRowsSkeleton() {
  */
 function NeedsYouCard({
   failed,
+  failedBroadcastId,
   className
 }: {
   failed: number;
+  /** The newest broadcast with a failed message, to open from the line. */
+  failedBroadcastId?: string | null;
   className?: string;
 }) {
   const organizationId = useOrganizationStore(
@@ -342,13 +338,18 @@ function NeedsYouCard({
       </div>
       {failed > 0 && (
         <Link
-          href="/broadcasts"
+          href={
+            failedBroadcastId
+              ? `/broadcasts/${failedBroadcastId}`
+              : "/broadcasts"
+          }
           className="flex items-center gap-2 border-t bg-amber-50/60 px-5 py-3 text-sm text-amber-900 transition hover:bg-amber-50"
         >
           <AlertTriangle className="size-4 shrink-0 text-amber-600" />
           <span className="min-w-0 flex-1">
             {formatCount(failed)} broadcast{" "}
-            {failed === 1 ? "message" : "messages"} failed in the last 7 days
+            {failed === 1 ? "message" : "messages"} failed, in broadcasts from
+            the last 7 days
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 font-medium">
             View
@@ -405,105 +406,142 @@ export function InboxSummary() {
   const sent = todayActivity?.sent || 0;
   const busiest = Math.max(1, ...week.map((day) => day.received + day.sent));
   const failed = dashboard.broadcastPerformance.failed || 0;
+  const live = dashboard.latestBroadcast;
+  const isLive = isLiveBroadcast(live?.status);
 
   return (
-    <section className="grid gap-4 lg:grid-cols-5">
-      <NeedsYouCard failed={failed} className="lg:col-span-3" />
+    <section className="space-y-4">
+      {live && isLive && (
+        <Link
+          href={`/broadcasts/${live.id}`}
+          className="flex items-center gap-2 rounded-lg border bg-white px-4 py-3 text-sm shadow-xs transition hover:border-primary/40"
+        >
+          <Send
+            className={cn(
+              "size-4 shrink-0",
+              live.status === "paused_limit" ? "text-amber-600" : "text-primary"
+            )}
+          />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="text-muted-foreground">
+              {live.status === "paused_limit"
+                ? "Paused at WhatsApp's daily limit: "
+                : "Sending now: "}
+            </span>
+            <span className="font-medium">{live.name}</span>
+            <span className="text-muted-foreground tabular-nums">
+              {" "}
+              · {formatCount(live.stats.sent)} of{" "}
+              {formatCount(live.stats.totalRecipients)} sent
+            </span>
+          </span>
+          <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+        </Link>
+      )}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <NeedsYouCard
+          failed={failed}
+          failedBroadcastId={
+            dashboard.broadcastPerformance.latestFailedBroadcastId
+          }
+          className="lg:col-span-3"
+        />
 
-      <Link
-        href="/analytics"
-        className="group flex flex-col rounded-lg border bg-white p-5 shadow-xs transition hover:border-primary/40 hover:shadow-md lg:col-span-2"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-muted-foreground">
-              Messages today
-            </h2>
-            <p className="mt-3 font-heading text-4xl font-semibold tabular-nums">
-              {formatCount(received + sent)}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {formatCount(received)} received · {formatCount(sent)} sent
-            </p>
+        <Link
+          href="/analytics?range=7d"
+          className="group flex flex-col rounded-lg border bg-white p-5 shadow-xs transition hover:border-primary/40 hover:shadow-md lg:col-span-2"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-muted-foreground">
+                Messages today
+              </h2>
+              <p className="mt-3 font-heading text-4xl font-semibold tabular-nums">
+                {formatCount(received + sent)}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {formatCount(received)} received · {formatCount(sent)} sent
+              </p>
+            </div>
+            <ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
           </div>
-          <ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
-        </div>
-        <div className="mt-auto pt-5">
-          <div
-            className="flex h-16 items-end gap-1.5"
-            role="img"
-            aria-label={`Messages over the last 7 days: ${week
-              .map(
-                (day) =>
-                  `${longDayFormat.format(dayDate(day.date))} ${day.received + day.sent}`
-              )
-              .join(", ")}`}
-          >
-            {week.map((day, index) => {
-              const total = day.received + day.sent;
-              const isToday = index === week.length - 1;
-              return (
-                <div
+          <div className="mt-auto pt-5">
+            <div
+              className="flex h-16 items-end gap-1.5"
+              role="img"
+              aria-label={`Messages over the last 7 days: ${week
+                .map(
+                  (day) =>
+                    `${longDayFormat.format(dayDate(day.date))} ${day.received + day.sent}`
+                )
+                .join(", ")}`}
+            >
+              {week.map((day, index) => {
+                const total = day.received + day.sent;
+                const isToday = index === week.length - 1;
+                return (
+                  <div
+                    key={day.date}
+                    className="flex h-full flex-1 flex-col justify-end"
+                    title={`${longDayFormat.format(dayDate(day.date))}: ${formatCount(day.received)} received, ${formatCount(day.sent)} sent`}
+                  >
+                    {total === 0 ? (
+                      <div className="h-0.5 rounded-full bg-muted" />
+                    ) : (
+                      <div
+                        className="flex flex-col overflow-hidden rounded-sm"
+                        style={{
+                          height: `${Math.max(8, (total / busiest) * 100)}%`
+                        }}
+                      >
+                        <div
+                          className={cn(
+                            "min-h-0",
+                            isToday ? "bg-primary/45" : "bg-primary/20"
+                          )}
+                          style={{ flexGrow: day.sent }}
+                        />
+                        <div
+                          className={cn(
+                            "min-h-0",
+                            isToday ? "bg-primary" : "bg-primary/55"
+                          )}
+                          style={{ flexGrow: day.received }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 flex gap-1.5">
+              {week.map((day, index) => (
+                <span
                   key={day.date}
-                  className="flex h-full flex-1 flex-col justify-end"
-                  title={`${longDayFormat.format(dayDate(day.date))}: ${formatCount(day.received)} received, ${formatCount(day.sent)} sent`}
-                >
-                  {total === 0 ? (
-                    <div className="h-0.5 rounded-full bg-muted" />
-                  ) : (
-                    <div
-                      className="flex flex-col overflow-hidden rounded-sm"
-                      style={{
-                        height: `${Math.max(8, (total / busiest) * 100)}%`
-                      }}
-                    >
-                      <div
-                        className={cn(
-                          "min-h-0",
-                          isToday ? "bg-primary/45" : "bg-primary/20"
-                        )}
-                        style={{ flexGrow: day.sent }}
-                      />
-                      <div
-                        className={cn(
-                          "min-h-0",
-                          isToday ? "bg-primary" : "bg-primary/55"
-                        )}
-                        style={{ flexGrow: day.received }}
-                      />
-                    </div>
+                  className={cn(
+                    "flex-1 text-center text-[10px] text-muted-foreground",
+                    index === week.length - 1 && "font-semibold text-foreground"
                   )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-1.5 flex gap-1.5">
-            {week.map((day, index) => (
-              <span
-                key={day.date}
-                className={cn(
-                  "flex-1 text-center text-[10px] text-muted-foreground",
-                  index === week.length - 1 && "font-semibold text-foreground"
-                )}
-              >
-                {index === week.length - 1
-                  ? "Today"
-                  : weekdayFormat.format(dayDate(day.date))}
+                >
+                  {index === week.length - 1
+                    ? "Today"
+                    : weekdayFormat.format(dayDate(day.date))}
+                </span>
+              ))}
+            </div>
+            <p className="mt-3 flex items-center gap-3 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <span className="size-2 rounded-xs bg-primary" />
+                Received
               </span>
-            ))}
+              <span className="inline-flex items-center gap-1">
+                <span className="size-2 rounded-xs bg-primary/45" />
+                Sent
+              </span>
+            </p>
           </div>
-          <p className="mt-3 flex items-center gap-3 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <span className="size-2 rounded-xs bg-primary" />
-              Received
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="size-2 rounded-xs bg-primary/45" />
-              Sent
-            </span>
-          </p>
-        </div>
-      </Link>
+        </Link>
+      </div>
     </section>
   );
 }

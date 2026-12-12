@@ -32,14 +32,19 @@ export const getDashboardAnalytics = async ({
 
 export const getConversationCostAnalytics = async ({
   range = "30d",
-  groupBy = "category"
+  groupBy = "category",
+  day
 }: {
   range?: AnalyticsRange;
   groupBy?: ConversationCostGroupBy;
+  /** For Today: that date ("2026-12-12"); this endpoint has no 1d range. */
+  day?: string;
 } = {}): Promise<ConversationCostResponse> => {
+  const params =
+    range === "1d" ? { start: day, end: day, groupBy } : { range, groupBy };
   const res = await api.get<ConversationCostResponse>(
     ANALYTICS_ENDPOINTS.CONVERSATION_COSTS,
-    { params: { range, groupBy } }
+    { params }
   );
   return res.data;
 };

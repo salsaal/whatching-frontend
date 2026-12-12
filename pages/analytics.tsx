@@ -4,14 +4,15 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis
 } from "recharts";
-import { AlertCircle } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { AlertCircle, Download, Smartphone } from "lucide-react";
+import Link from "next/link";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { type ReactNode, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -49,14 +50,18 @@ import { categorical, chartInk } from "@/lib/analyticsColors";
 import {
   attentionItems,
   broadcastsInPeriod,
+  messageSourceSlices,
   metaSourceText,
   periodTiles,
+  periodWords,
   shouldAutoRefresh
 } from "@/lib/analyticsResults";
+import { downloadCsv } from "@/lib/exportCsv";
 import { formatCount, formatDayKey, formatTimezone } from "@/lib/displayFormat";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const ranges: Array<{ value: AnalyticsRange; label: string }> = [
+  { value: "1d", label: "Today" },
   { value: "7d", label: "7 days" },
   { value: "30d", label: "30 days" },
   { value: "90d", label: "90 days" }
@@ -65,6 +70,25 @@ const ranges: Array<{ value: AnalyticsRange; label: string }> = [
 // While a broadcast sends, its numbers move by the minute.
 const LIVE_REFRESH_MS = 60_000;
 
+const RANGE_KEYS = ["1d", "7d", "30d", "90d"] as const;
+
+// Today's date in this browser ("2026-12-12"), for WhatsApp's Today counts.
+const localDayKey = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+
+const sourceColor: Record<string, string> = {
+  bot: categorical.brand,
+  agent: categorical.blue,
+  broadcast: categorical.orange,
+  drip: "#8b5cf6",
+  store: "#0ea5e9",
+  other: "#c3c2b7"
+};
+
 const chartAxis = {
   tick: { fontSize: 12, fill: chartInk.axis },
   tickLine: false
@@ -72,7 +96,11 @@ const chartAxis = {
 
 function AnalyticsPageContent() {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
-  const [range, setRange] = useState<AnalyticsRange>("30d");
+  // In the link (?range=7d), so a reload or a link from Overview keeps it.
+  const [range, setRange] = useQueryState(
+    "range",
+    parseAsStringLiteral(RANGE_KEYS).withDefault("30d")
+  );
   const { isOwnerOrAdmin } = useCurrentMembership();
   // With two or more numbers, say this page adds them all up.
   const { numbers } = useWhatsAppNumberContext();
@@ -97,14 +125,19 @@ function AnalyticsPageContent() {
 
   const costsQuery = useQuery({
     queryKey: ["analytics-conversation-costs", orgId, range],
-    queryFn: () => getConversationCostAnalytics({ range, groupBy: "category" }),
+    queryFn: () =>
+      getConversationCostAnalytics({
+        range,
+        groupBy: "category",
+        day: range === "1d" ? localDayKey() : undefined
+      }),
     enabled: Boolean(orgId) && isOwnerOrAdmin,
     refetchOnMount: true,
     refetchOnWindowFocus: true
   });
 
   // Shared with the free-replies card; owners and admins only (403 else).
-  const { data: freeRepliesData } = useQuery({
+  const { data: freeRepliesData, isLoading: isFreeRepliesLoading } = useQuery({
     queryKey: ["analytics-free-replies", orgId],
     queryFn: getFreeReplies,
     enabled: Boolean(orgId) && isOwnerOrAdmin
@@ -135,7 +168,7 @@ function AnalyticsPageContent() {
           <div
             role="group"
             aria-label="Period"
-            className="grid w-full grid-cols-3 rounded-sm bg-white p-1 shadow-xs sm:flex sm:w-auto"
+            className="grid w-full grid-cols-4 rounded-sm bg-white p-1 shadow-xs sm:flex sm:w-auto"
           >
             {ranges.map((item) => (
               <Button
@@ -144,7 +177,7 @@ function AnalyticsPageContent() {
                 size="sm"
                 variant={range === item.value ? "default" : "ghost"}
                 aria-pressed={range === item.value}
-                onClick={() => setRange(item.value)}
+                onClick={() => void setRange(item.value)}
               >
                 {item.label}
               </Button>
@@ -152,7 +185,9 @@ function AnalyticsPageContent() {
           </div>
         </section>
 
-        {dashboard ? (
+        {dashboard && isNotConnected(dashboard) ? (
+          <NotConnectedCard />
+        ) : dashboard ? (
           <AnalyticsBody
             dashboard={dashboard}
             isOwnerOrAdmin={isOwnerOrAdmin}
@@ -163,9 +198,10 @@ function AnalyticsPageContent() {
                 <MetaHero
                   dashboard={dashboard}
                   days={dashboard.range.days}
-                  showFreeReplies={Boolean(
-                    freeRepliesData?.data.numbers?.length
-                  )}
+                  showFreeReplies={
+                    isFreeRepliesLoading ||
+                    Boolean(freeRepliesData?.data.numbers?.length)
+                  }
                   costs={costsQuery.data?.data}
                   isLoading={costsQuery.isLoading}
                   isError={costsQuery.isError}
@@ -198,6 +234,33 @@ function AnalyticsPageContent() {
 
 type Costs = ConversationCostResponse["data"];
 
+/** No WhatsApp number and no Instagram yet: nothing to count. */
+const isNotConnected = (dashboard: DashboardAnalytics) =>
+  dashboard.integrationHealth.whatsapp.activePhoneNumbers === 0 &&
+  dashboard.integrationHealth.instagram.status !== "connected" &&
+  dashboard.cards.messagesSent === 0 &&
+  dashboard.cards.messagesReceived === 0;
+
+function NotConnectedCard() {
+  return (
+    <section className="flex flex-col items-center rounded-lg bg-white p-8 text-center shadow-xs">
+      <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <Smartphone className="size-5" />
+      </div>
+      <h2 className="mt-3 font-heading text-lg font-semibold">
+        Connect WhatsApp to see your numbers here
+      </h2>
+      <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+        Once your number is connected, your messages, broadcasts and contacts
+        show up on this page.
+      </p>
+      <Button asChild className="mt-4">
+        <Link href="/overview">Go to Overview</Link>
+      </Button>
+    </section>
+  );
+}
+
 /**
  * The top of the page for owners and admins, as it was before the
  * redesign: Meta's message count with its daily chart and the volume
@@ -228,8 +291,7 @@ function MetaHero({
       <>
         <div className="flex flex-col gap-3 rounded-lg bg-white p-5 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between">
           <p className="text-muted-foreground">
-            Meta&apos;s message numbers couldn&apos;t be loaded. Everything
-            below is fine.
+            WhatsApp&apos;s counts couldn&apos;t be loaded right now.
           </p>
           <Button size="sm" variant="outline" onClick={onRetry}>
             Try again
@@ -242,10 +304,13 @@ function MetaHero({
   }
   if (isLoading || !costs) {
     return (
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Skeleton className="h-96 rounded-lg" />
-        <Skeleton className="h-96 rounded-lg" />
-      </div>
+      <>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <Skeleton className="h-[420px] rounded-lg sm:h-[470px]" />
+          <Skeleton className="h-[470px] rounded-lg" />
+        </div>
+        <Skeleton className="h-56 rounded-lg" />
+      </>
     );
   }
 
@@ -277,7 +342,15 @@ function MetaHero({
       }))
     },
     {
-      label: "Delivery rate",
+      label: "Delivered (WhatsApp)",
+      hint:
+        typeof dashboard.cards.whatsappMessagesSent === "number"
+          ? `of ${formatCount(dashboard.cards.whatsappMessagesSent)} WhatsApp ${
+              dashboard.cards.whatsappMessagesSent === 1
+                ? "message"
+                : "messages"
+            }`
+          : undefined,
       value: `${dashboard.cards.deliveryRate ?? 0}%`,
       trend: dashboard.trends?.deliveryRate,
       trendKind: "rate" as const,
@@ -287,10 +360,6 @@ function MetaHero({
         .filter((row) => row.rate !== null)
         .map((row) => ({ date: row.date, value: row.rate ?? 0 })),
       formatValue: (value: number) => `${value}%`
-    },
-    {
-      label: "Unread in inbox",
-      value: formatCount(dashboard.cards.unreadMessages)
     }
   ];
 
@@ -300,9 +369,9 @@ function MetaHero({
         <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <p>
-            Meta&apos;s message figures haven&apos;t arrived yet, so the numbers
-            below show no data rather than a real zero. We check with Meta every
-            hour.
+            WhatsApp&apos;s counts haven&apos;t arrived yet, so the numbers
+            below are empty rather than a real zero. We check with WhatsApp
+            every hour.
           </p>
         </div>
       )}
@@ -312,7 +381,10 @@ function MetaHero({
           days={days}
           source={metaSourceText(costs)}
         />
-        <VolumeSummaryCard rows={volumeRows} days={days} />
+        <VolumeSummaryCard
+          rows={volumeRows}
+          compared={periodWords({ days }).before}
+        />
       </div>
       {/* Free replies are Meta's monthly allowance, whatever the period. */}
       <div
@@ -373,23 +445,15 @@ function AnalyticsBody({
     broadcasts,
     freeReplies
   });
-  const sources = [
-    {
-      name: "Bot",
-      value: dashboard.messageSources.bot,
-      color: categorical.brand
-    },
-    {
-      name: "Agents",
-      value: dashboard.messageSources.agent,
-      color: categorical.blue
-    },
-    {
-      name: "Broadcasts",
-      value: dashboard.messageSources.broadcast,
-      color: categorical.orange
-    }
-  ];
+  const sources = messageSourceSlices(dashboard.messageSources).map(
+    (slice) => ({
+      name: slice.name,
+      value: slice.value,
+      color: sourceColor[slice.key] || categorical.blue
+    })
+  );
+  const sentBySources = sources.reduce((sum, slice) => sum + slice.value, 0);
+  const words = periodWords(dashboard.range);
 
   return (
     <>
@@ -400,11 +464,10 @@ function AnalyticsBody({
       <section aria-labelledby="this-period" className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-6">
           <h2 id="this-period" className="font-heading text-xl font-semibold">
-            Last {dashboard.range.days} days
+            {words.title}
           </h2>
           <span className="text-xs text-muted-foreground">
-            Compared with the {dashboard.range.days} days before ·{" "}
-            {formatTimezone(dashboard.range.timezone)}
+            {words.compared} · {formatTimezone(dashboard.range.timezone)}
           </span>
         </div>
 
@@ -413,10 +476,7 @@ function AnalyticsBody({
         <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
           <BroadcastResultsCard performance={dashboard.broadcastPerformance} />
           <LatestBroadcastsList
-            broadcasts={broadcastsInPeriod(
-              dashboard.recentBroadcasts,
-              dashboard.range.from
-            )}
+            broadcasts={broadcastsInPeriod(dashboard.recentBroadcasts)}
             showSender={
               (dashboard.integrationHealth.whatsapp.phoneNumbers?.length ?? 0) >
               1
@@ -434,17 +494,33 @@ function AnalyticsBody({
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="min-w-0 rounded-lg bg-white p-5 shadow-xs">
-            <h2 className="font-heading text-lg font-semibold">
-              Messages each day
-            </h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Sent and received, every day of the period.
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-heading text-lg font-semibold">
+                  Messages each day
+                </h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Sent and received, every day of the period.
+                </p>
+              </div>
+              {hasAny(dashboard.messageActivity, ["inbound", "outbound"]) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0"
+                  onClick={() => downloadDailyMessages(dashboard)}
+                >
+                  <Download className="size-4" />
+                  Download
+                </Button>
+              )}
+            </div>
             <MessageActivityChart dashboard={dashboard} />
           </section>
           <PartToWholeCard
             title="Who sent messages"
-            description="Messages you sent in this period."
+            description={`Messages you sent: ${formatCount(sentBySources)}`}
             data={sources}
             emptyMessage="No messages sent in this period."
           />
@@ -455,6 +531,18 @@ function AnalyticsBody({
     </>
   );
 }
+
+/** The daily sent and received counts as a CSV file. */
+const downloadDailyMessages = (dashboard: DashboardAnalytics) =>
+  downloadCsv(
+    `messages-${dashboard.range.key}-${dashboard.range.to.slice(0, 10)}.csv`,
+    ["Date", "Sent", "Received"],
+    dashboard.messageActivity.map((row) => [
+      String(row.date),
+      Number(row.outbound || 0),
+      Number(row.inbound || 0)
+    ])
+  );
 
 const hasAny = (rows: DashboardAnalytics["messageActivity"], keys: string[]) =>
   rows.some((row) => keys.some((key) => Number(row[key] || 0) > 0));
@@ -472,54 +560,64 @@ function MessageActivityChart({
     );
   }
   return (
-    <div className="mt-4 h-52 sm:h-72">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={dashboard.messageActivity} barGap={1}>
-          <CartesianGrid stroke={chartInk.grid} vertical={false} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={(value: string) => formatDayKey(value)}
-            axisLine={{ stroke: chartInk.grid }}
-            interval="preserveStartEnd"
-            minTickGap={32}
-            {...chartAxis}
+    <>
+      <p className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="size-2.5 rounded-xs"
+            style={{ backgroundColor: categorical.brand }}
           />
-          <YAxis
-            axisLine={false}
-            allowDecimals={false}
-            width={40}
-            tickFormatter={(value) => formatCount(value)}
-            {...chartAxis}
+          Sent
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="size-2.5 rounded-xs"
+            style={{ backgroundColor: categorical.blue }}
           />
-          <Tooltip
-            content={<ChartTooltip />}
-            cursor={{ fill: "rgba(0,0,0,0.03)" }}
-          />
-          <Legend
-            verticalAlign="top"
-            align="right"
-            height={28}
-            iconType="square"
-            iconSize={10}
-            wrapperStyle={{ fontSize: 12 }}
-          />
-          <Bar
-            dataKey="outbound"
-            name="Sent"
-            fill={categorical.brand}
-            radius={[2, 2, 0, 0]}
-            maxBarSize={10}
-          />
-          <Bar
-            dataKey="inbound"
-            name="Received"
-            fill={categorical.blue}
-            radius={[2, 2, 0, 0]}
-            maxBarSize={10}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+          Received
+        </span>
+      </p>
+      <div className="mt-2 h-52 sm:h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={dashboard.messageActivity} barGap={1}>
+            <CartesianGrid stroke={chartInk.grid} vertical={false} />
+            <XAxis
+              dataKey="date"
+              tickFormatter={(value: string) => formatDayKey(value)}
+              axisLine={{ stroke: chartInk.grid }}
+              interval="preserveStartEnd"
+              minTickGap={32}
+              {...chartAxis}
+            />
+            <YAxis
+              axisLine={false}
+              allowDecimals={false}
+              width={40}
+              tickFormatter={(value) => formatCount(value)}
+              {...chartAxis}
+            />
+            <Tooltip
+              content={<ChartTooltip />}
+              cursor={{ fill: "rgba(0,0,0,0.03)" }}
+            />
+            <Bar
+              dataKey="outbound"
+              name="Sent"
+              fill={categorical.brand}
+              radius={[2, 2, 0, 0]}
+              maxBarSize={10}
+            />
+            <Bar
+              dataKey="inbound"
+              name="Received"
+              fill={categorical.blue}
+              radius={[2, 2, 0, 0]}
+              maxBarSize={10}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </>
   );
 }
 

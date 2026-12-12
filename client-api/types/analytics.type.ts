@@ -1,4 +1,5 @@
-export type AnalyticsRange = "7d" | "30d" | "90d";
+/** 1d is today so far (backend a26fcd1). */
+export type AnalyticsRange = "1d" | "7d" | "30d" | "90d";
 
 export interface AnalyticsPoint {
   date: string;
@@ -54,7 +55,10 @@ export interface DashboardAnalytics {
     messagesReceived: number;
     unreadMessages: number;
     unreadConversations: number;
+    /** Of WhatsApp messages only (backend a26fcd1): Instagram has no "delivered". */
     deliveryRate: number;
+    /** WhatsApp messages sent: what deliveryRate is out of. */
+    whatsappMessagesSent?: number;
     /** Conversations with at least one message in the period. */
     activeConversations?: number;
     /** Conversations started in the period. */
@@ -88,10 +92,16 @@ export interface DashboardAnalytics {
     pending: number;
     resolved: number;
   };
+  /** Messages sent, by who sent them; adds up to cards.messagesSent. */
   messageSources: {
     bot: number;
+    /** The team, and API sends. */
     agent: number;
     broadcast: number;
+    // From backend a26fcd1.
+    drip?: number;
+    store?: number;
+    other?: number;
   };
   channelDistribution: {
     whatsapp: number;
@@ -118,6 +128,8 @@ export interface DashboardAnalytics {
     deliveryRate: number;
     readRate: number;
     failureRate: number;
+    /** The newest broadcast with a failed message in the period. */
+    latestFailedBroadcastId?: string | null;
   };
   /** Newest first, by when they ran (before 7 Dec 2026: by creation). */
   recentBroadcasts: RecentBroadcast[];
@@ -140,6 +152,11 @@ export interface DashboardAnalytics {
         isDefault: boolean;
         qualityRating: string | null;
         lastHealthCheckAt: string | null;
+        status?: string;
+        connectionStatus?: string;
+        messagingLimitCount?: number | null;
+        /** business_portfolio: one limit shared by all the numbers. */
+        messagingLimitScope?: string | null;
       }>;
     };
     instagram: {

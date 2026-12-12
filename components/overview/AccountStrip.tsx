@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export interface AccountStat {
@@ -14,6 +15,8 @@ export interface AccountStat {
   tooltip?: string;
   /** 0–1: draws a usage bar under the value (amber from 80%). */
   progress?: number;
+  /** Still loading: a placeholder, not a number that changes. */
+  isLoading?: boolean;
 }
 
 const GRID_COLUMNS: Record<number, string> = {
@@ -35,10 +38,14 @@ function StatCell({ stat }: { stat: AccountStat }) {
         <Icon className="size-4 shrink-0" />
         <span className="truncate">{stat.label}</span>
       </p>
-      <p className="mt-2 truncate font-heading text-2xl font-semibold tabular-nums">
-        {stat.value}
-      </p>
-      {progress !== null && (
+      {stat.isLoading ? (
+        <Skeleton className="mt-2 h-7 w-20 sm:h-8" />
+      ) : (
+        <p className="mt-2 truncate font-heading text-xl font-semibold tabular-nums sm:text-2xl">
+          {stat.value}
+        </p>
+      )}
+      {progress !== null && !stat.isLoading && (
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
           <div
             className={cn(
@@ -50,7 +57,7 @@ function StatCell({ stat }: { stat: AccountStat }) {
         </div>
       )}
       {stat.detail && (
-        <p className="mt-1.5 truncate text-xs text-muted-foreground">
+        <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground sm:truncate">
           {stat.detail}
         </p>
       )}

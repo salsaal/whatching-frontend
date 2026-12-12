@@ -227,11 +227,11 @@ describe("needs attention", () => {
     expect(items.map((item) => [item.subject, item.text])).toEqual([
       [
         "+91 98310 59165",
-        "Meta won't send messages from this number until a payment method is added to your WhatsApp Business account."
+        "WhatsApp won't send messages from this number until a payment method is added to your WhatsApp Business account."
       ],
       [
         "Weekend sale",
-        "Paused at Meta's daily limit. It waits for you to resume it."
+        "Paused at WhatsApp's daily limit. It waits for you to resume it."
       ],
       ["Whatching", "188 free customer replies left this month."]
     ]);

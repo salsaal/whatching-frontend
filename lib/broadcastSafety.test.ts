@@ -157,7 +157,7 @@ describe("Meta's template alerts", () => {
       "/broadcasts/b1"
     ]);
     expect(items[2].text).toBe(
-      "Paused because Meta flagged its template. Resume it, or send it with another template."
+      "Paused because WhatsApp flagged its template. Resume it, or send it with another template."
     );
   });
 });

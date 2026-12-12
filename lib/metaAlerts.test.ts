@@ -29,7 +29,7 @@ describe("the business account's WhatsApp warnings on Overview", () => {
     expect(lines[1].action).toEqual({
       kind: "link",
       href: "https://business.facebook.com/wa/manage",
-      label: "Open in Meta"
+      label: "Open in WhatsApp Manager"
     });
   });
 
@@ -63,7 +63,7 @@ describe("the business account's WhatsApp warnings on Overview", () => {
     expect(
       businessAlertLines(alerts, numbers, () => false).map((line) => line.text)
     ).toEqual([
-      "Meta won't send messages from this number until a payment method is added to your WhatsApp Business account."
+      "WhatsApp won't send messages from this number until a payment method is added to your WhatsApp Business account."
     ]);
     expect(businessAlertLines(undefined)).toEqual([]);
   });

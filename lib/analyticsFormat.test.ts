@@ -110,7 +110,7 @@ describe("describeHealthAlert", () => {
         message: `Meta blocked outbound messaging because billing is not set up. Visit ${link} to resolve this issue.`
       })
     ).toEqual({
-      text: "Meta won't send messages from this number until a payment method is added to your WhatsApp Business account.",
+      text: "WhatsApp won't send messages from this number until a payment method is added to your WhatsApp Business account.",
       actionUrl: link,
       actionLabel: "Add payment method"
     });
@@ -125,7 +125,7 @@ describe("describeHealthAlert", () => {
     ).toEqual({
       text: "Your number's quality dropped.",
       actionUrl: link,
-      actionLabel: "Open in Meta"
+      actionLabel: "Open in WhatsApp Manager"
     });
   });
 
