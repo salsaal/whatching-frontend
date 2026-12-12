@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   ExternalLink,
   Loader2,
   MessageSquareText,
@@ -12,7 +13,7 @@ import {
   ShieldAlert
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -36,6 +37,12 @@ import { PhoneContactsImportSwitch } from "@/components/whatsapp/PhoneContactsIm
 import { PlansLink } from "@/components/billing/PlansLink";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import { ListLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import {
   Tooltip,
@@ -109,21 +116,63 @@ const qualityLabel = (rating?: string) =>
     ? QUALITY_LABELS[rating.toUpperCase()] || titleCase(rating)
     : "Not rated yet";
 
-function StatusDot({
-  label,
-  value,
-  tone
+function StatusDot({ tone }: { tone: Tone }) {
+  return <span className={cn("size-2 shrink-0 rounded-full", toneDot[tone])} />;
+}
+
+/** One small fact on a number card: a label over its value. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 bg-white px-2.5 py-2">
+      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 flex min-w-0 items-center gap-1.5 font-medium">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * A number's problem in two lines: what's wrong in bold, then a short
+ * why (two lines at most; all of it on hover).
+ */
+function ProblemBanner({
+  tone,
+  title,
+  detail
 }: {
-  label: string;
-  value: string;
-  tone: Tone;
+  tone: "warn" | "bad";
+  title: string;
+  detail?: string | null;
 }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={cn("size-2 rounded-full", toneDot[tone])} />
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium">{value}</span>
-    </span>
+    <div
+      className={cn(
+        "mt-3 flex gap-2.5 rounded-lg border p-3 text-xs",
+        tone === "bad"
+          ? "border-red-200 bg-red-50 text-red-900"
+          : "border-amber-200 bg-amber-50 text-amber-900"
+      )}
+    >
+      <ShieldAlert
+        className={cn(
+          "mt-px size-4 shrink-0",
+          tone === "bad" ? "text-red-600" : "text-amber-600"
+        )}
+        aria-hidden
+      />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold overflow-wrap-anywhere">{title}</p>
+        {detail && (
+          <p
+            className="mt-0.5 line-clamp-2 overflow-wrap-anywhere"
+            title={detail}
+          >
+            {detail}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -427,234 +476,247 @@ export default function WhatsAppNumbersPanel({
             const nameReview = number.name?.finishBy
               ? ""
               : nameReviewText(number.name);
+            // One problem at a time, the most urgent: payment, WhatsApp
+            // limiting or stopping it, then its other warnings.
+            const problem = isPaymentBlocked(number) ? (
+              <PaymentBlockedCallout number={number} />
+            ) : health ? (
+              <ProblemBanner
+                tone={health.isBlocked ? "bad" : "warn"}
+                title={health.text}
+                detail={health.detail}
+              />
+            ) : number.activeAlerts?.length ? (
+              <ProblemBanner
+                tone="warn"
+                title={describeHealthAlert(number.activeAlerts[0]).text}
+              />
+            ) : null;
+            const canMakeDefault =
+              canManage && !number.isDefault && number.status === "active";
+            const canRename =
+              canChangeNames &&
+              !nameReview &&
+              !number.name?.finishBy &&
+              number.name?.canChange;
+            const renameBlockedText =
+              canChangeNames &&
+              number.name &&
+              !number.name.canChange &&
+              number.name.cannotChangeText
+                ? number.name.cannotChangeText
+                : null;
+            const replaceState = !canManage
+              ? null
+              : number.status !== "active"
+                ? null
+                : canSelfDeactivate
+                  ? "deactivate"
+                  : !canReplace
+                    ? null
+                    : summary.nextReplacementAllowedAt
+                      ? "later"
+                      : "replace";
+            const hasMore = Boolean(
+              canRename || renameBlockedText || replaceState
+            );
             return (
               <article
                 key={number.id}
-                className="flex min-w-0 flex-col rounded-lg border p-4"
+                className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white"
               >
-                {/* The badges go under the number when there's no room. */}
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                  <div className="max-w-full min-w-0 shrink-0">
-                    <p className="truncate font-semibold">
-                      {numberTitle(number)}
-                    </p>
-                    {numberSubtitle(number) &&
-                      numberSubtitle(number) !== numberTitle(number) && (
-                        <p className="mt-1 truncate text-xs text-muted-foreground">
-                          {numberSubtitle(number)}
+                <div className="p-4">
+                  {/* Name and number, and where it stands, on one line. */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">
+                        {numberTitle(number)}
+                      </p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                        {numberSubtitle(number) &&
+                          numberSubtitle(number) !== numberTitle(number) && (
+                            <span className="truncate tabular-nums">
+                              {numberSubtitle(number)}
+                            </span>
+                          )}
+                        {isAppNumber && (
+                          <span className="inline-flex items-center gap-1 text-sky-700">
+                            <Smartphone className="size-3" aria-hidden />
+                            WhatsApp Business app
+                          </span>
+                        )}
+                      </p>
+                      {nameReview && (
+                        <p
+                          className={cn(
+                            "mt-1 text-xs",
+                            number.name?.requestedStatus === "PENDING_REVIEW"
+                              ? "text-muted-foreground"
+                              : "text-amber-800"
+                          )}
+                        >
+                          {nameReview}
+                          {canChangeNames &&
+                            number.name?.canChange &&
+                            number.name.requestedStatus !==
+                              "PENDING_REVIEW" && (
+                              <>
+                                {" "}
+                                <button
+                                  type="button"
+                                  className="cursor-pointer font-medium text-primary hover:underline"
+                                  onClick={() =>
+                                    setNameDialog({ kind: "change", number })
+                                  }
+                                >
+                                  {number.name.finishExpired
+                                    ? "Ask again"
+                                    : "Try another name"}
+                                </button>
+                              </>
+                            )}
                         </p>
                       )}
-                    {nameReview && (
-                      <p
-                        className={cn(
-                          "mt-1 text-xs",
-                          number.name?.requestedStatus === "PENDING_REVIEW"
-                            ? "text-muted-foreground"
-                            : "text-amber-800"
-                        )}
-                      >
-                        {nameReview}
-                        {canChangeNames &&
-                          number.name?.canChange &&
-                          number.name.requestedStatus !== "PENDING_REVIEW" && (
-                            <>
-                              {" "}
-                              <button
-                                type="button"
-                                className="cursor-pointer font-medium text-primary hover:underline"
-                                onClick={() =>
-                                  setNameDialog({ kind: "change", number })
-                                }
-                              >
-                                {number.name.finishExpired
-                                  ? "Ask again"
-                                  : "Try another name"}
-                              </button>
-                            </>
-                          )}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {isUnlinked ? (
-                      <Badge className="bg-amber-100 text-amber-900">
-                        Unlinked
-                      </Badge>
-                    ) : (
-                      isAppNumber && (
+                    </div>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                      {number.isDefault && (
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <span className="inline-flex cursor-default">
-                              <Badge className="gap-1 bg-sky-50 text-sky-800">
-                                <Smartphone className="size-3" />
-                                WhatsApp Business app
+                              <Badge className="bg-emerald-100 text-emerald-800">
+                                Default
                               </Badge>
                             </span>
                           </TooltipTrigger>
                           <TooltipContent>
-                            Also used in the WhatsApp Business app on your
-                            phone.
+                            Used when a sender isn&apos;t picked, e.g. for
+                            broadcasts and tests.
                           </TooltipContent>
                         </Tooltip>
-                      )
-                    )}
-                    {number.isDefault && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="inline-flex cursor-default">
-                            <Badge className="bg-emerald-100 text-emerald-800">
-                              Default
-                            </Badge>
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          Used when a sender isn&apos;t picked, e.g. for
-                          broadcasts and tests.
-                        </TooltipContent>
-                      </Tooltip>
-                    )}
-                    {isUnlinked ? null : cantSend ? (
-                      <Badge className="bg-amber-100 text-amber-900">
-                        Can&apos;t send yet
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant={
-                          number.status === "active" ? "default" : "secondary"
-                        }
-                      >
-                        {numberStatusLabel(number.status)}
-                      </Badge>
-                    )}
+                      )}
+                      {isUnlinked ? (
+                        <Badge className="bg-amber-100 text-amber-900">
+                          Unlinked
+                        </Badge>
+                      ) : cantSend ? (
+                        <Badge className="bg-amber-100 text-amber-900">
+                          Can&apos;t send yet
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant={
+                            number.status === "active" ? "default" : "secondary"
+                          }
+                        >
+                          {numberStatusLabel(number.status)}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-muted/50 px-2.5 py-2 text-xs">
-                  <StatusDot
-                    label="Connection"
-                    value={
-                      isUnlinked
+                  {/* Three small facts side by side. */}
+                  <dl
+                    className={cn(
+                      "mt-3 grid gap-px overflow-hidden rounded-lg border bg-border text-xs",
+                      showFlow ? "grid-cols-3" : "grid-cols-2"
+                    )}
+                  >
+                    <Fact label="Connection">
+                      <StatusDot
+                        tone={
+                          isUnlinked
+                            ? "bad"
+                            : cantSend
+                              ? "warn"
+                              : connectionTone(number.connectionStatus)
+                        }
+                      />
+                      {isUnlinked
                         ? "Unlinked"
                         : cantSend
                           ? "Receiving only"
-                          : connectionLabel(number.connectionStatus)
-                    }
-                    tone={
-                      isUnlinked
-                        ? "bad"
-                        : cantSend
-                          ? "warn"
-                          : connectionTone(number.connectionStatus)
-                    }
-                  />
-                  <StatusDot
-                    label="Quality"
-                    value={qualityLabel(number.qualityRating)}
-                    tone={qualityTone(number.qualityRating)}
-                  />
+                          : connectionLabel(number.connectionStatus)}
+                    </Fact>
+                    <Fact label="Quality">
+                      <StatusDot tone={qualityTone(number.qualityRating)} />
+                      {qualityLabel(number.qualityRating)}
+                    </Fact>
+                    {showFlow && (
+                      <Fact label="Flow">
+                        {/* Straight to the editor, where it can be renamed. */}
+                        <Link
+                          href={flow ? `/bot/flows/${flow._id}` : "/bot/flows"}
+                          className="truncate hover:text-primary hover:underline"
+                        >
+                          {!flow
+                            ? "None"
+                            : flow.name === DEFAULT_FLOW_NAME
+                              ? "Untitled flow"
+                              : flow.name}
+                        </Link>
+                      </Fact>
+                    )}
+                  </dl>
+
+                  {problem}
+
+                  {isUnlinked &&
+                    (onReconnect && canConnect ? (
+                      <Button size="sm" className="mt-3" onClick={onReconnect}>
+                        Connect again
+                      </Button>
+                    ) : (
+                      <p className="mt-3 text-xs text-muted-foreground">
+                        The workspace owner can connect it again.
+                      </p>
+                    ))}
                 </div>
 
-                {showFlow ? (
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Flow:{" "}
-                    {/* Straight to the editor, where the flow can be renamed. */}
-                    <Link
-                      href={flow ? `/bot/flows/${flow._id}` : "/bot/flows"}
-                      className="font-medium text-foreground hover:text-primary hover:underline"
-                    >
-                      {!flow
-                        ? "None"
-                        : flow.name === DEFAULT_FLOW_NAME
-                          ? "Untitled flow"
-                          : flow.name}
-                    </Link>
-                  </p>
-                ) : null}
-
-                {isPaymentBlocked(number) ? (
-                  <PaymentBlockedCallout number={number} />
-                ) : health ? (
-                  <div
-                    className={cn(
-                      "mt-3 flex gap-2 rounded-md p-2.5 text-xs overflow-wrap-anywhere",
-                      health.isBlocked
-                        ? "bg-red-50 text-red-900"
-                        : "bg-amber-50 text-amber-900"
-                    )}
-                  >
-                    <ShieldAlert className="size-4 shrink-0" />
-                    <span>
-                      <span className="font-medium">{health.text}</span>
-                      {health.detail && (
-                        <span className="block">{health.detail}</span>
-                      )}
-                    </span>
-                  </div>
-                ) : number.activeAlerts?.length ? (
-                  <div className="mt-3 flex gap-2 rounded-md bg-amber-50 p-2.5 text-xs text-amber-800 overflow-wrap-anywhere">
-                    <ShieldAlert className="size-4 shrink-0" />
-                    <span>
-                      {describeHealthAlert(number.activeAlerts[0]).text}
-                    </span>
-                  </div>
-                ) : null}
-
-                {isUnlinked &&
-                  (onReconnect && canConnect ? (
-                    <Button
-                      size="sm"
-                      className="mt-3 self-start"
-                      onClick={onReconnect}
-                    >
-                      Connect again
-                    </Button>
-                  ) : (
-                    <p className="mt-3 text-xs text-muted-foreground">
-                      The workspace owner can connect it again.
-                    </p>
-                  ))}
-
+                {/* The phone app's settings, together in one place. */}
                 {isAppNumber && !isUnlinked && (
-                  <>
-                    <PhoneAppImportLine number={number} />
-                    {showsPhoneContactsImport(number) && (
-                      <PhoneContactsImportSwitch number={number} />
-                    )}
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Open the WhatsApp Business app on your phone at least
-                      every few days. Meta unlinks the number after about 14
-                      days without it.
+                  <div className="border-t bg-slate-50/70 px-4 py-3">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                      <Smartphone className="size-3.5" aria-hidden />
+                      WhatsApp Business app
                     </p>
-                  </>
+                    {showsPhoneContactsImport(number) && (
+                      <PhoneContactsImportSwitch
+                        number={number}
+                        className="mt-2"
+                      />
+                    )}
+                    <PhoneAppImportLine number={number} />
+                    <p
+                      className="mt-2 text-xs text-muted-foreground"
+                      title="WhatsApp unlinks the number after about 14 days without the app."
+                    >
+                      Open the app on your phone every few days. WhatsApp
+                      unlinks the number after about 14 days without it.
+                    </p>
+                  </div>
                 )}
 
-                <div className="flex flex-wrap gap-2 pt-4">
-                  {canChangeNames &&
-                    !nameReview &&
-                    !number.name?.finishBy &&
-                    number.name?.canChange && (
+                {(canMakeDefault ||
+                  (canManage && number.status !== "active") ||
+                  hasMore) && (
+                  <div className="mt-auto flex items-center justify-end gap-2 border-t px-4 py-2.5">
+                    {canManage && number.status !== "active" && (
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() =>
-                          setNameDialog({ kind: "change", number })
+                        disabled={
+                          isMutating ||
+                          number.connectionStatus !== "ready" ||
+                          summary.remainingActiveSlots === 0
                         }
+                        onClick={() => activateMutation.mutate(number.id)}
                       >
-                        <Pencil className="size-4" />
-                        Change name
+                        {summary.remainingActiveSlots === 0
+                          ? "Plan limit reached"
+                          : "Activate"}
                       </Button>
                     )}
-                  {canChangeNames &&
-                    number.name &&
-                    !number.name.canChange &&
-                    number.name.cannotChangeText && (
-                      <span className="w-full text-xs text-muted-foreground">
-                        {number.name.cannotChangeText}
-                      </span>
-                    )}
-                  {canManage &&
-                    !number.isDefault &&
-                    number.status === "active" && (
+                    {canMakeDefault && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -665,46 +727,73 @@ export default function WhatsAppNumbersPanel({
                         Make default
                       </Button>
                     )}
-                  {!canManage ? null : number.status !== "active" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        isMutating ||
-                        number.connectionStatus !== "ready" ||
-                        summary.remainingActiveSlots === 0
-                      }
-                      onClick={() => activateMutation.mutate(number.id)}
-                    >
-                      {summary.remainingActiveSlots === 0
-                        ? "Plan limit reached"
-                        : "Activate"}
-                    </Button>
-                  ) : canSelfDeactivate ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={isMutating}
-                      onClick={() => deactivateMutation.mutate(number.id)}
-                    >
-                      Deactivate
-                    </Button>
-                  ) : !canReplace ? null : summary.nextReplacementAllowedAt ? (
-                    <span className="self-center text-xs text-muted-foreground">
-                      Number replacement available{" "}
-                      {formatDate(summary.nextReplacementAllowedAt)}
-                    </span>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isMutating}
-                      onClick={() => setReplacing(number)}
-                    >
-                      Replace number
-                    </Button>
-                  )}
-                </div>
+                    {hasMore && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`More for ${numberTitle(number)}`}
+                          >
+                            More
+                            <ChevronDown className="size-3.5" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-64">
+                          {canRename && (
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setNameDialog({ kind: "change", number })
+                              }
+                            >
+                              <Pencil className="size-4" />
+                              Change name
+                            </DropdownMenuItem>
+                          )}
+                          {renameBlockedText && (
+                            <DropdownMenuItem
+                              disabled
+                              className="flex-col items-start gap-0.5"
+                            >
+                              <span className="flex items-center gap-2">
+                                <Pencil className="size-4" />
+                                Change name
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {renameBlockedText}
+                              </span>
+                            </DropdownMenuItem>
+                          )}
+                          {replaceState === "deactivate" && (
+                            <DropdownMenuItem
+                              disabled={isMutating}
+                              onSelect={() =>
+                                deactivateMutation.mutate(number.id)
+                              }
+                            >
+                              Deactivate
+                            </DropdownMenuItem>
+                          )}
+                          {replaceState === "replace" && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              disabled={isMutating}
+                              onSelect={() => setReplacing(number)}
+                            >
+                              Replace number
+                            </DropdownMenuItem>
+                          )}
+                          {replaceState === "later" && (
+                            <DropdownMenuItem disabled>
+                              Replace number from{" "}
+                              {formatDate(summary.nextReplacementAllowedAt)}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
+                )}
               </article>
             );
           })}

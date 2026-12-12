@@ -50,7 +50,11 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "inbox",
     label: "Inbox",
     items: [
-      { label: "Conversations", href: "/conversations", icon: MessageSquareText },
+      {
+        label: "Conversations",
+        href: "/conversations",
+        icon: MessageSquareText
+      },
       { label: "Contacts", href: "/contacts", icon: Contact }
     ]
   },

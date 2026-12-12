@@ -166,6 +166,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+// Rarer actions sit in each card's More menu.
+const openMore = async (index = 0) =>
+  fireEvent.pointerDown(
+    (await screen.findAllByRole("button", { name: /^More for / }))[index],
+    { button: 0, ctrlKey: false }
+  );
+
 describe("replacing a number", () => {
   it("asks first, says messages stop, and waits for the request", async () => {
     let finish: (value: unknown) => void = () => undefined;
@@ -173,8 +180,9 @@ describe("replacing a number", () => {
       () => new Promise((resolve) => (finish = resolve))
     );
     renderPanel();
+    await openMore();
     fireEvent.click(
-      await screen.findByRole("button", { name: "Replace number" })
+      await screen.findByRole("menuitem", { name: "Replace number" })
     );
     expect(replaceNumber).not.toHaveBeenCalled();
 
@@ -208,8 +216,9 @@ describe("replacing a number", () => {
       number({ _id: "n2", id: "n2", phoneNumberId: "pn-2", isDefault: false })
     ];
     renderPanel();
+    await openMore(0);
     fireEvent.click(
-      (await screen.findAllByRole("button", { name: "Replace number" }))[0]
+      await screen.findByRole("menuitem", { name: "Replace number" })
     );
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).queryByText(/only active number/)).toBeNull();
@@ -237,7 +246,10 @@ describe("number actions follow what each person can do", () => {
     expect(
       screen.getByRole("button", { name: /Refresh numbers/ })
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Replace number" })).toBeTruthy();
+    await openMore();
+    expect(
+      await screen.findByRole("menuitem", { name: "Replace number" })
+    ).toBeTruthy();
   });
 
   it("an agent who can manage numbers can't add or replace", async () => {

@@ -183,7 +183,7 @@ describe("importing contacts saved on the phone", () => {
     expect(switches[0].getAttribute("aria-checked")).toBe("true");
     expect(
       screen.getByText(
-        "Contacts from your phone join your sending list and count toward your plan. You can turn this off for each number. Messages you send from the phone still show in your inbox."
+        "They join your sending list and count toward your plan."
       )
     ).toBeTruthy();
   });
@@ -294,14 +294,16 @@ describe("a number also used in the WhatsApp Business app", () => {
       })
     ];
     renderPanel();
-    expect(await screen.findByText("WhatsApp Business app")).toBeTruthy();
+    expect(
+      (await screen.findAllByText("WhatsApp Business app")).length
+    ).toBeGreaterThan(0);
     expect(
       screen.getByText(
         "Brought in 1,204 contacts from your phone on 8 Dec. New contacts you save on your phone come in by themselves."
       )
     ).toBeTruthy();
     expect(
-      screen.getByText(/Meta unlinks the number after about 14 days/)
+      screen.getByText(/WhatsApp unlinks the number after about 14 days/)
     ).toBeTruthy();
   });
 
@@ -398,12 +400,22 @@ const name = (extra: Partial<NonNullable<WhatsAppPhoneNumber["name"]>>) => ({
   ...extra
 });
 
+// Rarer actions sit in each card's More menu.
+const openMore = async (index = 0) =>
+  fireEvent.pointerDown(
+    (await screen.findAllByRole("button", { name: /^More for / }))[index],
+    { button: 0, ctrlKey: false }
+  );
+
 describe("a number's display name", () => {
   it("sends a new name for WhatsApp's review", async () => {
     changeDisplayName.mockResolvedValue({ status: "success", data: {} });
     numbers.list = [number({ name: name({}) })];
     renderPanel();
-    fireEvent.click(await screen.findByText("Change name"));
+    await openMore();
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Change name" })
+    );
     const input = screen.getByLabelText("New name");
     fireEvent.change(input, { target: { value: "Linen House India" } });
     expect(
@@ -481,11 +493,17 @@ describe("a number's display name", () => {
       })
     ];
     renderPanel();
+    await openMore();
+    // In the menu, as a greyed-out Change name with the reason under it.
     expect(
       await screen.findByText(
         "Change this name in the WhatsApp Business app on your phone."
       )
     ).toBeTruthy();
-    expect(screen.queryByText("Change name")).toBeNull();
+    expect(
+      screen
+        .getByRole("menuitem", { name: /Change name/ })
+        .getAttribute("data-disabled")
+    ).not.toBeNull();
   });
 });

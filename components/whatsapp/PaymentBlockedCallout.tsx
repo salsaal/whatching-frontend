@@ -87,7 +87,7 @@ export function PaymentBlockedCallout({
   });
 
   return (
-    <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-950">
+    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
       <div className="flex gap-2.5">
         <CreditCard className="mt-0.5 size-4 shrink-0 text-amber-600" />
         <div className="min-w-0 flex-1 space-y-2">

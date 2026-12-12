@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { describePermission } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 import {
   PHONE_CONTACTS_IMPORT_HELP,
   PHONE_CONTACTS_IMPORT_LABEL,
@@ -39,9 +40,11 @@ const NEEDED_PERMISSIONS = ["whatsapp_numbers:manage", "contacts:manage"];
  * the phone keep coming into Whatching. Turning off asks first.
  */
 export function PhoneContactsImportSwitch({
-  number
+  number,
+  className
 }: {
   number: WhatsAppPhoneNumber;
+  className?: string;
 }) {
   const queryClient = useQueryClient();
   const { can, isLoading, permissionSchema } = useCurrentMembership();
@@ -91,7 +94,12 @@ export function PhoneContactsImportSwitch({
   );
 
   return (
-    <div className="mt-3 flex items-start justify-between gap-3 rounded-md border px-3 py-2.5">
+    <div
+      className={cn(
+        "mt-3 flex items-start justify-between gap-3 rounded-md border bg-white px-3 py-2.5",
+        className
+      )}
+    >
       <div className="min-w-0">
         <p id={labelId} className="text-sm font-medium">
           {PHONE_CONTACTS_IMPORT_LABEL}
