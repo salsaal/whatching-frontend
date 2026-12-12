@@ -225,3 +225,45 @@ describe("names and translations", () => {
     expect(api.createTemplate).not.toHaveBeenCalled();
   });
 });
+
+describe("a media header with no saved file", () => {
+  it("asks for the file again before an edit", () => {
+    renderForm({
+      initialTemplate: approved({
+        components: [
+          {
+            type: "HEADER",
+            format: "IMAGE",
+            example: { header_handle: ["https://example.com/old.jpg"] }
+          },
+          { type: "BODY", text: "Hello there, our sale is on." }
+        ]
+      }),
+      editKind: "meta"
+    });
+    expect(
+      screen.getByText(
+        "Choose the picture again. WhatsApp needs it with every change."
+      )
+    ).toBeTruthy();
+    expect(screen.getAllByText("Header media selected").length).toBeGreaterThan(
+      0
+    );
+  });
+
+  it("keeps the saved file when there is one", () => {
+    renderForm({
+      initialTemplate: approved({
+        defaultMediaId: "m1",
+        components: [
+          { type: "HEADER", format: "IMAGE" },
+          { type: "BODY", text: "Hello there, our sale is on." }
+        ]
+      }),
+      editKind: "meta"
+    });
+    expect(screen.queryByText(/WhatsApp needs it with every change/)).toBe(
+      null
+    );
+  });
+});

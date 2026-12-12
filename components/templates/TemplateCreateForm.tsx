@@ -454,7 +454,14 @@ export default function TemplateCreateForm({
     : null;
   // Only reusable while the type is unchanged: an image handle can't serve
   // as a video example.
+  // A submitted template with no saved file (synced from WhatsApp Manager):
+  // the server has nothing to send again, so an edit needs the file chosen
+  // again. Its old handle doesn't count.
+  const needsHeaderFileAgain = Boolean(
+    initialTemplate && editKind !== "draft" && !initialTemplate.defaultMediaId
+  );
   const existingHeaderHandle =
+    !needsHeaderFileAgain &&
     loadedTemplateType &&
     loadedTemplateType === templateType &&
     MEDIA_HEADERS.includes(loadedTemplateType as HeaderChoice)
@@ -1616,6 +1623,17 @@ export default function TemplateCreateForm({
                             ? "Current header"
                             : "Nothing chosen yet")}
                       </p>
+                      {needsHeaderFileAgain && !selectedMediaId && (
+                        <p className="text-xs text-amber-700">
+                          Choose the{" "}
+                          {headerFormat === "IMAGE"
+                            ? "picture"
+                            : headerFormat === "VIDEO"
+                              ? "video"
+                              : "document"}{" "}
+                          again. WhatsApp needs it with every change.
+                        </p>
+                      )}
                       <p className="text-xs text-muted-foreground">
                         {selectedMediaData?.data.media?.fileSize
                           ? formatFileSize(
