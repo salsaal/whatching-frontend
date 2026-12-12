@@ -308,6 +308,31 @@ describe("Save on an approved template", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  it("starts with the template's own footer (none), and saves none", async () => {
+    api.updateApprovedTemplate.mockResolvedValue({
+      data: { template: cartReminder }
+    });
+    renderForm({ initialTemplate: cartReminder, editKind: "meta" });
+    expect((screen.getByLabelText("Footer") as HTMLInputElement).value).toBe(
+      ""
+    );
+    await settle();
+    fireEvent.change(screen.getByLabelText("Message body"), {
+      target: {
+        value:
+          "Hi {{1}}, you left {{2}} in your cart at {{3}}. Your total is {{4}}. Tap below to finish your order now."
+      }
+    });
+    fireEvent.click(saveButton());
+    await act(async () => {});
+    const sent = api.updateApprovedTemplate.mock.calls[0][0].payload
+      .components as Array<{ type: string }>;
+    expect(sent.map((component) => component.type)).toEqual([
+      "BODY",
+      "BUTTONS"
+    ]);
+  });
+
   it("turns on after a footer edit", async () => {
     renderForm({ initialTemplate: cartReminder, editKind: "meta" });
     await settle();

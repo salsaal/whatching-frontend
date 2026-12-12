@@ -565,14 +565,10 @@ export default function TemplateCreateForm({
     const headerHandle = header?.example?.header_handle?.[0] || "";
     setSelectedMediaUrl(/^https?:\/\//i.test(headerHandle) ? headerHandle : "");
     setBodyText(bodyTextValue);
-    // Prefill the default footer when the type allows one, the same as a new
-    // template. The user can still clear it before saving.
-    setFooterText(
-      footer?.text ||
-        (templateSupportsFooter(inferredType, source.category)
-          ? DEFAULT_FOOTER_TEXT
-          : "")
-    );
+    // Exactly the footer it has (none if none): a footer added on the way
+    // would change what WhatsApp reviews and customers see. Only a
+    // brand-new template starts with the default.
+    setFooterText(footer?.text || "");
     setButtons(groupTemplateButtons(buttonsFromTemplate(sourceButtons || [])));
     if (offer?.limited_time_offer?.text)
       setOfferText(offer.limited_time_offer.text);
@@ -959,9 +955,9 @@ export default function TemplateCreateForm({
   };
   const restoreFooterIfAllowed = (nextType: TemplateCreationType) => {
     // Switching back to a type that allows a footer restores the default
-    // for new templates rather than leaving a blank footer behind.
+    // for brand-new templates rather than leaving a blank footer behind.
     if (
-      !isEditing &&
+      !source &&
       templateSupportsFooter(nextType, category) &&
       !footerText.trim()
     ) {
