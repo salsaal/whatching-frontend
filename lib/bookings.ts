@@ -233,7 +233,7 @@ export const hoursLine = (settings: BookingSettings) => {
 
 // ---- The Bookings page ------------------------------------------------------
 
-/** Bookings are listed in the business's time (the server's zone). */
+/** Until the server says which zone (GET /bookings timezone). */
 export const BOOKING_ZONE = "Asia/Kolkata";
 
 /** "2026-12-12" for a moment, in the business's time. */

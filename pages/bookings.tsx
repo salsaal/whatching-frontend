@@ -5,7 +5,7 @@ import { AxiosError } from "axios";
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { parseAsString, useQueryState } from "nuqs";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { listBookings, updateBooking } from "@/client-api/functions/bookings";
@@ -53,6 +53,7 @@ import AppLayout from "@/layouts/AppLayout";
 import {
   addDays,
   bookingCounts,
+  BOOKING_ZONE,
   bookingsByDay,
   dateKeyOf,
   dayHeading,
@@ -89,7 +90,10 @@ function BookingsPage() {
   const queryClient = useQueryClient();
   const { can } = useCurrentMembership();
   const canChange = can("conversations:reply");
-  const today = dateKeyOf(new Date());
+  // Days are counted in the zone the server says (the form's, else the
+  // business's); India time until the first answer.
+  const [zone, setZone] = useState(BOOKING_ZONE);
+  const today = dateKeyOf(new Date(), zone);
   const [from, setFrom] = useQueryState(
     "from",
     parseAsString.withDefault(today)
@@ -120,6 +124,10 @@ function BookingsPage() {
     // New bookings come in from WhatsApp while the page is open.
     refetchInterval: 60_000
   });
+  const serverZone = data?.data.timezone;
+  useEffect(() => {
+    if (serverZone && serverZone !== zone) setZone(serverZone);
+  }, [serverZone, zone]);
   const isPlanLocked = errorOf(error)?.response?.status === 403;
   const forms = useMemo(() => data?.data.forms || [], [data]);
   const formNames = useMemo(
@@ -133,7 +141,7 @@ function BookingsPage() {
   const shown = showCancelled
     ? all
     : all.filter((item) => item.status !== "cancelled");
-  const days = bookingsByDay(shown);
+  const days = bookingsByDay(shown, zone);
 
   const change = useMutation({
     mutationFn: ({
@@ -234,9 +242,8 @@ function BookingsPage() {
             <div>
               <h2 className="font-semibold">No booking form yet</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Make a “Book a table” or “Book an appointment (live times)”
-                form. Customers then book in WhatsApp and only see times that
-                are free.
+                Make a “Book a table” or “Book an appointment” form. Customers
+                then book in WhatsApp and only see times that are free.
               </p>
             </div>
             <Button asChild size="sm">
@@ -343,6 +350,7 @@ function BookingsPage() {
                     <ul className="divide-y overflow-hidden rounded-lg border bg-white shadow-xs">
                       {day.bookings.map((booking) => (
                         <BookingRow
+                          timeZone={zone}
                           key={booking.id}
                           booking={booking}
                           formName={

@@ -175,6 +175,17 @@ describe("Bookings page", () => {
     });
   });
 
+  it("shows times in the zone the server counted days in", async () => {
+    const response = listOf([booking()]);
+    bookingsApi.listBookings.mockResolvedValue({
+      ...response,
+      data: { ...response.data, timezone: "Europe/London" }
+    });
+    renderPage();
+    // 5:30 pm India time is 12 pm in London in December.
+    expect(await screen.findByText("12 pm")).toBeTruthy();
+  });
+
   it("marks Done and Didn't come, and undoes", async () => {
     bookingsApi.listBookings.mockResolvedValue(listOf([booking()]));
     bookingsApi.updateBooking.mockResolvedValue({

@@ -34,6 +34,7 @@ const STATUS_TONE: Record<BookingStatus, string> = {
 /** One booking: time, who, what, and what the team can do with it. */
 export function BookingRow({
   booking,
+  timeZone,
   formName,
   canChange,
   isSaving,
@@ -41,6 +42,8 @@ export function BookingRow({
   onEditNote
 }: {
   booking: Booking;
+  /** The zone the server counted days in ("Asia/Kolkata"). */
+  timeZone?: string;
   /** Shown when the workspace has more than one booking form. */
   formName?: string;
   canChange: boolean;
@@ -71,10 +74,10 @@ export function BookingRow({
             isOff && "text-muted-foreground line-through"
           )}
         >
-          {clockText(booking.startAt)}
+          {clockText(booking.startAt, timeZone)}
         </span>
         <span className="text-xs text-muted-foreground tabular-nums">
-          to {clockText(booking.endAt)}
+          to {clockText(booking.endAt, timeZone)}
         </span>
       </div>
 

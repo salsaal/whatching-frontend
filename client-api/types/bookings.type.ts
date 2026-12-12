@@ -81,6 +81,8 @@ export interface BookingsResponse {
   data: {
     from: string;
     to: string;
+    /** The zone the days are counted in: the chosen form's, else the first booking form's, else the business's. */
+    timezone?: string;
     forms: BookingFormSummary[];
     bookings: Booking[];
   };
