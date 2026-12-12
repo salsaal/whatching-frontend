@@ -58,18 +58,24 @@ const lastActive = (contact: Subscriber) => {
   };
 };
 
+// The row's buttons: small bordered buttons, so they read as buttons and
+// not as stray icons. On phones only the icon shows.
+const rowButtonClass =
+  "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-xs font-medium shadow-xs transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
 /**
- * Open chat, from the row: their chats in the inbox (the newest opens), or
+ * Chat, from the row: their chats in the inbox (the newest opens), or
  * "No chats with … yet" with Send a template when there's none.
  */
 function OpenChatLink({
   contact,
   name,
-  className
+  compact = false
 }: {
   contact: Subscriber;
   name: string;
-  className?: string;
+  /** Icon only (phones). */
+  compact?: boolean;
 }) {
   const hasChat = Boolean(contact.chat);
   return (
@@ -81,12 +87,13 @@ function OpenChatLink({
       }
       title={hasChat ? "Open chat" : "No chat yet. Send a template"}
       className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-        !hasChat && "opacity-50",
-        className
+        rowButtonClass,
+        "bg-white text-foreground hover:border-primary/40 hover:text-primary",
+        compact ? "w-8" : "px-2.5"
       )}
     >
-      <MessageSquare className="size-4" />
+      <MessageSquare className="size-3.5" aria-hidden />
+      {!compact && "Chat"}
     </Link>
   );
 }
@@ -98,25 +105,30 @@ export const notePreview = (text: string, max = 80) => {
 };
 
 /**
- * The team's note, from the row: green when there is one (its start on
- * hover), grey "Add a note" when there isn't. Opens the note to edit.
+ * The team's note, from the row. With a note: a green "Note" button,
+ * always there, its start on hover. Without one: "Add note", only while
+ * the row is pointed at (or focused), so a long list isn't a wall of
+ * them. Opens the note to edit.
  */
 function NoteButton({
   contact,
   name,
   canEdit,
-  onSave
+  onSave,
+  compact = false
 }: {
   contact: Subscriber;
   name: string;
   canEdit: boolean;
   onSave?: (contact: Subscriber, text: string) => Promise<unknown>;
+  /** Icon only (phones); no Add note there (it's in the contact). */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const text = contact.note?.text?.trim() || "";
-  // Nothing to show someone who can't add one.
-  if (!text && !canEdit) return null;
+  // Nothing to show someone who can't add one, or on a phone card.
+  if (!text && (!canEdit || compact)) return null;
   const save = async (next: string) => {
     if (!onSave) return;
     setIsSaving(true);
@@ -136,14 +148,18 @@ function NoteButton({
           aria-label={text ? `Note on ${name}` : `Add a note on ${name}`}
           title={text ? notePreview(text) : "Add a note"}
           className={cn(
-            "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-            text ? "text-primary" : "text-muted-foreground hover:text-primary"
+            rowButtonClass,
+            compact ? "w-8" : "px-2.5",
+            text
+              ? "border-primary/25 bg-primary/10 text-primary hover:bg-primary/15"
+              : "border-dashed bg-white text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-primary focus-visible:opacity-100 data-[state=open]:opacity-100"
           )}
         >
           <StickyNote
-            className={cn("size-4", text && "fill-primary/20")}
+            className={cn("size-3.5", text && "fill-primary/25")}
             aria-hidden
           />
+          {!compact && (text ? "Note" : "Add note")}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -255,7 +271,7 @@ export function ContactsList({
             <th className="px-2 py-3 font-medium">Tags</th>
             <th className="px-2 py-3 font-medium">Broadcasts</th>
             <th className="px-2 py-3 text-right font-medium">Last message</th>
-            <th className="w-20 px-2 py-3">
+            <th className="w-44 px-4 py-3">
               <span className="sr-only">Chat and note</span>
             </th>
           </tr>
@@ -324,17 +340,18 @@ export function ContactsList({
                 >
                   {active.text}
                 </td>
-                <td className="px-2 py-1.5">
-                  <span className="flex items-center justify-end gap-0.5">
-                    <OpenChatLink
-                      contact={contact}
-                      name={title || "this contact"}
-                    />
+                <td className="py-1.5 pr-4 pl-2">
+                  {/* The note first, so Chat lines up down the list. */}
+                  <span className="flex items-center justify-end gap-1.5">
                     <NoteButton
                       contact={contact}
                       name={title || "this contact"}
                       canEdit={canEditNote}
                       onSave={onSaveNote}
+                    />
+                    <OpenChatLink
+                      contact={contact}
+                      name={title || "this contact"}
                     />
                   </span>
                 </td>
@@ -400,16 +417,18 @@ export function ContactsList({
                   )}
                 </span>
               </button>
-              <span className="-mr-2 flex items-center self-center">
-                <OpenChatLink
-                  contact={contact}
-                  name={title || "this contact"}
-                />
+              <span className="flex items-center gap-1.5 self-center">
                 <NoteButton
                   contact={contact}
                   name={title || "this contact"}
                   canEdit={canEditNote}
                   onSave={onSaveNote}
+                  compact
+                />
+                <OpenChatLink
+                  contact={contact}
+                  name={title || "this contact"}
+                  compact
                 />
               </span>
             </li>
