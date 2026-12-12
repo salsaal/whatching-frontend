@@ -427,9 +427,7 @@ describe("Media picker", () => {
         onSelect={vi.fn()}
       />
     );
-    const pdf = (await screen.findByText("menu.pdf")).closest(
-      "[role=button]"
-    );
+    const pdf = (await screen.findByText("menu.pdf")).closest("[role=button]");
     const docx = screen.getByText("prices.docx").closest("[role=button]");
     expect(pdf?.getAttribute("aria-disabled")).toBe("false");
     expect(docx?.getAttribute("aria-disabled")).toBe("true");
