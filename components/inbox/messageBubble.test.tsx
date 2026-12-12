@@ -261,3 +261,32 @@ describe("another business's automatic reply", () => {
     expect(screen.queryByText("Automatic reply")).toBe(null);
   });
 });
+
+describe("messages redraw only when they change", () => {
+  it("skips a redraw for the same message and an equal reply context", async () => {
+    const { sameBubble } = await import("@/components/inbox/MessageBubble");
+    const onPreview = vi.fn();
+    const onReplyTo = vi.fn();
+    const item = message({});
+    const props = {
+      message: item,
+      onPreview,
+      onReplyTo,
+      replyContext: { messageId: "m0", metaMessageId: null, previewText: "Hi" }
+    };
+    expect(
+      sameBubble(props, {
+        ...props,
+        replyContext: {
+          messageId: "m0",
+          metaMessageId: null,
+          previewText: "Hi"
+        }
+      })
+    ).toBe(true);
+    expect(
+      sameBubble(props, { ...props, message: { ...item, status: "read" } })
+    ).toBe(false);
+    expect(sameBubble(props, { ...props, reaction: "👍" })).toBe(false);
+  });
+});

@@ -15,7 +15,14 @@ import {
   Trash2,
   UserRound
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import { AxiosError } from "axios";
 import {
   InfiniteData,
@@ -141,7 +148,8 @@ import { useMinWidth } from "@/hooks/useMinWidth";
 import {
   ThreadData,
   addThreadMessage,
-  dropMatchingPendingReply
+  dropMatchingPendingReply,
+  mergeLatestPage
 } from "@/lib/pendingReplies";
 import {
   INBOX_LIST_KEY,
@@ -173,6 +181,11 @@ function ConversationsPageContent() {
   const queryClient = useQueryClient();
   const messageScrollRef = useRef<HTMLDivElement | null>(null);
   const olderMessagesRequestRef = useRef(false);
+  const olderScrollSnapshotRef = useRef<{
+    conversationId: string;
+    height: number;
+    top: number;
+  } | null>(null);
   const selectedIdRef = useRef("");
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const listEndRef = useRef<HTMLDivElement | null>(null);
@@ -612,13 +625,45 @@ function ConversationsPageContent() {
     getNextPageParam: (lastPage) =>
       lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
     enabled: Boolean(activeOrganization?._id && selectedId),
-    staleTime: 15_000
+    // Kept current by the live updates and by refreshLatestMessages (when a
+    // chat opens, after a send, on reconnect), which fetch only the newest
+    // page. Going stale would load every page again, all at once.
+    staleTime: Infinity
   });
 
+  // The newest messages again, merged into the chat as loaded: one request,
+  // and only changed messages redraw. A cached chat shows at once.
+  const refreshLatestMessages = useCallback(
+    async (orgId: string, conversationId: string) => {
+      const key = ["conversation-messages", orgId, conversationId];
+      // Not loaded yet: its own first load is on the way.
+      if (!queryClient.getQueryData<ThreadData>(key)) return;
+      try {
+        const fresh = await getConversationMessages({
+          conversationId,
+          before: null,
+          limit: 30
+        });
+        const merged = mergeLatestPage(
+          queryClient.getQueryData<ThreadData>(key),
+          fresh
+        );
+        if (merged) queryClient.setQueryData<ThreadData>(key, merged);
+        else await queryClient.invalidateQueries({ queryKey: key });
+      } catch {
+        // The next update tries again.
+      }
+    },
+    [queryClient]
+  );
+
   const invalidateConversations = async () => {
+    const orgId = activeOrganization?._id;
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["conversations"] }),
-      queryClient.invalidateQueries({ queryKey: ["conversation-messages"] }),
+      orgId && selectedIdRef.current
+        ? refreshLatestMessages(orgId, selectedIdRef.current)
+        : null,
       queryClient.invalidateQueries({ queryKey: ["conversation-context"] })
     ]);
   };
@@ -635,25 +680,27 @@ function ConversationsPageContent() {
     }
 
     olderMessagesRequestRef.current = true;
-    const previousScrollHeight = container.scrollHeight;
-    const previousScrollTop = container.scrollTop;
+    // Where they are now; the older messages go in above, and the layout
+    // effect below puts them back here before the screen is drawn.
+    olderScrollSnapshotRef.current = {
+      conversationId: selectedId,
+      height: container.scrollHeight,
+      top: container.scrollTop
+    };
 
     try {
       await fetchOlderMessages();
-      requestAnimationFrame(() => {
-        const currentContainer = messageScrollRef.current;
-        if (!currentContainer) return;
-        currentContainer.scrollTop =
-          currentContainer.scrollHeight -
-          previousScrollHeight +
-          previousScrollTop;
-      });
     } finally {
       requestAnimationFrame(() => {
         olderMessagesRequestRef.current = false;
       });
     }
-  }, [fetchOlderMessages, hasOlderMessages, isFetchingOlderMessages]);
+  }, [
+    fetchOlderMessages,
+    hasOlderMessages,
+    isFetchingOlderMessages,
+    selectedId
+  ]);
 
   useEffect(() => {
     const orgId = activeOrganization?._id;
@@ -697,11 +744,7 @@ function ConversationsPageContent() {
         const { messages, context } = pending;
         delete pendingChatRefresh[conversationId];
         if (conversationId !== selectedIdRef.current) return;
-        if (messages) {
-          queryClient.invalidateQueries({
-            queryKey: ["conversation-messages", orgId, conversationId]
-          });
-        }
+        if (messages) void refreshLatestMessages(orgId, conversationId);
         if (context) {
           queryClient.invalidateQueries({
             queryKey: ["conversation-context", orgId, conversationId]
@@ -838,7 +881,13 @@ function ConversationsPageContent() {
       }
       socketRef.current = null;
     };
-  }, [activeOrganization?._id, queryClient, sharedSocket, updateListRows]);
+  }, [
+    activeOrganization?._id,
+    queryClient,
+    refreshLatestMessages,
+    sharedSocket,
+    updateListRows
+  ]);
 
   useEffect(() => {
     const orgId = activeOrganization?._id;
@@ -854,11 +903,15 @@ function ConversationsPageContent() {
     if (selectedId) {
       socket.emit("conversation:join", { orgId, conversationId: selectedId });
       joinedConversationRef.current = selectedId;
-      queryClient.invalidateQueries({
-        queryKey: ["conversation-messages", orgId, selectedId]
-      });
+      // A chat opened before shows at once; its newest messages load in.
+      void refreshLatestMessages(orgId, selectedId);
     }
-  }, [activeOrganization?._id, queryClient, selectedId, sharedSocket]);
+  }, [
+    activeOrganization?._id,
+    refreshLatestMessages,
+    selectedId,
+    sharedSocket
+  ]);
 
   const { mutate: markRead } = useMutation({
     mutationFn: markConversationRead,
@@ -1009,6 +1062,18 @@ function ConversationsPageContent() {
     return Array.from(uniqueMessages.values());
   }, [messagesData?.pages]);
   const latestMessageId = messages[messages.length - 1]?._id || "";
+  const oldestMessageId = messages[0]?._id || "";
+  // Older messages went in above: keep the same message under their eyes,
+  // before the screen is drawn (no jump, no flash).
+  useLayoutEffect(() => {
+    const snapshot = olderScrollSnapshotRef.current;
+    const container = messageScrollRef.current;
+    if (!snapshot || !container) return;
+    olderScrollSnapshotRef.current = null;
+    if (snapshot.conversationId !== selectedId) return;
+    container.scrollTop =
+      container.scrollHeight - snapshot.height + snapshot.top;
+  }, [oldestMessageId, selectedId]);
   const chatScroll = useChatScroll({
     scrollRef: messageScrollRef,
     conversationId: selectedId,
@@ -1072,10 +1137,11 @@ function ConversationsPageContent() {
   const canSendTemplate =
     contextConversation?.channel === "whatsapp" && can("templates:send");
 
-  const selectReplyTarget = (message: ChatMessage) => {
+  // Stable, so the chat's messages don't all redraw with each render.
+  const selectReplyTarget = useCallback((message: ChatMessage) => {
     setReplyTarget(message);
     composerRef.current?.focus();
-  };
+  }, []);
 
   useEffect(() => {
     if (

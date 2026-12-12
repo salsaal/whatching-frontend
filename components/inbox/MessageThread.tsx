@@ -1,4 +1,4 @@
-import { ArrowDown, Smartphone } from "lucide-react";
+import { ArrowDown, Loader2, Smartphone } from "lucide-react";
 import { Fragment, Ref, UIEvent, useMemo } from "react";
 
 import type { ChatMessage, Conversation } from "@/client-api/types/chat.type";
@@ -91,7 +91,9 @@ export function MessageThread({
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4"
+        // Our own code keeps the reader in place when older messages load;
+        // the browser's own adjusting would move them twice.
+        className="min-h-0 flex-1 overflow-y-auto p-3 [overflow-anchor:none] md:p-4"
         onScroll={onScroll}
       >
         {isMessagesLoading ? (
@@ -100,12 +102,6 @@ export function MessageThread({
           <QueryErrorState message="Messages could not be loaded for this conversation." />
         ) : messages.length ? (
           <div ref={contentRef} className="space-y-3">
-            {isFetchingOlderMessages && (
-              <div className="space-y-2">
-                <Skeleton className="h-12 w-2/3 rounded-2xl" />
-                <Skeleton className="ml-auto h-12 w-1/2 rounded-2xl" />
-              </div>
-            )}
             {!hasOlderMessages && messages.length > 0 && (
               <p className="py-2 text-center text-xs text-muted-foreground">
                 {chatIsAppNumber
@@ -180,6 +176,13 @@ export function MessageThread({
           </div>
         )}
       </div>
+      {/* Over the messages, not in among them, so nothing moves. */}
+      {isFetchingOlderMessages && (
+        <div className="pointer-events-none absolute top-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs text-muted-foreground shadow-md">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          Loading earlier messages…
+        </div>
+      )}
       {hasNewBelow && onShowNewMessages && (
         <button
           type="button"

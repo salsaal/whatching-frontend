@@ -138,3 +138,57 @@ export const dropMatchingPendingReply = (
   }
   return data;
 };
+
+/**
+ * The newest page, fetched again, merged into what's loaded: changed
+ * messages are swapped where they are, new ones added in order, older pages
+ * left alone, and unchanged messages keep the same object (so they don't
+ * redraw). Null when the fresh page doesn't reach what's loaded (more came
+ * in than one page holds): then the whole thread should load again.
+ */
+export const mergeLatestPage = (
+  data: ThreadData | undefined,
+  fresh: ConversationMessagesResponse
+): ThreadData | null => {
+  if (!data?.pages.length) return null;
+  const freshMessages = fresh.data.messages || [];
+  const freshById = new Map(
+    freshMessages.map((message) => [message._id, message])
+  );
+  const loadedIds = new Set<string>();
+  data.pages.forEach((page) =>
+    page.data.messages.forEach((message) => {
+      if (!isPendingReply(message)) loadedIds.add(message._id);
+    })
+  );
+  const overlaps = freshMessages.some((message) => loadedIds.has(message._id));
+  if (loadedIds.size > 0 && freshMessages.length > 0 && !overlaps) return null;
+
+  let changed = false;
+  let result: ThreadData | undefined = {
+    ...data,
+    pages: data.pages.map((page) => {
+      let pageChanged = false;
+      const messages = page.data.messages.map((message) => {
+        const update = freshById.get(message._id);
+        if (!update || JSON.stringify(update) === JSON.stringify(message)) {
+          return message;
+        }
+        pageChanged = true;
+        return update;
+      });
+      if (!pageChanged) return page;
+      changed = true;
+      return { ...page, data: { ...page.data, messages } };
+    })
+  };
+  for (const message of freshMessages) {
+    if (loadedIds.has(message._id)) continue;
+    changed = true;
+    result = addThreadMessage(
+      dropMatchingPendingReply(result, message),
+      message
+    );
+  }
+  return changed && result ? result : data;
+};

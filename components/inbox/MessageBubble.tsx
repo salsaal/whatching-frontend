@@ -15,7 +15,7 @@ import {
   Video,
   X
 } from "lucide-react";
-import type { ElementType } from "react";
+import { type ElementType, memo } from "react";
 
 import type { ChatMessage, Conversation } from "@/client-api/types/chat.type";
 import {
@@ -156,7 +156,36 @@ export const AUTO_REPLY_LABEL = "Automatic reply";
 export const AUTO_REPLY_HINT =
   "Sent automatically by their WhatsApp. The bot didn't answer it.";
 
-export function MessageBubble({
+type MessageBubbleProps = Parameters<typeof MessageBubbleView>[0];
+
+const sameReplyContext = (a?: ReplyContext | null, b?: ReplyContext | null) =>
+  a === b ||
+  (Boolean(a) &&
+    Boolean(b) &&
+    a?.messageId === b?.messageId &&
+    a?.metaMessageId === b?.metaMessageId &&
+    a?.previewText === b?.previewText);
+
+/**
+ * A row redraws only when its own message (or what's shown with it)
+ * changes, not every time the inbox around it does: a status tick or a new
+ * chat in the list used to redraw every message in the open chat.
+ */
+export const sameBubble = (
+  prev: MessageBubbleProps,
+  next: MessageBubbleProps
+) =>
+  prev.message === next.message &&
+  prev.channel === next.channel &&
+  prev.reaction === next.reaction &&
+  prev.isAppNumber === next.isAppNumber &&
+  prev.senderLabel === next.senderLabel &&
+  prev.replyPreview === next.replyPreview &&
+  prev.onPreview === next.onPreview &&
+  prev.onReplyTo === next.onReplyTo &&
+  sameReplyContext(prev.replyContext, next.replyContext);
+
+function MessageBubbleView({
   message,
   channel,
   reaction,
@@ -340,6 +369,8 @@ export function MessageBubble({
                   ? "Animated sticker"
                   : "Sticker"
               }
+              loading="lazy"
+              decoding="async"
               className="size-32 object-contain"
             />
           </button>
@@ -421,7 +452,8 @@ export function MessageBubble({
         {imageVideoPreviews.length > 0 && (
           <div
             className={cn(
-              "mb-2 grid gap-2",
+              // A set width too, so the bubble doesn't widen as it loads.
+              "mb-2 grid w-72 max-w-full gap-2",
               imageVideoPreviews.length > 1 && "grid-cols-2"
             )}
           >
@@ -433,15 +465,25 @@ export function MessageBubble({
                 className="group relative cursor-pointer overflow-hidden rounded-lg bg-black/5 text-left"
               >
                 {preview.type === "image" ? (
+                  // A fixed size, so the chat doesn't move while it loads.
                   <img
                     src={preview.url}
                     alt={preview.name}
-                    className="max-h-64 w-full object-cover transition group-hover:scale-[1.02]"
+                    loading="lazy"
+                    decoding="async"
+                    className={cn(
+                      "w-full object-cover transition group-hover:scale-[1.02]",
+                      imageVideoPreviews.length > 1 ? "h-32" : "h-56"
+                    )}
                   />
                 ) : (
                   <video
                     src={preview.url}
-                    className="max-h-64 w-full object-cover"
+                    className={cn(
+                      "w-full object-cover",
+                      imageVideoPreviews.length > 1 ? "h-32" : "h-56"
+                    )}
+                    preload="metadata"
                     muted
                     playsInline
                   />
@@ -715,3 +757,5 @@ export function MessageBubble({
     </div>
   );
 }
+
+export const MessageBubble = memo(MessageBubbleView, sameBubble);
