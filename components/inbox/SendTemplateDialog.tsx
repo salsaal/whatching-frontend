@@ -11,11 +11,7 @@ import { AxiosError } from "axios";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import {
-  NO_PUBLISHED_FLOW_MESSAGE,
-  getBotCanvasTriggers,
-  isNoPublishedFlowError
-} from "@/client-api/functions/bot";
+import { getBotCanvasTriggers } from "@/client-api/functions/bot";
 import { sendTemplateMessage } from "@/client-api/functions/chat";
 import { getMediaById } from "@/client-api/functions/media";
 import { getAllSubscribers } from "@/client-api/functions/subscribers";
@@ -66,7 +62,9 @@ import { isTemplateForAccount } from "@/lib/templateNumbers";
 import {
   buildTemplateComponents,
   getTemplateMediaHeader,
-  getTemplateQuickReplyButtons
+  getTemplateQuickReplyButtons,
+  quickReplyRoutesToSend,
+  savedButtonPayloads
 } from "@/lib/templateSend";
 import {
   defaultMappingForSlot,
@@ -79,6 +77,9 @@ import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const CONTACT_SEARCH_PAGE_SIZE = 50;
+
+/** The Select's value for "no bot step" (Select can't hold ""). */
+const NO_BOT_STEP = "__none__";
 
 export interface SendTemplateDialogHandle {
   /**
@@ -316,20 +317,17 @@ export function SendTemplateDialog({
       ),
     [approvedTemplates, templateSenderWabaId]
   );
-  const { data: templateTriggersData, error: templateTriggersError } = useQuery(
-    {
-      queryKey: ["bot-canvas-triggers", templateSenderPhoneNumberId],
-      queryFn: () =>
-        getBotCanvasTriggers(templateSenderPhoneNumberId as string),
-      enabled:
-        Boolean(
-          isTemplateModalOpen &&
-            templateSenderPhoneNumberId &&
-            selectedTemplateQuickReplies.length
-        ) && can("broadcasts:manage"),
-      refetchOnMount: "always"
-    }
-  );
+  const { data: templateTriggersData } = useQuery({
+    queryKey: ["bot-canvas-triggers", templateSenderPhoneNumberId],
+    queryFn: () => getBotCanvasTriggers(templateSenderPhoneNumberId as string),
+    enabled:
+      Boolean(
+        isTemplateModalOpen &&
+          templateSenderPhoneNumberId &&
+          selectedTemplateQuickReplies.length
+      ) && can("broadcasts:manage"),
+    refetchOnMount: "always"
+  });
   const templateTriggerKeys = useMemo(
     () => new Set(templateTriggersData?.data?.triggerKeys || []),
     [templateTriggersData?.data?.triggerKeys]
@@ -380,7 +378,9 @@ export function SendTemplateDialog({
   const handleTemplateChange = (templateId: string) => {
     setSelectedTemplateId(templateId);
     setTemplateMappings({});
-    setTemplateButtonPayloads({});
+    // Starts from what the template already does when tapped.
+    const template = approvedTemplates.find((item) => item._id === templateId);
+    setTemplateButtonPayloads(savedButtonPayloads(template));
     setTemplateHeaderMedia(null);
   };
 
@@ -434,20 +434,20 @@ export function SendTemplateDialog({
       );
       return;
     }
-    const quickReplyRoutes = selectedTemplateQuickReplies.map(
-      ({ button, index }) => ({
+    const routing = quickReplyRoutesToSend({
+      buttons: selectedTemplateQuickReplies.map(({ button, index }) => ({
         index,
-        label: button.text || `Quick reply ${index + 1}`,
-        triggerKey: templateButtonPayloads[String(index)] || ""
-      })
-    );
-    const invalidQuickReplyRoute = quickReplyRoutes.find(
-      (route) => !route.triggerKey || !templateTriggerKeys.has(route.triggerKey)
-    );
-    if (invalidQuickReplyRoute) {
-      toast.error("Choose a flow for each button.");
+        label: button.text || `Quick reply ${index + 1}`
+      })),
+      chosen: templateButtonPayloads,
+      saved: savedButtonPayloads(selectedTemplate),
+      availableKeys: templateTriggerKeys
+    });
+    if ("error" in routing) {
+      toast.error(routing.error);
       return;
     }
+    const quickReplyRoutes = routing.routes;
 
     sendTemplateMutate({
       ...(templateMode === "contact" && selectedContact
@@ -744,8 +744,9 @@ export function SendTemplateDialog({
                       <div>
                         <Label>What each button does</Label>
                         <p className="text-sm text-muted-foreground">
-                          Choose the flow that starts when the customer taps
-                          each button.
+                          Optional. Choose what the bot does when the customer
+                          taps each button, or leave them empty and their
+                          replies land in your inbox.
                         </p>
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
@@ -758,32 +759,41 @@ export function SendTemplateDialog({
                               <Label>{button.text}</Label>
                               <Select
                                 value={
-                                  templateButtonPayloads[String(index)] || ""
+                                  templateButtonPayloads[String(index)] ||
+                                  NO_BOT_STEP
                                 }
                                 disabled={isSendingTemplate}
                                 onValueChange={(value) =>
                                   setTemplateButtonPayloads((current) => ({
                                     ...current,
-                                    [String(index)]: value
+                                    [String(index)]:
+                                      value === NO_BOT_STEP ? "" : value
                                   }))
                                 }
                               >
                                 <SelectTrigger className="w-full">
-                                  <SelectValue
-                                    placeholder={
-                                      !can("broadcasts:manage")
-                                        ? "You need Broadcasts access to choose flows for buttons"
-                                        : isNoPublishedFlowError(
-                                              templateTriggersError
-                                            )
-                                          ? NO_PUBLISHED_FLOW_MESSAGE
-                                          : templateSenderPhoneNumberId
-                                            ? "Choose a flow"
-                                            : "Choose a number first"
-                                    }
-                                  />
+                                  <SelectValue placeholder="Reply lands in the inbox" />
                                 </SelectTrigger>
                                 <SelectContent>
+                                  <SelectItem value={NO_BOT_STEP}>
+                                    Nothing: reply lands in the inbox
+                                  </SelectItem>
+                                  {/* A saved choice stays listed even when
+                                      the bot list can't be read here. */}
+                                  {(() => {
+                                    const saved =
+                                      templateButtonPayloads[String(index)];
+                                    const listed = (
+                                      templateTriggersData?.data?.triggers || []
+                                    ).some(
+                                      (trigger) => trigger.triggerKey === saved
+                                    );
+                                    return saved && !listed ? (
+                                      <SelectItem value={saved}>
+                                        As set on the template
+                                      </SelectItem>
+                                    ) : null;
+                                  })()}
                                   {(
                                     templateTriggersData?.data?.triggers || []
                                   ).map((trigger) => (

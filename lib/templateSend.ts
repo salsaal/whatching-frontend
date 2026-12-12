@@ -4,7 +4,8 @@ import type { TemplateSendComponent } from "@/client-api/types/chat.type";
 import type { MediaAsset } from "@/client-api/types/media.type";
 import type {
   MessageTemplate,
-  TemplateComponent
+  TemplateComponent,
+  TemplateQuickReplyRoute
 } from "@/client-api/types/templates.type";
 import { isStopPromotionsLabel } from "@/lib/drips";
 
@@ -118,4 +119,58 @@ export const buildTemplateComponents = ({
   });
 
   return components;
+};
+
+/** What a template's buttons already start, by button index. */
+export const savedButtonPayloads = (
+  template?: { quickReplyRoutes?: TemplateQuickReplyRoute[] } | null
+): Record<string, string> =>
+  Object.fromEntries(
+    (template?.quickReplyRoutes || [])
+      .filter((route) => route.triggerKey)
+      .map((route) => [String(route.index), route.triggerKey])
+  );
+
+const samePayloads = (a: Record<string, string>, b: Record<string, string>) =>
+  Array.from(new Set([...Object.keys(a), ...Object.keys(b)])).every(
+    (key) => (a[key] || "") === (b[key] || "")
+  );
+
+/**
+ * The quick-reply routes to send with a template. Buttons need no bot:
+ * with none chosen (or the template's own, unchanged), nothing is sent and
+ * the server uses the template's routes, or taps land in the inbox. A
+ * choice must cover every button.
+ */
+export const quickReplyRoutesToSend = ({
+  buttons,
+  chosen,
+  saved,
+  availableKeys
+}: {
+  buttons: Array<{ index: number; label: string }>;
+  chosen: Record<string, string>;
+  saved: Record<string, string>;
+  availableKeys: Set<string>;
+}): { routes: TemplateQuickReplyRoute[] } | { error: string } => {
+  const routes = buttons
+    .map((button) => ({
+      index: button.index,
+      label: button.label,
+      triggerKey: chosen[String(button.index)] || ""
+    }))
+    .filter((route) => route.triggerKey);
+  if (!routes.length || samePayloads(chosen, saved)) return { routes: [] };
+  if (routes.length < buttons.length) {
+    return {
+      error:
+        "Choose what each button starts, or none, so their replies land in the inbox."
+    };
+  }
+  if (routes.some((route) => !availableKeys.has(route.triggerKey))) {
+    return {
+      error: "One of the chosen bot steps isn't available. Choose again."
+    };
+  }
+  return { routes };
 };
