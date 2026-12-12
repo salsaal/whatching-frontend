@@ -15,8 +15,8 @@ export const TEMPLATE_HEALTH_DOTS: Record<
   good: { dot: "bg-emerald-500", label: "Good" },
   low: { dot: "bg-amber-500", label: "Low" },
   very_low: { dot: "bg-red-500", label: "Very low" },
-  paused: { dot: "bg-red-500", label: "Paused by Meta" },
-  disabled: { dot: "bg-red-500", label: "Turned off by Meta" },
+  paused: { dot: "bg-red-500", label: "Paused by WhatsApp" },
+  disabled: { dot: "bg-red-500", label: "Turned off by WhatsApp" },
   unknown: { dot: "bg-muted-foreground/30", label: "Not rated yet" }
 };
 

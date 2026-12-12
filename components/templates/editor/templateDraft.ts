@@ -451,7 +451,7 @@ export const bodyWarnings = (bodyText: string): string[] => {
     .split(/\s+/)
     .filter(Boolean).length;
   if (keys.length > 0 && keys.length > Math.max(1, words / 10)) {
-    warnings.push("Meta may reject templates that are mostly variables.");
+    warnings.push("WhatsApp may reject templates that are mostly variables.");
   }
   const expected = keys.map((_, index) => String(index + 1));
   if (keys.join(",") !== expected.join(",")) {

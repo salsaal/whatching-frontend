@@ -58,7 +58,7 @@ describe("why Meta rejected a template", () => {
         })
       )
     ).toEqual({
-      title: "Why Meta rejected it",
+      title: "Why WhatsApp rejected it",
       reason: META_REASON,
       recommendation: META_RECOMMENDATION
     });
@@ -71,10 +71,10 @@ describe("why Meta rejected a template", () => {
       "The format isn't accepted, often the variables. Write them as {{1}}, {{2}}."
     );
     expect(rejectionCodeText("INCORRECT_CATEGORY")).toBe(
-      "Meta thinks this template belongs in another category, usually Marketing."
+      "WhatsApp thinks this template belongs in another category, usually Marketing."
     );
     expect(rejectionCodeText("TAG_CONTENT_MISMATCH")).toBe(
-      "Meta's reason: tag content mismatch"
+      "WhatsApp's reason: tag content mismatch"
     );
   });
 
@@ -110,7 +110,7 @@ describe("why Meta rejected a template", () => {
           rejectionReason: "INCORRECT_CATEGORY"
         })
       )?.title
-    ).toBe("Why Meta rejected it");
+    ).toBe("Why WhatsApp rejected it");
     expect(
       templateRejection(template({ source: "draft", status: "DRAFT" }))
     ).toBe(null);
@@ -138,7 +138,7 @@ describe("the reason on screen", () => {
         })}
       />
     );
-    expect(screen.getByText("Why Meta rejected it")).toBeTruthy();
+    expect(screen.getByText("Why WhatsApp rejected it")).toBeTruthy();
     expect(screen.getByText(META_REASON)).toBeTruthy();
     expect(screen.getByText("What to change:")).toBeTruthy();
     const link = screen.getByRole("link", { name: GUIDELINES_URL });
@@ -175,7 +175,8 @@ describe("the reason on screen", () => {
     );
     expect(screen.getAllByText(META_REASON).length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText("Meta rejected this — edit and resubmit").length
+      screen.getAllByText("WhatsApp rejected this. Edit it and send it again.")
+        .length
     ).toBeGreaterThan(0);
   });
 });

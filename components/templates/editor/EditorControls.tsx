@@ -66,7 +66,7 @@ const categoryCopy: Record<
   MARKETING: {
     title: "Marketing",
     body: "Offers, announcements, invitations.",
-    note: "Meta limits how many marketing messages one person gets.",
+    note: "WhatsApp limits how many marketing messages one person gets.",
     tone: "text-muted-foreground"
   },
   UTILITY: {
@@ -78,7 +78,7 @@ const categoryCopy: Record<
   AUTHENTICATION: {
     title: "Authentication",
     body: "One-time passcodes.",
-    note: "Uses Meta's fixed passcode format.",
+    note: "Uses WhatsApp's fixed passcode format.",
     tone: "text-muted-foreground"
   }
 };

@@ -295,7 +295,7 @@ function TemplatesPageContent() {
         toast.success(
           template.source === "draft"
             ? "Draft deleted."
-            : "Template deleted. Meta may take a few days to remove it everywhere."
+            : "Template deleted. It can take WhatsApp a few days to remove it everywhere."
         );
         const id =
           template.source === "draft" ? template._id : template.templateId;
@@ -490,11 +490,11 @@ function TemplatesPageContent() {
       await syncTemplatesAsync();
       sessionStorage.setItem(templateSyncSessionKey, "true");
       await Promise.all([refetchTemplates(), refetchDrafts()]);
-      toast.success("Templates are up to date with Meta.");
+      toast.success("Templates are up to date.");
     } catch (error) {
       toast.error(
         (error as AxiosError<{ message?: string }>)?.response?.data?.message ||
-          "Couldn't sync from Meta."
+          "Couldn't check WhatsApp for updates."
       );
     } finally {
       setIsSyncing(false);
@@ -505,7 +505,7 @@ function TemplatesPageContent() {
     if (!canManageTemplates) return;
     if (isTemplateInReview(template.status) && !isDraftTemplate(template)) {
       toast.info(
-        "This template is in review with Meta and can't be edited yet."
+        "This template is in review with WhatsApp and can't be edited yet."
       );
       return;
     }
@@ -570,7 +570,7 @@ function TemplatesPageContent() {
               <RefreshCw
                 className={cn("size-4", isSyncing && "animate-spin")}
               />
-              Sync from Meta
+              Check for updates
             </Button>
             {canManageTemplates ? (
               <Button asChild className="whitespace-nowrap">
@@ -694,8 +694,8 @@ function TemplatesPageContent() {
                 </span>
               </TooltipTrigger>
               <TooltipContent>
-                Meta must approve every message you start; replies within 24h
-                don&apos;t need one.
+                WhatsApp must approve every message you start; replies within
+                24h don&apos;t need one.
               </TooltipContent>
             </Tooltip>
           </div>
@@ -746,8 +746,8 @@ function TemplatesPageContent() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {deleteTarget && isDraftTemplate(deleteTarget)
-                ? "This draft was never submitted to Meta. It's removed for good."
-                : "It's removed from Meta for every language. Broadcasts already sent keep their history."}
+                ? "This draft is removed for good."
+                : "It's removed from WhatsApp. Broadcasts already sent keep their history."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {deleteError && (

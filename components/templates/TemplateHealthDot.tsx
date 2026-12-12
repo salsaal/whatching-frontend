@@ -23,7 +23,7 @@ export function TemplateHealthDot({
     <span
       className={cn("inline-block size-2 shrink-0 rounded-full", tone.dot)}
       aria-hidden={withLabel || undefined}
-      aria-label={withLabel ? undefined : `Meta's rating: ${tone.label}`}
+      aria-label={withLabel ? undefined : `WhatsApp's rating: ${tone.label}`}
     />
   );
   if (withLabel) {
@@ -37,7 +37,7 @@ export function TemplateHealthDot({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{dot}</TooltipTrigger>
-      <TooltipContent>Meta&apos;s rating: {tone.label}</TooltipContent>
+      <TooltipContent>WhatsApp&apos;s rating: {tone.label}</TooltipContent>
     </Tooltip>
   );
 }

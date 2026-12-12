@@ -150,9 +150,9 @@ const footerHiddenReason = (
   category: string
 ) =>
   category === "AUTHENTICATION"
-    ? "Meta doesn't allow a custom footer on authentication templates."
+    ? "WhatsApp doesn't allow a custom footer on authentication templates."
     : templateType === "LIMITED_TIME_OFFER"
-      ? "Meta doesn't allow a custom footer on limited-time offers."
+      ? "WhatsApp doesn't allow a custom footer on limited-time offers."
       : templateType === "CAROUSEL"
         ? "Carousel templates have no footer."
         : "Location templates have no footer.";
@@ -1041,12 +1041,12 @@ export default function TemplateCreateForm({
         </span>
         <h1 className="mt-4 font-heading text-2xl font-semibold">
           {submitted === "edit"
-            ? "Changes sent to Meta"
-            : "Sent to Meta for review"}
+            ? "Changes sent to WhatsApp"
+            : "Sent to WhatsApp for review"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Usually minutes to a few hours. It shows as In review on your
-          templates list until Meta decides.
+          templates list until WhatsApp decides.
         </p>
         <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
           <Button asChild variant="outline">
@@ -1174,7 +1174,7 @@ export default function TemplateCreateForm({
 
       {isPendingEdit && (
         <div className="mb-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800 shadow-xs">
-          Templates can&apos;t be edited while Meta is reviewing them.
+          Templates can&apos;t be edited while WhatsApp is reviewing them.
         </div>
       )}
       {isMetaTemplateEdit && !isPendingEdit && (
@@ -1182,8 +1182,8 @@ export default function TemplateCreateForm({
           {isCategoryEditableStatus
             ? "Name and language can't change after submission. Category, buttons, header, body and footer can be edited."
             : "Name, language and category can't change after submission. Buttons, header, body and footer can be edited."}{" "}
-          Meta re-reviews every edit. Approved templates can be edited once
-          every 24 hours.
+          WhatsApp reviews every edit again. Approved templates can be edited
+          once every 24 hours.
         </div>
       )}
 
@@ -1204,7 +1204,7 @@ export default function TemplateCreateForm({
             ) : (
               <Field
                 label="Category"
-                hint="Meta may change the category during review."
+                hint="WhatsApp may change the category during review."
               >
                 <CategoryCards
                   value={category}
@@ -1518,7 +1518,7 @@ export default function TemplateCreateForm({
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {pickedLocation?.address ||
-                          "The sample location Meta sees during review."}
+                          "The sample location WhatsApp sees during review."}
                       </p>
                     </div>
                     <Button
@@ -1730,7 +1730,8 @@ export default function TemplateCreateForm({
             <AlertDialogDescription>
               This changes the template from{" "}
               {typeLabels[loadedTemplateType || ""] || loadedTemplateType} to{" "}
-              {typeLabels[templateType] || templateType}. Meta will re-review it
+              {typeLabels[templateType] || templateType}. WhatsApp will review
+              it again
               {loadedTemplateType &&
               MEDIA_HEADERS.includes(loadedTemplateType as HeaderChoice)
                 ? ` and the ${(typeLabels[loadedTemplateType] || "").toLowerCase()} will be removed`

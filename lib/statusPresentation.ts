@@ -37,9 +37,9 @@ export const templateStatusPresentation = (
     case "REJECTED":
       return { label: "Rejected", tone: "red" };
     case "PAUSED":
-      return { label: "Paused by Meta", tone: "orange" };
+      return { label: "Paused by WhatsApp", tone: "orange" };
     case "DISABLED":
-      return { label: "Disabled by Meta", tone: "red-outline" };
+      return { label: "Turned off by WhatsApp", tone: "red-outline" };
     case "DRAFT":
       return { label: "Draft", tone: "grey" };
     case "ACTION_REQUIRED":
@@ -58,11 +58,11 @@ export const templateStatusPresentation = (
 export const templateStatusHint = (status?: string | null) => {
   switch (String(status || "").toUpperCase()) {
     case "REJECTED":
-      return "Meta rejected this — edit and resubmit";
+      return "WhatsApp rejected this. Edit it and send it again.";
     case "PAUSED":
-      return "Paused by Meta for low engagement. It may resume automatically.";
+      return "Paused by WhatsApp because customers blocked or reported it. It may come back on its own.";
     case "DISABLED":
-      return "Disabled by Meta. Create a new template.";
+      return "Turned off by WhatsApp. Make a new template.";
     case "PENDING":
     case "IN_REVIEW":
     case "PENDING_REVIEW":

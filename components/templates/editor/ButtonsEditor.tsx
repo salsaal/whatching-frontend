@@ -56,7 +56,7 @@ export interface FormButtonChoices {
 }
 
 export const FORM_BUTTON_PRICE_NOTE =
-  "Sending this template costs Meta's rate for its category. Filling in the form is free.";
+  "Sending this template costs WhatsApp's rate for its category. Filling in the form is free.";
 
 const emptyButton = (type: TemplateButtonType): ButtonDraft =>
   type === "URL"

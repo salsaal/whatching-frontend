@@ -15,7 +15,7 @@ const CODE_TEXT: Record<string, string> = {
   INVALID_FORMAT:
     "The format isn't accepted, often the variables. Write them as {{1}}, {{2}}.",
   INCORRECT_CATEGORY:
-    "Meta thinks this template belongs in another category, usually Marketing."
+    "WhatsApp thinks this template belongs in another category, usually Marketing."
 };
 
 // Meta's codes are upper case with underscores; "NONE" means no reason.
@@ -25,7 +25,7 @@ const isRejectionCode = (value: string) =>
 /** "TAG_CONTENT_MISMATCH" → "Meta's reason: tag content mismatch". */
 export const rejectionCodeText = (code: string) =>
   CODE_TEXT[code] ||
-  `Meta's reason: ${code.toLowerCase().replace(/_+/g, " ").trim()}`;
+  `WhatsApp's reason: ${code.toLowerCase().replace(/_+/g, " ").trim()}`;
 
 const clean = (value?: string | null) =>
   typeof value === "string" && value.trim() ? value.trim() : null;
@@ -56,7 +56,7 @@ export const templateRejection = (
   const recommendation = clean(template.rejectionInfo?.recommendation);
   if (!reason && !recommendation) return null;
   return {
-    title: rejected ? "Why Meta rejected it" : "Why it wasn't submitted",
+    title: rejected ? "Why WhatsApp rejected it" : "Why it wasn't submitted",
     reason,
     recommendation
   };

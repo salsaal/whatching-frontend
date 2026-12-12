@@ -15,7 +15,7 @@ import {
 
 const LOW = "Some people are blocking or reporting this. Meta may pause it.";
 const PAUSED =
-  "Paused by Meta because many people blocked or reported it. It comes back on its own.";
+  "Paused by WhatsApp because many people blocked or reported it. It comes back on its own.";
 
 const health = (overrides: Partial<TemplateHealth>): TemplateHealth => ({
   state: "good",
@@ -117,12 +117,12 @@ describe("the templates list", () => {
     expect(screen.getAllByText(LOW)).toHaveLength(2);
     expect(screen.getAllByText(PAUSED)).toHaveLength(2);
     expect(
-      screen.getAllByLabelText("Meta's rating: Low").length
+      screen.getAllByLabelText("WhatsApp's rating: Low").length
     ).toBeGreaterThan(0);
     // The health line says it's paused; the older hint isn't repeated.
     expect(
       screen.queryByText(
-        "Paused by Meta for low engagement. It may resume automatically."
+        "Paused by WhatsApp for low engagement. It may resume automatically."
       )
     ).toBeNull();
   });

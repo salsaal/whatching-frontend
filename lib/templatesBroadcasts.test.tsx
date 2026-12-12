@@ -120,7 +120,9 @@ describe("status presentation", () => {
   it("never shows raw values", () => {
     expect(broadcastStatusPresentation("in_progress").label).toBe("Sending");
     expect(templateStatusPresentation("PENDING").label).toBe("In review");
-    expect(templateStatusPresentation("PAUSED").label).toBe("Paused by Meta");
+    expect(templateStatusPresentation("PAUSED").label).toBe(
+      "Paused by WhatsApp"
+    );
   });
 });
 

@@ -206,7 +206,7 @@ export function BodyEditor({
       {keys.length > 0 && (
         <div className="space-y-2 rounded-md bg-muted/40 p-3">
           <p className="text-xs font-medium text-muted-foreground">
-            Samples (Meta reviews the message with these)
+            Samples (WhatsApp reviews the message with these)
           </p>
           {keys.map((key) => (
             <div
