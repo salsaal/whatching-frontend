@@ -42,6 +42,13 @@ export const templateKind = (template: MessageTemplate) => {
   }
 };
 
+/**
+ * Carousel, limited-time offer and location templates can't be sent from
+ * the app yet (their extra parts aren't filled in at send time).
+ */
+export const templateCanBeSent = (template: MessageTemplate) =>
+  !["Carousel", "Offer", "Location"].includes(templateKind(template).label);
+
 export const templateBodyText = (template: MessageTemplate) =>
   template.components.find((component) => component.type === "BODY")?.text ||
   "";
@@ -68,11 +75,15 @@ export function TemplatePickerList({
     const needle = query.trim().toLowerCase();
     return templates.filter(
       (template) =>
-        !needle ||
-        template.name.toLowerCase().includes(needle) ||
-        templateBodyText(template).toLowerCase().includes(needle)
+        templateCanBeSent(template) &&
+        (!needle ||
+          template.name.toLowerCase().includes(needle) ||
+          templateBodyText(template).toLowerCase().includes(needle))
     );
   }, [query, templates]);
+  const unsendableCount = templates.filter(
+    (template) => !templateCanBeSent(template)
+  ).length;
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -155,6 +166,13 @@ export function TemplatePickerList({
       ) : (
         <p className="rounded-lg bg-muted/50 p-6 text-center text-sm text-muted-foreground">
           {query ? "No templates match that search." : emptyText}
+        </p>
+      )}
+      {unsendableCount > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {unsendableCount === 1
+            ? "1 carousel, offer or location template isn't listed: it can't be sent from here yet."
+            : `${unsendableCount} carousel, offer or location templates aren't listed: they can't be sent from here yet.`}
         </p>
       )}
     </div>

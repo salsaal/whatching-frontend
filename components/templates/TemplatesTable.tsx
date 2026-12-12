@@ -47,6 +47,7 @@ import { templateHealthLine } from "@/lib/templateHealth";
 import { templateRejection } from "@/lib/templateRejection";
 import { cn } from "@/lib/utils";
 import { templateNeedsMedia } from "./templateUtils";
+import { templateCanBeSent } from "./TemplatePickerList";
 
 export interface TemplateRowActions {
   onOpen: (template: MessageTemplate) => void;
@@ -158,14 +159,16 @@ function RowMenu({
           <Eye className="size-4" />
           Preview
         </DropdownMenuItem>
-        {isApproved && actions.onUseInBroadcast && (
-          <DropdownMenuItem
-            onSelect={() => actions.onUseInBroadcast?.(template)}
-          >
-            <Megaphone className="size-4" />
-            Use in broadcast
-          </DropdownMenuItem>
-        )}
+        {isApproved &&
+          templateCanBeSent(template) &&
+          actions.onUseInBroadcast && (
+            <DropdownMenuItem
+              onSelect={() => actions.onUseInBroadcast?.(template)}
+            >
+              <Megaphone className="size-4" />
+              Use in broadcast
+            </DropdownMenuItem>
+          )}
         {canManage && templateNeedsMedia(template) && actions.onLinkMedia && (
           <DropdownMenuItem onSelect={() => actions.onLinkMedia?.(template)}>
             <ImagePlus className="size-4" />

@@ -93,6 +93,17 @@ describe("templateNeedsMedia", () => {
       )
     ).toBe(false);
   });
+
+  it("is false for a draft: its file is added in the editor", () => {
+    expect(
+      templateNeedsMedia(
+        baseTemplate({
+          source: "draft",
+          components: [{ type: "HEADER", format: "IMAGE" }]
+        })
+      )
+    ).toBe(false);
+  });
 });
 
 describe("extractVariables", () => {

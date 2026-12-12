@@ -44,6 +44,9 @@ export const getTemplateType = (template: MessageTemplate) => {
 };
 
 export const templateNeedsMedia = (template: MessageTemplate) => {
+  // A draft gets its file in the editor ("Continue editing"); Link media
+  // only works on a submitted template.
+  if (template.source === "draft") return false;
   const header = getHeaderComponent(template.components);
   if (
     !header ||

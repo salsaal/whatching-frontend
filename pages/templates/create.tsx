@@ -29,7 +29,9 @@ function CreateTemplatePageContent() {
             ...(await getTemplateById(duplicateId)).data.template,
             source: "meta" as const
           },
-    enabled: Boolean(duplicateId)
+    enabled: Boolean(duplicateId),
+    // A duplicate starts from the latest saved version.
+    refetchOnMount: "always"
   });
 
   return (

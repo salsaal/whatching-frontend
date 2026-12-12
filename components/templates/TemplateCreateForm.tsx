@@ -41,6 +41,7 @@ import {
 import MediaPickerDialog from "@/components/media/MediaPickerDialog";
 import { MediaUploadButton } from "@/components/media/MediaUploadButton";
 import { mediaKindOf } from "@/lib/mediaUpload";
+import { useSidebarCollapsed } from "@/lib/sidebarState";
 import LocationPickerDialog, {
   PickedLocation
 } from "@/components/location/LocationPickerDialog";
@@ -407,6 +408,7 @@ export default function TemplateCreateForm({
   // every way. Only an already-submitted template is subject to Meta's
   // edit restrictions (name, language, category, structure).
   const isMetaTemplateEdit = isEditing && !isDraftEdit;
+  const sidebarCollapsed = useSidebarCollapsed();
   // Meta only lets a submitted template change category once it's been
   // rejected or paused -- never while approved.
   const isCategoryEditableStatus = ["REJECTED", "PAUSED"].includes(
@@ -703,7 +705,14 @@ export default function TemplateCreateForm({
     if (isDraftEdit && initialTemplate?.draftId) {
       patchDraft({
         draftId: initialTemplate.draftId,
-        payload: { name: payload.name, components: payload.components }
+        // Category and language too: a draft can change them.
+        payload: {
+          name: payload.name,
+          language: payload.language,
+          category: payload.category,
+          allowCategoryChange: true,
+          components: payload.components
+        }
       });
       return;
     }
@@ -751,7 +760,13 @@ export default function TemplateCreateForm({
       patchDraft(
         {
           draftId: initialTemplate.draftId,
-          payload: { name: payload.name, components: payload.components }
+          payload: {
+            name: payload.name,
+            language: payload.language,
+            category: payload.category,
+            allowCategoryChange: true,
+            components: payload.components
+          }
         },
         {
           onSuccess: () =>
@@ -892,7 +907,9 @@ export default function TemplateCreateForm({
     { value: "IMAGE", label: "Image" },
     { value: "VIDEO", label: "Video" },
     { value: "DOCUMENT", label: "Document" },
-    ...(format === "standard"
+    // Location templates can't be sent from the app yet: offered only to
+    // keep editing one that already is.
+    ...(format === "standard" && templateType === "LOCATION"
       ? [
           {
             value: "LOCATION" as HeaderChoice,
@@ -1205,30 +1222,32 @@ export default function TemplateCreateForm({
               </div>
             )}
 
-            <Field
-              label="Format"
-              hint={
-                isMetaTemplateEdit
-                  ? "The format can't change after submission."
-                  : format === "carousel"
-                    ? "Scrollable cards, each with an image and up to 2 buttons."
-                    : format === "lto"
-                      ? "Highlights an offer with an optional countdown."
-                      : undefined
-              }
-            >
-              <Segmented
-                ariaLabel="Format"
-                value={format}
-                onChange={changeFormat}
-                disabled={!canEditFields || isMetaTemplateEdit}
-                options={[
-                  { value: "standard", label: "Standard" },
-                  { value: "carousel", label: "Carousel" },
-                  { value: "lto", label: "Limited-time offer" }
-                ]}
-              />
-            </Field>
+            {/* Carousel and limited-time offer templates can't be sent from
+                the app yet, so the choice only shows on one that already is. */}
+            {format !== "standard" && (
+              <Field
+                label="Format"
+                hint={
+                  isMetaTemplateEdit
+                    ? "The format can't change after submission."
+                    : format === "carousel"
+                      ? "Carousel templates can't be sent from the app yet. Choose Standard to send this one."
+                      : "Limited-time offers can't be sent from the app yet. Choose Standard to send this one."
+                }
+              >
+                <Segmented
+                  ariaLabel="Format"
+                  value={format}
+                  onChange={changeFormat}
+                  disabled={!canEditFields || isMetaTemplateEdit}
+                  options={[
+                    { value: "standard", label: "Standard" },
+                    { value: "carousel", label: "Carousel" },
+                    { value: "lto", label: "Limited-time offer" }
+                  ]}
+                />
+              </Field>
+            )}
           </Section>
 
           <Section
@@ -1525,6 +1544,9 @@ export default function TemplateCreateForm({
               isCarousel={format === "carousel"}
               disabled={!canEditFields}
               formChoices={formButtons.choices}
+              // A submitted template keeps its buttons; labels and links
+              // can still change.
+              structureLocked={isMetaTemplateEdit}
             />
           </Section>
 
@@ -1574,7 +1596,13 @@ export default function TemplateCreateForm({
       </Dialog>
 
       {/* One sticky action bar for the whole form. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-white/95 backdrop-blur lg:left-20">
+      <div
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-20 border-t bg-white/95 backdrop-blur",
+          // Beside the sidebar, as wide as the page's own padding.
+          sidebarCollapsed ? "lg:left-[72px]" : "lg:left-60"
+        )}
+      >
         <div className="mx-auto flex max-w-[1100px] items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             {(!isEditing || isDraftEdit) && (
@@ -1691,7 +1719,7 @@ export default function TemplateCreateForm({
             : carouselCards[carouselMediaIndex]?.mediaId
         }
         requiredType={carouselMediaIndex === null ? headerFormat : "IMAGE"}
-        incompatibleHint="Image templates support JPG or PNG"
+        incompatibleHint="Use a JPG or PNG image here"
         onOpenChange={(open) => {
           setIsMediaPickerOpen(open);
           if (!open) setCarouselMediaIndex(null);

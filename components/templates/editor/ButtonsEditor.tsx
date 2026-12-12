@@ -387,8 +387,8 @@ export function ButtonsEditor({
       )}
       {structureLocked && (
         <p className="text-xs text-muted-foreground">
-          Meta doesn&apos;t allow adding or removing buttons on a submitted
-          template; labels and links can change.
+          Buttons can&apos;t be added or removed once a template is submitted.
+          Their labels and links can still change.
         </p>
       )}
     </div>

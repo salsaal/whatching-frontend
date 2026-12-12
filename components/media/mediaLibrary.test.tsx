@@ -407,6 +407,34 @@ describe("Media picker", () => {
     expect(await screen.findByText("menu.png")).toBeTruthy();
   });
 
+  it("takes PDFs only for a template document header", async () => {
+    api.getAllMedia.mockResolvedValue(
+      page(
+        [
+          { ...asset(1, "document"), name: "menu.pdf" },
+          { ...asset(2, "document"), name: "prices.docx" }
+        ],
+        1,
+        2
+      )
+    );
+    wrap(
+      <MediaPickerDialog
+        open
+        requiredType="DOCUMENT"
+        pdfOnly
+        onOpenChange={vi.fn()}
+        onSelect={vi.fn()}
+      />
+    );
+    const pdf = (await screen.findByText("menu.pdf")).closest(
+      "[role=button]"
+    );
+    const docx = screen.getByText("prices.docx").closest("[role=button]");
+    expect(pdf?.getAttribute("aria-disabled")).toBe("false");
+    expect(docx?.getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("shows an error with Try again instead of 'No images yet'", async () => {
     api.getAllMedia.mockRejectedValueOnce(new Error("down"));
     wrap(

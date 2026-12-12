@@ -45,6 +45,10 @@ const mediaTypeByHeaderFormat: Record<string, MediaFileType> = {
 
 const DEFAULT_IMAGE_HINT = "Only JPG or PNG images can be used here";
 
+const isPdf = (item: MediaAsset) =>
+  item.mimeType === "application/pdf" ||
+  /\.pdf(?:$|[?#])/i.test(item.name || item.cloudinaryUrl);
+
 const isJpgOrPng = (item: MediaAsset) =>
   /\.(jpe?g|png)(?:$|[?#])/i.test(item.cloudinaryUrl || item.name);
 
@@ -156,10 +160,12 @@ export default function MediaPickerDialog({
         isCompatible:
           item.fileType === "image"
             ? isJpgOrPng(item)
-            : !requiredKind || item.fileType === requiredKind
+            : (!requiredKind || item.fileType === requiredKind) &&
+              // Template document headers take PDFs only.
+              !(pdfOnly && item.fileType === "document" && !isPdf(item))
       }))
       .sort((a, b) => Number(b.isCompatible) - Number(a.isCompatible));
-  }, [activeTab, media, requiredKind, search]);
+  }, [activeTab, media, pdfOnly, requiredKind, search]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -316,7 +322,19 @@ export default function MediaPickerDialog({
                 ) : (
                   <Tooltip key={item._id}>
                     <TooltipTrigger asChild>{tile}</TooltipTrigger>
-                    <TooltipContent>{incompatibleHint}</TooltipContent>
+                    <TooltipContent>
+                      {item.fileType === "document"
+                        ? "Use a PDF file here"
+                        : item.fileType === "image"
+                          ? incompatibleHint
+                          : `Use ${
+                              requiredKind === "video"
+                                ? "a video"
+                                : requiredKind === "document"
+                                  ? "a PDF file"
+                                  : "an image"
+                            } here`}
+                    </TooltipContent>
                   </Tooltip>
                 );
               })}

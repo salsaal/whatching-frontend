@@ -208,6 +208,9 @@ export type CreateDraftPayload = CreateTemplatePayload;
 
 export interface UpdateDraftPayload {
   name?: string;
+  language?: string;
+  category?: TemplateCategory;
+  allowCategoryChange?: boolean;
   components?: TemplateComponent[];
   phoneNumberId?: string;
 }

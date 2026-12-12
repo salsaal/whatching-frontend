@@ -1,6 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { AxiosError } from "axios";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 
 import {
@@ -20,7 +23,7 @@ function TemplateDetailPageContent() {
   const templateId = router.query.templateId as string | undefined;
   const source = router.query.source === "draft" ? "draft" : "meta";
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["template-detail", source, templateId],
     queryFn: async () => {
       if (!templateId) throw new Error("Missing template id");
@@ -36,7 +39,11 @@ function TemplateDetailPageContent() {
         source: "meta" as const
       };
     },
-    enabled: Boolean(templateId)
+    enabled: Boolean(templateId),
+    // Always read again: an edit saved elsewhere must never reopen stale
+    // (Save would send the old content back).
+    refetchOnMount: "always",
+    retry: false
   });
   const storeConnection = useStore().data?.data.connection;
   const storeUses =
@@ -47,7 +54,25 @@ function TemplateDetailPageContent() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-7xl">
-        {isLoading || !data ? (
+        {isError ? (
+          <section className="space-y-3 rounded-lg bg-white p-6 shadow-xs">
+            <h1 className="font-heading text-xl font-semibold">
+              This template can&apos;t be opened
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {(error as AxiosError<{ message?: string }>)?.response?.data
+                ?.message ||
+                "It may have been deleted, or it belongs to another workspace."}
+            </p>
+            <Link
+              href="/templates"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            >
+              <ArrowLeft className="size-4" />
+              Back to templates
+            </Link>
+          </section>
+        ) : isLoading || !data ? (
           <DetailLoadingSkeleton className="min-h-80" />
         ) : (
           <TemplateCreateForm

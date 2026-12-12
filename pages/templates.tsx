@@ -802,7 +802,7 @@ function TemplatesPageContent() {
         open={Boolean(mediaTarget)}
         selectedMediaId={mediaTarget?.defaultMediaId}
         requiredType={mediaTarget ? getTemplateType(mediaTarget) : undefined}
-        incompatibleHint="Image templates support JPG or PNG"
+        incompatibleHint="Use a JPG or PNG image here"
         pdfOnly
         onOpenChange={(open) => !open && setMediaTarget(null)}
         onSelect={(media: MediaAsset) => {
