@@ -32,9 +32,9 @@ export const freeRepliesFooter = (
   lastUpdatedAt: string | null,
   now: Date = new Date()
 ) => {
-  const charges = `After ${countFormat.format(perMonth)}, WhatsApp (Meta) charges for each reply at its rate for the customer's country.`;
+  const charges = `After ${countFormat.format(perMonth)}, WhatsApp charges for each reply at its rate for the customer's country.`;
   const estimate =
-    "These counts are close estimates; Meta's own count is final.";
+    "These counts are close estimates; WhatsApp's own count is final.";
   if (!lastUpdatedAt) return `${charges} ${estimate}`;
   const relative = formatRelative(lastUpdatedAt, now);
   const updated = relative === "Just now" ? "just now" : relative;

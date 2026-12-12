@@ -19,7 +19,7 @@ describe("free replies wording", () => {
 
   it("says when the counts were updated, once there are any", () => {
     expect(freeRepliesFooter(1000, "2026-11-22T06:00:00Z", now)).toBe(
-      "After 1,000, WhatsApp (Meta) charges for each reply at its rate for the customer's country. Updated 3 h ago. These counts are close estimates; Meta's own count is final."
+      "After 1,000, WhatsApp charges for each reply at its rate for the customer's country. Updated 3 h ago. These counts are close estimates; WhatsApp's own count is final."
     );
     expect(freeRepliesFooter(1000, now.toISOString(), now)).toContain(
       "Updated just now."
