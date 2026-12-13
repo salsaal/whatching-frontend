@@ -44,7 +44,7 @@ export function BroadcastResultsCard({
 }) {
   const total = performance.totalRecipients;
   return (
-    <section className="rounded-lg bg-white p-5 shadow-xs">
+    <section className="rounded-lg border bg-white p-5 shadow-xs">
       <h2 className="font-heading text-lg font-semibold">
         Broadcasts in this period
       </h2>

@@ -70,7 +70,7 @@ export function TemplateResultsCard({
   const showClicks = rows.some((row) => row.clicks !== null);
 
   return (
-    <section className="rounded-lg bg-white p-5 shadow-xs">
+    <section className="rounded-lg border bg-white p-5 shadow-xs">
       <div className="flex items-start justify-between gap-3">
         <h2 className="font-heading text-lg font-semibold">Templates</h2>
         {rows.length > 0 && (

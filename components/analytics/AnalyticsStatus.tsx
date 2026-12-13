@@ -9,6 +9,7 @@ import {
   qualitySummary
 } from "@/lib/analyticsResults";
 import { formatCount } from "@/lib/displayFormat";
+import { cn } from "@/lib/utils";
 
 /** Only when something needs someone to act; nothing otherwise. */
 export function NeedsAttention({ items }: { items: AttentionItem[] }) {
@@ -66,7 +67,14 @@ export function NeedsAttention({ items }: { items: AttentionItem[] }) {
  * One slim line: the numbers' health on the left, where chats stand now on
  * the right.
  */
-export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
+export function StatusLine({
+  dashboard,
+  bare = false
+}: {
+  dashboard: DashboardAnalytics;
+  /** Inside another card: no card of its own. */
+  bare?: boolean;
+}) {
   const whatsapp = dashboard.integrationHealth.whatsapp;
   const quality = qualitySummary(whatsapp.phoneNumbers);
   const limit = dailyLimit(whatsapp);
@@ -87,7 +95,12 @@ export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
   return (
     // One line on wide screens: the health side gives way (full text on
     // hover) so the chats side stays whole.
-    <div className="flex flex-col gap-2 rounded-lg bg-white px-4 py-3 text-sm shadow-xs lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+    <div
+      className={cn(
+        "flex flex-col gap-2 px-4 py-3 text-sm lg:flex-row lg:items-center lg:justify-between lg:gap-6",
+        !bare && "rounded-lg border bg-white shadow-xs"
+      )}
+    >
       <p
         className="min-w-0 text-muted-foreground lg:truncate"
         title={health.join(" · ")}
@@ -109,5 +122,67 @@ export function StatusLine({ dashboard }: { dashboard: DashboardAnalytics }) {
         </Link>
       </p>
     </div>
+  );
+}
+
+/**
+ * The top of Analytics in one card: how the numbers and chats stand, with
+ * anything that needs someone to act listed under it in amber.
+ */
+export function StatusStrip({
+  dashboard,
+  attention
+}: {
+  dashboard: DashboardAnalytics;
+  attention: AttentionItem[];
+}) {
+  return (
+    <section
+      aria-label="Status"
+      className="overflow-hidden rounded-lg border bg-white shadow-xs"
+    >
+      <StatusLine dashboard={dashboard} bare />
+      {attention.length > 0 && (
+        <div className="border-t border-amber-200 bg-amber-50/70 px-4 py-3 text-amber-950">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <AlertCircle className="size-4 shrink-0 text-amber-600" />
+            Needs attention
+          </h2>
+          <ul className="mt-1.5 space-y-1.5">
+            {attention.slice(0, 5).map((item) => (
+              <li
+                key={item.key}
+                className="flex flex-col gap-1 text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+              >
+                <p className="min-w-0 break-words">
+                  {item.subject && (
+                    <span className="font-medium">{item.subject}: </span>
+                  )}
+                  {item.text}
+                </p>
+                {item.action &&
+                  (item.action.external ? (
+                    <a
+                      href={item.action.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 font-medium text-amber-900 underline underline-offset-2"
+                    >
+                      {item.action.label}
+                    </a>
+                  ) : (
+                    <Link
+                      href={item.action.href}
+                      className="shrink-0 font-medium text-amber-900 underline underline-offset-2"
+                    >
+                      {item.action.label}
+                    </Link>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }

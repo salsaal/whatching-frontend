@@ -45,7 +45,7 @@ export function FreeRepliesCard() {
   return (
     <section
       id="free-replies"
-      className="scroll-mt-20 rounded-lg bg-white p-5 shadow-xs"
+      className="scroll-mt-20 rounded-lg border bg-white p-5 shadow-xs"
     >
       <h2 className="font-heading text-lg font-semibold">
         Free customer replies this month

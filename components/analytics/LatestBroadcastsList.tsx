@@ -29,7 +29,7 @@ export function LatestBroadcastsList({
   showSender?: boolean;
 }) {
   return (
-    <section className="rounded-lg bg-white p-5 shadow-xs">
+    <section className="rounded-lg border bg-white p-5 shadow-xs">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-heading text-lg font-semibold">
           Latest broadcasts

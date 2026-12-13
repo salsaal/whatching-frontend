@@ -21,17 +21,19 @@ interface VolumeRow {
   formatValue?: (value: number) => string;
 }
 
-function Sparkline({
+export function Sparkline({
   data,
   name,
-  formatValue
+  formatValue,
+  className = "h-8 w-20"
 }: {
   data: Array<{ date: string; value: number }>;
   name: string;
   formatValue?: (value: number) => string;
+  className?: string;
 }) {
   return (
-    <div className="h-8 w-20">
+    <div className={className}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={data}
@@ -72,7 +74,7 @@ export function VolumeSummaryCard({
   compared: string;
 }) {
   return (
-    <div className="rounded-lg bg-white p-5 shadow-xs">
+    <div className="rounded-lg border bg-white p-5 shadow-xs">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-heading text-lg font-semibold">Volume summary</h2>
         <span className="text-xs text-muted-foreground">vs. {compared}</span>

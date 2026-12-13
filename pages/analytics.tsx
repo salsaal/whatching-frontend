@@ -26,10 +26,7 @@ import type {
   DashboardAnalytics,
   RecentBroadcast
 } from "@/client-api/types/analytics.type";
-import {
-  NeedsAttention,
-  StatusLine
-} from "@/components/analytics/AnalyticsStatus";
+import { StatusStrip } from "@/components/analytics/AnalyticsStatus";
 import { BroadcastResultsCard } from "@/components/analytics/BroadcastResultsCard";
 import { CategorySpendCard } from "@/components/analytics/CategorySpendCard";
 import { ChartTooltip } from "@/components/analytics/ChartTooltip";
@@ -148,7 +145,9 @@ function AnalyticsPageContent() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-7xl space-y-5 sm:space-y-6">
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        {/* The period stays in reach while scrolling on wide screens;
+            phones keep the screen for the numbers. */}
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between lg:sticky lg:top-14 lg:z-10 lg:-mx-8 lg:-mt-6 lg:bg-[#f7faf8]/95 lg:px-8 lg:pt-6 lg:pb-3 lg:backdrop-blur">
           <div>
             <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
               Analytics
@@ -243,7 +242,7 @@ const isNotConnected = (dashboard: DashboardAnalytics) =>
 
 function NotConnectedCard() {
   return (
-    <section className="flex flex-col items-center rounded-lg bg-white p-8 text-center shadow-xs">
+    <section className="flex flex-col items-center rounded-lg border bg-white p-8 text-center shadow-xs">
       <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
         <Smartphone className="size-5" />
       </div>
@@ -289,7 +288,7 @@ function MetaHero({
   if (isError && !costs) {
     return (
       <>
-        <div className="flex flex-col gap-3 rounded-lg bg-white p-5 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-lg border bg-white p-5 text-sm shadow-xs sm:flex-row sm:items-center sm:justify-between">
           <p className="text-muted-foreground">
             WhatsApp&apos;s counts couldn&apos;t be loaded right now.
           </p>
@@ -455,24 +454,50 @@ function AnalyticsBody({
   const sentBySources = sources.reduce((sum, slice) => sum + slice.value, 0);
   const words = periodWords(dashboard.range);
 
+  const outbound = dashboard.messageActivity.map((row) => ({
+    date: row.date,
+    value: Number(row.outbound || 0)
+  }));
+  const inbound = dashboard.messageActivity.map((row) => ({
+    date: row.date,
+    value: Number(row.inbound || 0)
+  }));
+  const lines: Record<string, Array<{ date: string; value: number }>> = {
+    "Messages sent": outbound,
+    "People who messaged you": inbound,
+    "Messages received": inbound,
+    "Delivery rate": (dashboard.deliveryRateSeries || [])
+      .filter((row) => row.rate !== null)
+      .map((row) => ({ date: row.date, value: row.rate ?? 0 }))
+  };
+  const tiles = periodTiles(dashboard.cards, dashboard.trends).map((tile) => ({
+    ...tile,
+    sparkline: lines[tile.label]
+  }));
+
   return (
     <>
-      {hero}
-      <NeedsAttention items={attention} />
-      <StatusLine dashboard={dashboard} />
+      <StatusStrip dashboard={dashboard} attention={attention} />
 
-      <section aria-labelledby="this-period" className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-6">
-          <h2 id="this-period" className="font-heading text-xl font-semibold">
-            {words.title}
-          </h2>
-          <span className="text-xs text-muted-foreground">
-            {words.compared} · {formatTimezone(dashboard.range.timezone)}
-          </span>
-        </div>
+      <PageSection
+        id="this-period"
+        title={words.title}
+        aside={`${words.compared} · ${formatTimezone(dashboard.range.timezone)}`}
+      >
+        <PeriodTiles tiles={tiles} />
+      </PageSection>
 
-        <PeriodTiles tiles={periodTiles(dashboard.cards, dashboard.trends)} />
+      {hero && (
+        <PageSection
+          id="whatsapp-counts"
+          title="WhatsApp's counts"
+          aside="What WhatsApp counts for billing"
+        >
+          {hero}
+        </PageSection>
+      )}
 
+      <PageSection id="broadcasts" title="Broadcasts">
         <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
           <BroadcastResultsCard performance={dashboard.broadcastPerformance} />
           <LatestBroadcastsList
@@ -483,22 +508,26 @@ function AnalyticsBody({
             }
           />
         </div>
+      </PageSection>
 
-        {/* Servers before backend 087d4bb don't send it. */}
-        {dashboard.templateResults && (
+      {/* Servers before backend 087d4bb don't send it. */}
+      {dashboard.templateResults && (
+        <PageSection id="templates" title="Templates">
           <TemplateResultsCard
             rows={dashboard.templateResults}
             canTurnOnClicks={isOwnerOrAdmin}
           />
-        )}
+        </PageSection>
+      )}
 
+      <PageSection id="messages" title="Messages">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <section className="min-w-0 rounded-lg bg-white p-5 shadow-xs">
+          <section className="min-w-0 rounded-lg border bg-white p-5 shadow-xs">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="font-heading text-lg font-semibold">
+                <h3 className="font-heading text-lg font-semibold">
                   Messages each day
-                </h2>
+                </h3>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   Sent and received, every day of the period.
                 </p>
@@ -525,10 +554,43 @@ function AnalyticsBody({
             emptyMessage="No messages sent in this period."
           />
         </div>
+      </PageSection>
 
+      <PageSection id="contacts" title="Contacts">
         <NewContactsCard dashboard={dashboard} />
-      </section>
+      </PageSection>
     </>
+  );
+}
+
+/** A titled part of the page: Broadcasts, Templates, Messages, Contacts. */
+function PageSection({
+  id,
+  title,
+  aside,
+  children
+}: {
+  id: string;
+  title: string;
+  aside?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="scroll-mt-32 space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-2">
+        <h2
+          id={id}
+          className="flex items-center gap-2 font-heading text-lg font-semibold sm:text-xl"
+        >
+          <span className="h-5 w-1 rounded-full bg-primary" aria-hidden />
+          {title}
+        </h2>
+        {aside && (
+          <span className="text-xs text-muted-foreground">{aside}</span>
+        )}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -577,7 +639,7 @@ function MessageActivityChart({
           Received
         </span>
       </p>
-      <div className="mt-2 h-52 sm:h-72">
+      <div className="mt-2 h-44 sm:h-72">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={dashboard.messageActivity} barGap={1}>
             <CartesianGrid stroke={chartInk.grid} vertical={false} />
@@ -627,7 +689,7 @@ function NewContactsCard({ dashboard }: { dashboard: DashboardAnalytics }) {
     0
   );
   return (
-    <section className="rounded-lg bg-white p-5 shadow-xs">
+    <section className="rounded-lg border bg-white p-5 shadow-xs">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="font-heading text-lg font-semibold">New contacts</h2>
         <span className="text-sm text-muted-foreground">
@@ -640,7 +702,7 @@ function NewContactsCard({ dashboard }: { dashboard: DashboardAnalytics }) {
           No new contacts in this period.
         </div>
       ) : (
-        <div className="mt-4 h-44 sm:h-56">
+        <div className="mt-4 h-36 sm:h-56">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={dashboard.contactGrowth}>
               <CartesianGrid stroke={chartInk.grid} vertical={false} />

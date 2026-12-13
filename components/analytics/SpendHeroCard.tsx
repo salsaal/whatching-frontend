@@ -126,7 +126,7 @@ export function SpendHeroCard({
   }));
 
   return (
-    <div className="rounded-lg bg-white p-5 shadow-xs">
+    <div className="rounded-lg border bg-white p-5 shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <p className="text-sm text-muted-foreground">

@@ -28,7 +28,7 @@ export function CategorySpendCard({
   );
 
   return (
-    <div className="min-w-0 rounded-lg bg-white p-5 shadow-xs">
+    <div className="min-w-0 rounded-lg border bg-white p-5 shadow-xs">
       <h2 className="font-heading text-lg font-semibold">
         Message volume by category
       </h2>

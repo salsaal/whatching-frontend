@@ -21,7 +21,7 @@ export function PartToWholeCard({
   const total = data.reduce((sum, item) => sum + item.value, 0);
 
   return (
-    <div className="rounded-lg bg-white p-5 shadow-xs">
+    <div className="rounded-lg border bg-white p-5 shadow-xs">
       <h2 className="font-heading text-lg font-semibold">{title}</h2>
       {description && (
         <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>

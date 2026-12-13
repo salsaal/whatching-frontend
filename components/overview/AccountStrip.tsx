@@ -34,14 +34,16 @@ function StatCell({ stat }: { stat: AccountStat }) {
       : null;
   const content = (
     <>
-      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Icon className="size-4 shrink-0" />
+      <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <Icon className="size-3.5" />
+        </span>
         <span className="truncate">{stat.label}</span>
       </p>
       {stat.isLoading ? (
         <Skeleton className="mt-2 h-7 w-20 sm:h-8" />
       ) : (
-        <p className="mt-2 truncate font-heading text-xl font-semibold tabular-nums sm:text-2xl">
+        <p className="mt-3 truncate font-heading text-2xl font-semibold tabular-nums">
           {stat.value}
         </p>
       )}
@@ -63,12 +65,16 @@ function StatCell({ stat }: { stat: AccountStat }) {
       )}
     </>
   );
-  const className = "block min-w-0 bg-white p-4 sm:p-5";
+  const className =
+    "block min-w-0 rounded-lg border bg-white p-4 shadow-xs sm:p-5";
   return stat.href ? (
     <Link
       href={stat.href}
       title={stat.tooltip}
-      className={cn(className, "transition hover:bg-slate-50")}
+      className={cn(
+        className,
+        "transition hover:border-primary/40 hover:shadow-sm"
+      )}
     >
       {content}
     </Link>
@@ -80,8 +86,8 @@ function StatCell({ stat }: { stat: AccountStat }) {
 }
 
 /**
- * Account figures on Overview in one strip instead of a box each: contacts,
- * AI usage, the daily limit and ad campaigns.
+ * Account figures on Overview as tiles, the same cards as Analytics:
+ * contacts, AI usage, the daily limit and ad campaigns.
  */
 export function AccountStrip({
   stats,
@@ -91,11 +97,8 @@ export function AccountStrip({
   action?: { href: string; label: string };
 }) {
   return (
-    <section
-      aria-label="Your account"
-      className="overflow-hidden rounded-lg border bg-white shadow-xs"
-    >
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+    <section aria-label="Your account" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-muted-foreground">
           Your account
         </h2>
@@ -109,11 +112,10 @@ export function AccountStrip({
           </Link>
         )}
       </div>
-      {/* 1px gaps over a border-coloured background draw the dividers in
-          any layout; an odd last cell spans the row on small screens. */}
+      {/* Two by two on phones; an odd last tile spans the row there. */}
       <div
         className={cn(
-          "grid grid-cols-2 gap-px bg-border",
+          "grid grid-cols-2 gap-3 lg:gap-4",
           "[&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1",
           GRID_COLUMNS[stats.length] || "lg:grid-cols-4"
         )}

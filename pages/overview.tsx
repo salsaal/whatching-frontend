@@ -63,6 +63,7 @@ import {
   type AccountStat
 } from "@/components/overview/AccountStrip";
 import { InboxSummary } from "@/components/overview/InboxSummary";
+import { OverviewHeadline } from "@/components/overview/OverviewHeadline";
 import { TodayBookings } from "@/components/overview/TodayBookings";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -814,7 +815,14 @@ export default function OverviewPage() {
       <div className="mx-auto max-w-7xl space-y-6">
         <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h1 className="font-heading text-3xl font-semibold">Overview</h1>
+            {isMetaReady ? (
+              <OverviewHeadline
+                canSeeChats={can("conversations:view")}
+                canSeeBookings={can("contacts:view")}
+              />
+            ) : (
+              <h1 className="font-heading text-3xl font-semibold">Overview</h1>
+            )}
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <span
