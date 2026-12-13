@@ -25,6 +25,58 @@ const nextLine = (booking: Booking, timeZone: string, today?: string) =>
     .join(" · ");
 
 /**
+ * What one form's row says; pure for tests. Never "4 today" next to "none
+ * today" (owner, 13 Dec):
+ * - some still to come today: "4 bookings today" · "Next: 3 pm · Emma · Call";
+ * - today's all over: "No more bookings today" · "4 earlier today. Next: …";
+ * - none today: "2 bookings in the next 7 days" · "None today. Next: …".
+ * Cancelled bookings never count.
+ */
+export const bookingRowText = ({
+  todayCount,
+  nextToday,
+  upcomingCount,
+  nextUpcoming,
+  zone,
+  today
+}: {
+  todayCount: number;
+  nextToday: Booking | null;
+  upcomingCount: number;
+  nextUpcoming: Booking | null;
+  zone: string;
+  today: string;
+}): { count: number | null; label: string; line: string } => {
+  if (todayCount > 0 && nextToday) {
+    return {
+      count: todayCount,
+      label: todayCount === 1 ? "booking today" : "bookings today",
+      line: `Next: ${nextLine(nextToday, zone)}`
+    };
+  }
+  if (todayCount > 0) {
+    const earlier = `${formatCount(todayCount)} earlier today.`;
+    return {
+      count: null,
+      label: "No more bookings today",
+      line: nextUpcoming
+        ? `${earlier} Next: ${nextLine(nextUpcoming, zone, today)}`
+        : `${earlier} Nothing in the next 7 days.`
+    };
+  }
+  return {
+    count: upcomingCount,
+    label:
+      upcomingCount === 1
+        ? "booking in the next 7 days"
+        : "bookings in the next 7 days",
+    line: nextUpcoming
+      ? `None today. Next: ${nextLine(nextUpcoming, zone, today)}`
+      : "Nothing booked in the next 7 days."
+  };
+};
+
+/**
  * Today's bookings at the top of Overview, so reception sees the day in
  * one look and opens the form's bookings in one click. Hidden without a
  * published booking form (or on a plan without bookings).
@@ -53,22 +105,14 @@ export function TodayBookings() {
           const { count, next } = todaySummary(bookings, form.id);
           // A quiet day shows the week ahead instead of a bare zero.
           const upcoming = upcomingSummary(week, form.id);
-          const showWeek = count === 0;
-          const shownCount = showWeek ? upcoming.count : count;
-          const label = showWeek
-            ? upcoming.count === 1
-              ? "booking in the next 7 days"
-              : "bookings in the next 7 days"
-            : count === 1
-              ? "booking today"
-              : "bookings today";
-          const line = showWeek
-            ? upcoming.next
-              ? `None today. Next: ${nextLine(upcoming.next, zone, today)}`
-              : "Nothing booked in the next 7 days."
-            : next
-              ? `Next: ${nextLine(next, zone)}`
-              : "No more today.";
+          const row = bookingRowText({
+            todayCount: count,
+            nextToday: next,
+            upcomingCount: upcoming.count,
+            nextUpcoming: upcoming.next,
+            zone,
+            today
+          });
           return (
             <li key={form.id}>
               <Link
@@ -80,10 +124,18 @@ export function TodayBookings() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="font-heading text-2xl font-semibold tabular-nums">
-                      {formatCount(shownCount)}
-                    </span>
-                    <span className="text-sm font-medium">{label}</span>
+                    {row.count === null ? (
+                      <span className="font-heading text-lg font-semibold">
+                        {row.label}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-heading text-2xl font-semibold tabular-nums">
+                          {formatCount(row.count)}
+                        </span>
+                        <span className="text-sm font-medium">{row.label}</span>
+                      </>
+                    )}
                     {live.length > 1 && (
                       <span className="truncate text-sm text-muted-foreground">
                         {form.name}
@@ -91,7 +143,7 @@ export function TodayBookings() {
                     )}
                   </span>
                   <span className="block truncate text-sm text-muted-foreground">
-                    {line}
+                    {row.line}
                   </span>
                 </span>
                 <span className="hidden shrink-0 items-center gap-1 text-sm font-medium text-primary sm:inline-flex">
