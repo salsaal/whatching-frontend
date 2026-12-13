@@ -16,7 +16,7 @@ import {
   DialogTitle
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { starterOutline } from "@/lib/flowBuilder";
+import { newFlowName, starterOutline } from "@/lib/flowBuilder";
 import { cn } from "@/lib/utils";
 
 export const BOT_CANVAS_STARTERS_KEY = ["bot-canvas-starters"];
@@ -35,9 +35,12 @@ const orderOf = (starter: BotCanvasStarter) => {
 export function NewFlowDialog({
   open,
   onOpenChange,
-  onCreated
+  onCreated,
+  takenNames = []
 }: {
   open: boolean;
+  /** The flows' names now, so the new one gets a name of its own. */
+  takenNames?: string[];
   onOpenChange: (open: boolean) => void;
   onCreated: (canvasId: string) => void | Promise<void>;
 }) {
@@ -60,7 +63,7 @@ export function NewFlowDialog({
   );
   const choose = (starter: BotCanvasStarter) => {
     setChosenId(starter.id);
-    create.mutate({ starter });
+    create.mutate({ starter, name: newFlowName(starter.id, takenNames) });
   };
 
   return (

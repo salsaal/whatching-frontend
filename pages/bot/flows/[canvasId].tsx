@@ -4117,7 +4117,7 @@ function PropertiesPanel({
                     value={String(content.headerText || "")}
                     disabled={readOnly}
                     maxLength={HEADER_FOOTER_MAX}
-                    placeholder="Choose Shipping Option"
+                    placeholder="e.g. Welcome"
                     data-issue-field="content.headerText"
                     onChange={(event) =>
                       updateContent({ headerText: event.target.value })

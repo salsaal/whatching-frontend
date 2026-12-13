@@ -440,6 +440,7 @@ function FlowsPageContent() {
         open={isNewFlowOpen}
         onOpenChange={setIsNewFlowOpen}
         onCreated={openFlow}
+        takenNames={canvases.map((canvas) => canvas.name)}
       />
     </>
   );

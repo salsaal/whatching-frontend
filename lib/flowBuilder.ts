@@ -1115,3 +1115,18 @@ export const starterOutline = (starter: {
     .filter(Boolean);
   return { first: first.name?.trim() || "First message", options };
 };
+
+/**
+ * A new flow's name: "Starter template" or "New flow", then " 2", " 3" when
+ * that is taken, so the list and number dropdowns never show two alike.
+ */
+export const newFlowName = (starterId: string, takenNames: string[]) => {
+  const base = starterId === "starter" ? "Starter template" : "New flow";
+  const taken = new Set(
+    takenNames.map((name) => flowDisplayName(name).toLowerCase())
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  let number = 2;
+  while (taken.has(`${base} ${number}`.toLowerCase())) number += 1;
+  return `${base} ${number}`;
+};

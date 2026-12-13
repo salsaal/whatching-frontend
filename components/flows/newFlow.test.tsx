@@ -20,6 +20,7 @@ import {
   THEN_BLOCK_TYPES,
   THEN_ID,
   isUnnamedFlow,
+  newFlowName,
   starterOutline
 } from "@/lib/flowBuilder";
 
@@ -148,7 +149,8 @@ describe("New flow picker", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Blank/ }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("canvas_1"));
     expect(api.createBotCanvasFromStarter.mock.calls[0][0]).toEqual({
-      starter: blank
+      starter: blank,
+      name: "New flow"
     });
   });
 
@@ -225,5 +227,16 @@ describe("Then on a message block", () => {
         (action) => action.actionId === THEN_ID
       )
     ).toBe(false);
+  });
+});
+
+describe("a new flow's name", () => {
+  it("is the choice's name, numbered when taken", () => {
+    expect(newFlowName("starter", ["Main flow"])).toBe("Starter template");
+    expect(newFlowName("blank", [])).toBe("New flow");
+    expect(
+      newFlowName("starter", ["Starter template", "starter template 2"])
+    ).toBe("Starter template 3");
+    expect(newFlowName("blank", ["New flow"])).toBe("New flow 2");
   });
 });

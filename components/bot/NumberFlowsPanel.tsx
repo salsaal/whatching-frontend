@@ -173,9 +173,13 @@ export function NumberFlowsPanel() {
     meta: { showToast: false },
     onSuccess: async () => {
       toast.success("Flow updated.");
-      await queryClient.invalidateQueries({
-        queryKey: ["whatsapp-phone-numbers", orgId]
-      });
+      // The flows list's Live on / Not live pills come with the flows.
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["whatsapp-phone-numbers", orgId]
+        }),
+        queryClient.invalidateQueries({ queryKey: ["bot-canvases", orgId] })
+      ]);
     },
     onError: handleError
   });
