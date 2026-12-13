@@ -16,15 +16,19 @@ const toneClasses: Record<FlowStatusTone, { pill: string; dot: string }> = {
 export function FlowStatusPill({
   tone,
   label,
+  title,
   className
 }: {
   tone: FlowStatusTone;
   label: string;
+  /** Shown on hover, e.g. every number it's live on. */
+  title?: string;
   className?: string;
 }) {
   const classes = toneClasses[tone];
   return (
     <span
+      title={title}
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
         classes.pill,

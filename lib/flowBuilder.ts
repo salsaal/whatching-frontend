@@ -935,6 +935,29 @@ export const FLOW_STATE_LABELS: Record<FlowState, string> = {
   active: "Active"
 };
 
+/**
+ * The flows list pill: "Live on +1 555-180-4104" or "Not live" (or Paused
+ * while the bot is off). Several numbers read "Live on 2 numbers".
+ */
+export const getListFlowPill = ({
+  botEnabled,
+  liveNumbers
+}: {
+  botEnabled: boolean;
+  liveNumbers: string[];
+}): { tone: FlowState; label: string; title?: string } => {
+  if (!botEnabled) return { tone: "paused", label: "Paused" };
+  if (!liveNumbers.length) return { tone: "draft", label: "Not live" };
+  return {
+    tone: "active",
+    label:
+      liveNumbers.length === 1
+        ? `Live on ${liveNumbers[0]}`
+        : `Live on ${liveNumbers.length} numbers`,
+    title: liveNumbers.join(", ")
+  };
+};
+
 /** amber marks pending changes on an active flow. */
 export type FlowStatusTone = FlowState | "pending";
 

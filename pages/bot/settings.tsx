@@ -8,11 +8,7 @@ import {
   BUILT_IN_OPT_OUT_KEYWORDS,
   KeywordsSection
 } from "@/components/bot/KeywordsSection";
-import {
-  dependentPillState,
-  MasterSwitchCard,
-  StatusPill
-} from "@/components/bot/MasterSwitchCard";
+import { MasterSwitchCard } from "@/components/bot/MasterSwitchCard";
 import { HandoffMessageField } from "@/components/bot/HandoffMessageField";
 import { SettingRow } from "@/components/bot/SettingRow";
 import { SpamProtectionPresets } from "@/components/bot/SpamProtectionPresets";
@@ -41,7 +37,6 @@ function BotSettingsTab() {
   }
 
   const isBotOn = Boolean(settings.isBotEnabled);
-  const dependentState = (isOn: boolean) => dependentPillState(isBotOn, isOn);
 
   return (
     <div className="space-y-4">
@@ -56,19 +51,6 @@ function BotSettingsTab() {
         disabled={controlsDisabled}
         onChange={(next) => updateSettings({ isBotEnabled: next })}
       />
-
-      <div className="flex flex-wrap gap-2">
-        <StatusPill label="Bot" state={isBotOn ? "on" : "off"} />
-        <StatusPill
-          label="AI replies"
-          state={dependentState(Boolean(settings.isAiEnabled))}
-          href="/bot/ai"
-        />
-        <StatusPill
-          label="Spam protection"
-          state={dependentState(Boolean(settings.spamProtectionEnabled))}
-        />
-      </div>
 
       {!planAllowed && (
         <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">

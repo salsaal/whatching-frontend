@@ -53,11 +53,7 @@ import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
 import { useBotSettings } from "@/hooks/useBotSettings";
 import { isPublishedCanvas, useLiveFlows } from "@/hooks/useLiveFlows";
 import { NewFlowDialog } from "@/components/flows/NewFlowDialog";
-import {
-  FLOW_STATE_LABELS,
-  flowDisplayName,
-  getFlowState
-} from "@/lib/flowBuilder";
+import { flowDisplayName, getListFlowPill } from "@/lib/flowBuilder";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { formatWhen } from "@/lib/displayFormat";
 import BotLayout from "@/components/bot/BotLayout";
@@ -229,11 +225,19 @@ function FlowsPageContent() {
                 .map(
                   (number) => number.displayPhoneNumber || number.phoneNumberId
                 );
-              // Same rules as the status pill in the flow editor.
-              const flowState = getFlowState({
+              // The server's live rule (the editor's); older servers: the
+              // numbers it answers on once published.
+              const liveNumbers = canvas.liveOnNumbers
+                ? canvas.liveOnNumbers.map(
+                    (number) =>
+                      number.displayPhoneNumber || number.verifiedName || ""
+                  )
+                : hasPublishedVersion
+                  ? answeringOn
+                  : [];
+              const pill = getListFlowPill({
                 botEnabled: botSettings?.isBotEnabled ?? true,
-                applied: hasPublishedVersion,
-                numberCount: answeringOn.length
+                liveNumbers: liveNumbers.filter(Boolean)
               });
               const isNewNumbersFlow =
                 defaultCanvas?._id === canvas._id && numbers.length >= 2;
@@ -267,32 +271,19 @@ function FlowsPageContent() {
                           Updated {formatDate(canvas.updatedAt)}
                         </p>
                         <FlowStatusPill
-                          tone={flowState}
-                          label={FLOW_STATE_LABELS[flowState]}
+                          tone={pill.tone}
+                          label={pill.label}
+                          title={pill.title}
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1 text-sm">
-                      <p>
-                        <span className="text-muted-foreground">
-                          Answering on:{" "}
-                        </span>
-                        {answeringOn.length ? (
-                          <span className="font-medium text-emerald-700">
-                            {answeringOn.join(", ")}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">
-                            No number
-                          </span>
-                        )}
-                        {isNewNumbersFlow && (
-                          <span className="ml-2 inline-flex rounded-full bg-muted px-2 py-0.5 align-middle text-xs text-muted-foreground">
-                            New numbers
-                          </span>
-                        )}
-                      </p>
+                      {isNewNumbersFlow && (
+                        <p className="text-muted-foreground">
+                          New numbers start with this flow
+                        </p>
+                      )}
                       {!hasPublishedVersion && (
                         <p className="text-xs text-muted-foreground">
                           Open it and click Activate to start using it

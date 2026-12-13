@@ -109,6 +109,16 @@ export interface BotCanvasRecord {
   latestDraftVersionId?: string;
   latestPublishedVersionId?: string;
   activePublishedVersionId?: string;
+  /** The flow every number uses unless it has its own (list only). */
+  isMainFlow?: boolean;
+  /** Published at least once (list only). */
+  hasLiveVersion?: boolean;
+  /** Where it answers now, by the editor's live rule (list only). */
+  liveOnNumbers?: Array<{
+    _id: string;
+    displayPhoneNumber?: string;
+    verifiedName?: string;
+  }>;
   createdAt?: string;
   updatedAt?: string;
 }

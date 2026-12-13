@@ -3,8 +3,8 @@ import Link from "next/link";
 import { ReactNode } from "react";
 
 import { PermissionGate } from "@/components/common/NoAccess";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AppLayout from "@/layouts/AppLayout";
+import { cn } from "@/lib/utils";
 
 export type BotTab = "settings" | "flows" | "ai";
 
@@ -28,36 +28,42 @@ export default function BotLayout({
     <PermissionGate permission="flows:manage" feature="the Bot">
       <AppLayout>
         <div className="mx-auto max-w-7xl space-y-4">
-          <section className="rounded-lg bg-white p-4 shadow-xs">
-            <div className="flex items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-sm bg-primary/10 text-primary">
-                <Bot className="size-5" />
-              </div>
-              <div className="min-w-0">
-                <h1 className="font-heading text-xl font-semibold">Bot</h1>
-                <p className="text-sm text-muted-foreground">
-                  Flows, AI replies and automation settings for WhatsApp
-                </p>
-              </div>
+          {/* A plain title and tab bar, like a form's page: no card. */}
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <Bot className="size-5" />
             </div>
-            <Tabs value={activeTab} className="mt-4">
-              {/* Scrolls sideways on narrow screens rather than wrapping. */}
-              <div className="-mx-4 overflow-x-auto px-4">
-                <TabsList>
-                  {tabs.map((tab) => (
-                    <TabsTrigger
-                      key={tab.value}
-                      value={tab.value}
-                      className="min-w-28 shrink-0 px-4"
-                      asChild
-                    >
-                      <Link href={tab.href}>{tab.label}</Link>
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </div>
-            </Tabs>
-          </section>
+            <div className="min-w-0">
+              <h1 className="font-heading text-2xl font-semibold">Bot</h1>
+              <p className="text-sm text-muted-foreground">
+                Flows, AI replies and automation settings for WhatsApp
+              </p>
+            </div>
+          </div>
+          {/* Real links, so back and refresh keep the tab. Scrolls sideways
+            on narrow screens rather than wrapping. */}
+          <nav
+            aria-label="Bot"
+            className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+          >
+            <div className="flex min-w-max gap-1 border-b text-sm font-medium">
+              {tabs.map((tab) => (
+                <Link
+                  key={tab.value}
+                  href={tab.href}
+                  aria-current={tab.value === activeTab ? "page" : undefined}
+                  className={cn(
+                    "-mb-px border-b-2 px-3 py-2",
+                    tab.value === activeTab
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {tab.label}
+                </Link>
+              ))}
+            </div>
+          </nav>
           {children}
         </div>
       </AppLayout>

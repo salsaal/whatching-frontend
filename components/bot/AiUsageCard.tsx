@@ -85,6 +85,14 @@ export function AiUsageCard() {
               value={usage.remaining}
               className="font-heading text-3xl font-semibold"
             />
+            {/* With a top-up, say what the total is made of, so it doesn't
+              read as more than the plan allows. */}
+            {usage.topUpRemaining > 0 && (
+              <p className="text-xs font-medium text-foreground">
+                {formatTokenCount(usage.includedRemaining)} plan +{" "}
+                {formatTokenCount(usage.topUpRemaining)} top-up
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               Resets {formatDate(usage.cycleResetsAt)}
               {resetsIn !== null &&

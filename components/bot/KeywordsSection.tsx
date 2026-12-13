@@ -318,7 +318,7 @@ export function KeywordsSection({
           <KeywordList
             title="Opt-out keywords"
             description="Stop broadcasts to the contact who sends one."
-            example="BAND KARO, NAHI CHAHIYE"
+            example="NO MORE, DON'T MESSAGE ME"
             extrasLabel="Additional opt-out words"
             list={optOut}
             readOnly={readOnly}
@@ -338,7 +338,7 @@ export function KeywordsSection({
           <KeywordList
             title="Opt-in keywords"
             description="Resume broadcasts for a contact who opted out."
-            example="HAAN, CHALU KARO"
+            example="YES PLEASE, RESUME"
             extrasLabel="Additional opt-in words"
             list={optIn}
             readOnly={readOnly}
