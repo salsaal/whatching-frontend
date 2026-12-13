@@ -231,8 +231,9 @@ export function ShopifyHome({
           <StoreCheckNote result={checkResult} className="border-t px-5 py-3" />
         )}
         <p className="border-t px-5 py-3 text-xs text-muted-foreground">
-          WhatsApp (Meta) charges for each order message delivered. Meta bills
-          you directly; Whatching doesn&apos;t add a charge.
+          WhatsApp charges a small fee for each order message delivered;
+          it&apos;s billed to your WhatsApp account. Whatching doesn&apos;t add
+          a charge.
         </p>
       </section>
 

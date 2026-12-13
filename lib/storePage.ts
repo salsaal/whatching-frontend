@@ -149,34 +149,84 @@ export const orderMessageWhen = (
     ? "Sent when you mark the order fulfilled in Shopify."
     : ORDER_MESSAGE_WHEN[kind];
 
+/**
+ * What a message really does: on only when it's switched on AND has a
+ * template; the server skips one without (no_template_chosen). Paused: on,
+ * but store messages aren't going out (add-on off, or the store can't be
+ * reached).
+ */
+export type JourneyState = "on" | "off" | "needs_template" | "paused";
+
+export const JOURNEY_STATE_LABEL: Record<JourneyState, string> = {
+  on: "On",
+  off: "Off",
+  needs_template: "Choose a template",
+  paused: "Paused"
+};
+
 export interface JourneyRow {
   key: string;
   title: string;
   when: string;
+  /** Switched on and has a template. */
   on: boolean;
+  state: JourneyState;
 }
+
+/** A message is switched on but has no template to send with. */
+export const needsTemplate = (entry: {
+  enabled?: boolean | null;
+  templateName?: string | null;
+}) => entry.enabled !== false && !entry.templateName;
 
 /** "What your customers receive": the fixed messages, then extra statuses. */
 export const storeJourney = (
   connection: StoreConnection,
-  statusName: (slug: string) => string = humanizeStatus
+  statusName: (slug: string) => string = humanizeStatus,
+  options: { paused?: boolean } = {}
 ): JourneyRow[] => {
+  const stateOf = (entry: {
+    enabled?: boolean | null;
+    templateName?: string | null;
+  }): JourneyState =>
+    entry.enabled === false
+      ? "off"
+      : !entry.templateName
+        ? "needs_template"
+        : options.paused
+          ? "paused"
+          : "on";
+  const row = (
+    base: Omit<JourneyRow, "on" | "state">,
+    entry: { enabled?: boolean | null; templateName?: string | null }
+  ): JourneyRow => {
+    const state = stateOf(entry);
+    return { ...base, state, on: state === "on" || state === "paused" };
+  };
   const messages = connection.settings?.messages || {};
   const shippedLabel = statusName(
     connection.settings?.shippedStatuses?.[0] || "completed"
   );
-  const fixed = STORE_MESSAGE_KINDS.map((kind) => ({
-    key: kind,
-    title: storePageFixedTitle(kind, connection.platform),
-    when: overviewWhen(kind, shippedLabel, connection.platform),
-    on: messages[kind]?.enabled !== false
-  }));
-  const extra = (connection.settings?.customStatusRules || []).map((rule) => ({
-    key: `status_${rule.status}`,
-    title: customRuleLabel(rule),
-    when: `When the order moves to ${customRuleLabel(rule)}`,
-    on: rule.enabled !== false
-  }));
+  const fixed = STORE_MESSAGE_KINDS.map((kind) =>
+    row(
+      {
+        key: kind,
+        title: storePageFixedTitle(kind, connection.platform),
+        when: overviewWhen(kind, shippedLabel, connection.platform)
+      },
+      messages[kind] || {}
+    )
+  );
+  const extra = (connection.settings?.customStatusRules || []).map((rule) =>
+    row(
+      {
+        key: `status_${rule.status}`,
+        title: customRuleLabel(rule),
+        when: `When the order moves to ${customRuleLabel(rule)}`
+      },
+      rule
+    )
+  );
   return [...fixed, ...extra];
 };
 
@@ -277,7 +327,7 @@ const KEY_BY_LABEL: Record<string, SampleKey> = {
 };
 
 /**
- * What fills each {{n}} in a preview: "Zaki", order 1042, the store's name,
+ * What fills each {{n}} in a preview: "Emma", order 1042, the store's name,
  * ₹499.00 (or a cart of "Test Mug" for ₹299.00), and the status label.
  * Keyed "1", "2"… for WhatsAppPreview.
  */
@@ -287,7 +337,7 @@ export const storePreviewValues = (
   context: { storeName: string; currency?: string; statusLabel?: string }
 ): Record<string, string> => {
   const samples: Record<SampleKey, string> = {
-    firstName: "Zaki",
+    firstName: "Emma",
     orderNumber: "1042",
     storeName: context.storeName,
     orderTotal: formatOrderTotal("499.00", context.currency || "INR"),
@@ -480,9 +530,9 @@ export const storeSetupSteps = ({
   const anyInReview = on.some((entry) => state(entry) === "review");
   steps.push({
     id: "templates",
-    label: "Message templates approved",
+    label: "Messages ready to send",
     note: on.length
-      ? `${formatCount(approved)} of ${formatCount(on.length)} approved by WhatsApp`
+      ? `${formatCount(approved)} of ${formatCount(on.length)} have an approved template`
       : "No messages are turned on",
     done: on.length > 0 && approved === on.length,
     action: fixedNeedTemplate ? "templates" : undefined,

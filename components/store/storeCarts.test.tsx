@@ -463,7 +463,10 @@ describe("Cart reminders on the Store page", () => {
     ).toBeTruthy();
 
     fireEvent.change(second, { target: { value: "8" } });
-    fireEvent.click(screen.getByRole("switch", { name: "Send reminder 3" }));
+    // No template yet: the switch reads off and waits for one.
+    const third = screen.getByRole("switch", { name: "Send reminder 3" });
+    expect(third.getAttribute("aria-checked")).toBe("false");
+    expect((third as HTMLButtonElement).disabled).toBe(true);
     expect((save as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText("You have unsaved changes")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
@@ -487,7 +490,7 @@ describe("Cart reminders on the Store page", () => {
                 templateLanguage: null
               },
               {
-                enabled: false,
+                enabled: true,
                 delayMinutes: 1440,
                 templateName: null,
                 templateLanguage: null

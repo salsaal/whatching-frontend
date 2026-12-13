@@ -219,7 +219,11 @@ export function ConnectedStore({
     StoreCheckResponse["data"] | null
   >(null);
 
-  const { data: templatesData } = useQuery({
+  const {
+    data: templatesData,
+    isError: templatesFailed,
+    refetch: refetchTemplates
+  } = useQuery({
     queryKey: ["templates", organizationId],
     queryFn: () => getAllTemplates(),
     enabled: Boolean(organizationId)
@@ -302,15 +306,66 @@ export function ConnectedStore({
   const tab: StoreTab =
     view.tab === "carts" && !showPlugin ? "overview" : view.tab;
   const openTab = (next: StoreTab) => setView({ tab: next });
+  const needsAttention = connection.status === "needs_attention";
+  const attentionText =
+    connection.attention?.message ||
+    "Whatching can't reach your store right now.";
+  const fixButton =
+    canManage &&
+    (isShopify ? (
+      <Button asChild variant="outline" className="shrink-0 bg-white">
+        <a href={shopifyAppUrl(connection)} target="_blank" rel="noreferrer">
+          Open in Shopify
+          <ExternalLink className="size-4" />
+        </a>
+      </Button>
+    ) : (
+      <Button
+        variant="outline"
+        className="shrink-0 bg-white"
+        onClick={() => setEndAction("reconnect")}
+      >
+        Reconnect
+      </Button>
+    ));
 
   return (
     <div className="space-y-4">
+      {/* One banner: the add-on first; an unreachable store joins it as a
+          second line instead of stacking another warning. */}
       {!enabledForPlan && (
         <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
-          <p className="flex gap-2">
+          <div className="flex gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            Store messages are paused: the Store add-on is off.
-          </p>
+            <div>
+              <p>Store messages are paused: the Store add-on is off.</p>
+              {needsAttention && (
+                <p className="mt-1 text-amber-800">
+                  Also: {attentionText}
+                  {canManage && " "}
+                  {canManage &&
+                    (isShopify ? (
+                      <a
+                        href={shopifyAppUrl(connection)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Open in Shopify
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        className="cursor-pointer font-medium text-primary hover:underline"
+                        onClick={() => setEndAction("reconnect")}
+                      >
+                        Reconnect
+                      </button>
+                    ))}
+                </p>
+              )}
+            </div>
+          </div>
           <StoreAddonButton className="shrink-0" showSummary={false} />
         </div>
       )}
@@ -407,35 +462,31 @@ export function ConnectedStore({
           </p>
         )}
 
-        {connection.status === "needs_attention" && (
+        {needsAttention && enabledForPlan && (
           <div className="flex flex-col gap-3 border-t border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <p className="flex gap-2">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              {connection.attention?.message ||
-                "Whatching can't reach your store right now."}
+              {attentionText}
             </p>
-            {canManage &&
-              (isShopify ? (
-                <Button asChild variant="outline" className="shrink-0 bg-white">
-                  <a
-                    href={shopifyAppUrl(connection)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open in Shopify
-                    <ExternalLink className="size-4" />
-                  </a>
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  className="shrink-0 bg-white"
-                  onClick={() => setEndAction("reconnect")}
-                >
-                  Reconnect
-                </Button>
-              ))}
+            {fixButton}
           </div>
+        )}
+
+        {templatesFailed && !templatesData && (
+          <p
+            className="flex flex-wrap items-center gap-x-2 border-t border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:px-5"
+            role="alert"
+          >
+            Your WhatsApp templates couldn&apos;t be loaded, so messages may
+            look like they have none.
+            <button
+              type="button"
+              className="cursor-pointer font-medium text-primary hover:underline"
+              onClick={() => refetchTemplates()}
+            >
+              Try again
+            </button>
+          </p>
         )}
 
         {checkResult && (
@@ -482,6 +533,7 @@ export function ConnectedStore({
             numbers={numbers}
             canManage={canManage}
             showCarts={showPlugin}
+            paused={!enabledForPlan || needsAttention}
             onOpenTab={openTab}
             onCreateTemplates={() => setIsTemplatesOpen(true)}
           />
@@ -495,6 +547,7 @@ export function ConnectedStore({
             templatesLoaded={templatesLoaded}
             statuses={statuses}
             statusesError={statusesError}
+            onRetryStatuses={() => statusesQuery.refetch()}
             currency={currency}
             canManage={canManage}
             onOpenTemplates={() => setIsTemplatesOpen(true)}

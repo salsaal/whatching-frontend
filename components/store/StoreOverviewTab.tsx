@@ -24,7 +24,11 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import type { StoreTab } from "@/lib/storePage";
-import { storeJourney, storeSetupSteps } from "@/lib/storePage";
+import {
+  JOURNEY_STATE_LABEL,
+  storeJourney,
+  storeSetupSteps
+} from "@/lib/storePage";
 import { formatPhoneNumber } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
 
@@ -109,6 +113,7 @@ export function StoreOverviewTab({
   numbers,
   canManage,
   showCarts,
+  paused = false,
   onOpenTab,
   onCreateTemplates
 }: {
@@ -119,11 +124,13 @@ export function StoreOverviewTab({
   numbers: WhatsAppPhoneNumber[];
   canManage: boolean;
   showCarts: boolean;
+  /** Store messages aren't going out: add-on off, or the store unreachable. */
+  paused?: boolean;
   onOpenTab: (tab: StoreTab) => void;
   onCreateTemplates: () => void;
 }) {
   const [isSenderOpen, setIsSenderOpen] = useState(false);
-  const journey = storeJourney(connection, statusName);
+  const journey = storeJourney(connection, statusName, { paused });
   const senderId = connection.settings?.senderPhoneNumberId;
   const sender = numbers.find((number) => number.phoneNumberId === senderId);
   const steps = storeSetupSteps({
@@ -192,12 +199,14 @@ export function StoreOverviewTab({
                   <span
                     className={cn(
                       "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                      row.on
+                      row.state === "on"
                         ? "bg-emerald-50 text-emerald-700"
-                        : "bg-slate-100 text-slate-500"
+                        : row.state === "off"
+                          ? "bg-slate-100 text-slate-500"
+                          : "bg-amber-50 text-amber-800"
                     )}
                   >
-                    {row.on ? "On" : "Off"}
+                    {JOURNEY_STATE_LABEL[row.state]}
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition group-hover:translate-x-0.5 group-hover:text-primary" />
                 </button>
@@ -290,8 +299,8 @@ export function StoreOverviewTab({
         <p className="flex gap-2 px-1 text-xs leading-relaxed text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" />
           {connection.platform !== "shopify"
-            ? "WhatsApp (Meta) charges for each order message and cart reminder delivered, and bills you directly. Whatching doesn't add a charge."
-            : "WhatsApp (Meta) charges for each order message delivered, and bills you directly. Whatching doesn't add a charge."}
+            ? "WhatsApp charges a small fee for each order message and cart reminder delivered; it's billed to your WhatsApp account. Whatching doesn't add a charge."
+            : "WhatsApp charges a small fee for each order message delivered; it's billed to your WhatsApp account. Whatching doesn't add a charge."}
         </p>
       </aside>
 

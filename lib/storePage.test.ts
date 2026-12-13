@@ -180,16 +180,32 @@ describe("Overview", () => {
     const rows = storeJourney(connection(), (slug) =>
       slug === "shipped" ? "Shipped" : slug
     );
-    expect(rows.map((row) => [row.title, row.when, row.on])).toEqual([
-      ["Order confirmed", "When a paid order is placed", true],
+    expect(rows.map((row) => [row.title, row.when, row.state])).toEqual([
+      ["Order confirmed", "When a paid order is placed", "on"],
       [
         "Cash on delivery check",
         "Instead of “Order confirmed” for cash-on-delivery orders, with Confirm and Cancel buttons",
-        true
+        "on"
       ],
-      ["Order completed", "When the order is marked Shipped", false],
-      ["Order cancelled", "When the order is cancelled in your store", true],
-      ["Out for delivery", "When the order moves to Out for delivery", true]
+      ["Order completed", "When the order is marked Shipped", "off"],
+      // Switched on, but with no template nothing goes out.
+      [
+        "Order cancelled",
+        "When the order is cancelled in your store",
+        "needs_template"
+      ],
+      ["Out for delivery", "When the order moves to Out for delivery", "on"]
+    ]);
+  });
+
+  it("shows messages with a template as paused while store messages are", () => {
+    const rows = storeJourney(connection(), undefined, { paused: true });
+    expect(rows.map((row) => row.state)).toEqual([
+      "paused",
+      "paused",
+      "off",
+      "needs_template",
+      "paused"
     ]);
   });
 
@@ -210,9 +226,9 @@ describe("Overview", () => {
       },
       {
         id: "templates",
-        label: "Message templates approved",
+        label: "Messages ready to send",
         // On: confirmed (approved), COD (in review), cancelled (none), Out for delivery (approved).
-        note: "2 of 4 approved by WhatsApp",
+        note: "2 of 4 have an approved template",
         done: false,
         action: "templates"
       },
@@ -263,7 +279,7 @@ describe("Overview", () => {
       steps.map((step) => [step.id, step.note, step.done, step.action])
     ).toEqual([
       ["store", "We can't reach your store.", false, undefined],
-      ["templates", "0 of 1 approved by WhatsApp", false, undefined],
+      ["templates", "0 of 1 have an approved template", false, undefined],
       ["carts", "Install and link the plugin to turn them on", false, "plugin"]
     ]);
     expect(steps[1].hint).toBe(
@@ -302,7 +318,7 @@ describe("Overview", () => {
       showCarts: false
     });
     expect(templatesStep).toMatchObject({
-      note: "1 of 2 approved by WhatsApp",
+      note: "1 of 2 have an approved template",
       action: undefined,
       hint: "Choose an approved template for each message in Order messages."
     });
@@ -349,7 +365,7 @@ describe("templates on the Store page", () => {
         [{ variable: "{{1}}", label: "Customer’s first name" }],
         { storeName: "Heap Brick", currency: "INR" }
       )
-    ).toEqual({ "1": "Zaki", "2": "1042", "3": "Heap Brick", "4": "₹499.00" });
+    ).toEqual({ "1": "Emma", "2": "1042", "3": "Heap Brick", "4": "₹499.00" });
     expect(
       storePreviewValues("status_packed", undefined, {
         storeName: "Heap Brick",
@@ -362,7 +378,7 @@ describe("templates on the Store page", () => {
         currency: "USD"
       })
     ).toEqual({
-      "1": "Zaki",
+      "1": "Emma",
       "2": "Test Mug",
       "3": "Heap Brick",
       "4": "$299.00"

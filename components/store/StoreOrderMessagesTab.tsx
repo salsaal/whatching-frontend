@@ -91,6 +91,10 @@ export function StoreMessageCard({
   const pill = templatesLoaded
     ? storeTemplatePill(templateName, templateLanguage, templates.allTemplates)
     : null;
+  // Without a template nothing is sent (the server skips it), so the
+  // switch only reads "on" once one is chosen.
+  const hasTemplate = Boolean(templateName);
+  const isOn = enabled && hasTemplate;
   const template =
     templateName && !pill?.missing
       ? templates.allTemplates.find(
@@ -108,7 +112,7 @@ export function StoreMessageCard({
               <span
                 className={cn(
                   "flex size-9 shrink-0 items-center justify-center rounded-lg",
-                  enabled
+                  isOn
                     ? "bg-primary/10 text-primary"
                     : "bg-muted text-muted-foreground"
                 )}
@@ -122,14 +126,19 @@ export function StoreMessageCard({
           <div className="flex shrink-0 items-center gap-1">
             {headerAction}
             <Switch
-              checked={enabled}
-              disabled={disabled}
+              checked={isOn}
+              disabled={disabled || !hasTemplate}
               aria-label={switchLabel}
               onCheckedChange={onToggle}
             />
           </div>
         </div>
         {when && <p className="text-sm text-muted-foreground">{when}</p>}
+        {!hasTemplate && (
+          <p className="text-sm text-amber-800">
+            Off until you choose a template.
+          </p>
+        )}
         {extra}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
           {pill && (
@@ -170,9 +179,10 @@ export function StoreMessageCard({
         <StorePreview
           components={template?.components}
           values={preview}
-          className={cn(!enabled && "opacity-50 grayscale")}
+          className={cn(!isOn && hasTemplate && "opacity-50 grayscale")}
         />
-        {!enabled && (
+        {/* Without a template the preview already says to choose one. */}
+        {hasTemplate && !enabled && (
           <span className="absolute top-3 right-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-medium text-muted-foreground shadow-xs">
             Off: not sent
           </span>
@@ -241,7 +251,9 @@ function FixedMessageCard({
           messages: {
             [kind]: {
               templateName: choice?.name || null,
-              templateLanguage: choice?.language || null
+              templateLanguage: choice?.language || null,
+              // Choosing the first template turns the message on.
+              ...(choice && !setting.templateName ? { enabled: true } : {})
             }
           }
         })
@@ -332,7 +344,8 @@ function ExtraStatusCards({
             onTemplateChange={(choice) =>
               change(rule, {
                 templateName: choice?.name || null,
-                templateLanguage: choice?.language || null
+                templateLanguage: choice?.language || null,
+                ...(choice && !rule.templateName ? { enabled: true } : {})
               })
             }
             preview={storePreviewValues(`status_${rule.status}`, variables, {
@@ -353,11 +366,13 @@ function AddStatusCard({
   connection,
   statuses,
   statusesError,
+  onRetryStatuses,
   canManage
 }: {
   connection: StoreConnection;
   statuses: StoreOrderStatus[];
   statusesError?: string | null;
+  onRetryStatuses?: () => void;
   canManage: boolean;
 }) {
   const { save } = useStoreSettings(connection.id);
@@ -424,9 +439,11 @@ function AddStatusCard({
               <Plus className="size-4" />
               <SelectValue
                 placeholder={
-                  addable.length
-                    ? "Add status message"
-                    : "No other statuses to add"
+                  statusesError
+                    ? "Can't load statuses"
+                    : addable.length
+                      ? "Add status message"
+                      : "No other statuses to add"
                 }
               />
             </SelectTrigger>
@@ -440,9 +457,30 @@ function AddStatusCard({
           </Select>
         )}
       </div>
-      {(error || statusesError) && (
-        <p className="mt-2 text-sm text-muted-foreground" role="alert">
-          {error || statusesError}
+      {error && (
+        <p className="mt-2 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+      {/* The one place a failed status list shows (not under "Order
+          completed" too). */}
+      {!error && statusesError && (
+        <p
+          className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-amber-800"
+          role="alert"
+        >
+          {onRetryStatuses
+            ? statusesError.replace(/\s*Please try again\.?$/, "")
+            : statusesError}
+          {onRetryStatuses && (
+            <button
+              type="button"
+              className="cursor-pointer font-medium text-primary hover:underline"
+              onClick={onRetryStatuses}
+            >
+              Try again
+            </button>
+          )}
         </p>
       )}
     </div>
@@ -499,7 +537,9 @@ function CodCard({
           <p className="mt-1 text-muted-foreground">
             {isShopify
               ? "Only orders that haven't been fulfilled are cancelled. Stock is put back. A cancelled order can't be restored."
-              : "Off: we tag the customer “COD cancel requested” and add a note to the order. You decide. Completed orders are never cancelled."}
+              : autoCancel
+                ? "On: the order is cancelled in your store. Completed orders are never cancelled."
+                : "Off: the order stays as it is. We tag the customer “COD cancel requested” and add a note to the order, so you decide."}
           </p>
         </div>
         <Switch
@@ -562,9 +602,9 @@ function CodCard({
       )}
       <p className="mt-3 text-xs text-muted-foreground">
         Customers get tags you can use in broadcasts: &ldquo;Store
-        customer&rdquo;, plus &ldquo;COD confirmed&rdquo;, &ldquo;COD cancel
-        requested&rdquo;, &ldquo;COD cancelled&rdquo; or &ldquo;COD no
-        reply&rdquo;.
+        customer&rdquo;, plus one for their cash on delivery (COD) answer:
+        &ldquo;COD confirmed&rdquo;, &ldquo;COD cancel requested&rdquo;,
+        &ldquo;COD cancelled&rdquo; or &ldquo;COD no reply&rdquo;.
       </p>
       {error && (
         <p className="mt-3 text-sm text-destructive" role="alert">
@@ -583,6 +623,7 @@ export function StoreOrderMessagesTab({
   templatesLoaded,
   statuses,
   statusesError,
+  onRetryStatuses,
   currency,
   canManage,
   onOpenTemplates
@@ -596,6 +637,7 @@ export function StoreOrderMessagesTab({
   templatesLoaded: boolean;
   statuses: StoreOrderStatus[];
   statusesError?: string | null;
+  onRetryStatuses?: () => void;
   currency?: string;
   canManage: boolean;
   onOpenTemplates: () => void;
@@ -637,7 +679,6 @@ export function StoreOrderMessagesTab({
                 <ShippedStatusPicker
                   connection={connection}
                   statuses={statuses}
-                  statusesError={statusesError}
                   canManage={canManage}
                 />
               </div>
@@ -661,6 +702,7 @@ export function StoreOrderMessagesTab({
             connection={connection}
             statuses={statuses}
             statusesError={statusesError}
+            onRetryStatuses={onRetryStatuses}
             canManage={canManage}
           />
         </>

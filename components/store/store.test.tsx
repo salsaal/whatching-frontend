@@ -153,7 +153,7 @@ const connection = (
   platform: "woocommerce",
   status,
   storeUrl: "https://shop.example",
-  storeName: "Asha's Shop",
+  storeName: "Emma's Shop",
   lastSyncAt: new Date().toISOString(),
   settings: {
     shippedStatuses: ["completed"],
@@ -269,7 +269,7 @@ beforeEach(() => {
     }
   });
   useOrganizationStore.setState({
-    activeOrganization: { _id: "org-1", name: "Asha's Shop" }
+    activeOrganization: { _id: "org-1", name: "Emma's Shop" }
   } as never);
   getStoreStatuses.mockResolvedValue({
     status: "success",
@@ -325,7 +325,7 @@ const ordersPage = {
 describe("Store screens", () => {
   it("shows the store card, this month's summary and the Overview", async () => {
     renderStore(connection("connected"));
-    expect(screen.getByText("Asha's Shop")).toBeTruthy();
+    expect(screen.getByText("Emma's Shop")).toBeTruthy();
     expect(screen.getByText("Connected")).toBeTruthy();
     expect(screen.getByText(/· WooCommerce · checked just now/)).toBeTruthy();
     expect(
@@ -367,12 +367,16 @@ describe("Store screens", () => {
     expect(
       screen.getByText("When the order moves to Out for delivery")
     ).toBeTruthy();
-    expect(screen.getAllByText("On")).toHaveLength(4);
+    expect(screen.getAllByText("On")).toHaveLength(1);
     expect(screen.getAllByText("Off")).toHaveLength(1);
+    // Switched on without a template: nothing is sent, so not "On".
+    expect(screen.getAllByText("Choose a template")).toHaveLength(3);
 
     // Setup, which stays
     expect(screen.getByText("Orders reach Whatching")).toBeTruthy();
-    expect(await screen.findByText("1 of 4 approved by WhatsApp")).toBeTruthy();
+    expect(
+      await screen.findByText("1 of 4 have an approved template")
+    ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Create ready-made templates" })
     ).toBeTruthy();
@@ -381,7 +385,9 @@ describe("Store screens", () => {
       screen.getByRole("button", { name: "Choose a number" })
     ).toBeTruthy();
     expect(
-      screen.getByText(/charges for each order message and cart reminder/)
+      screen.getByText(
+        /a small fee for each order message and cart reminder delivered; it.s billed to your WhatsApp account/
+      )
     ).toBeTruthy();
   });
 
@@ -405,7 +411,7 @@ describe("Store screens", () => {
     expect(await screen.findByText("Approved by WhatsApp")).toBeTruthy();
     expect(
       await screen.findByText(
-        "Hi Zaki, thanks for order #1042 at Asha's Shop. Total ₹499.00."
+        "Hi Emma, thanks for order #1042 at Emma's Shop. Total ₹499.00."
       )
     ).toBeTruthy();
     expect(
@@ -471,7 +477,7 @@ describe("Store screens", () => {
     ).toBe("true");
     // What customers see, with its buttons.
     expect(
-      screen.getByText("Hi Zaki, you placed order #1042 with Asha's Shop.")
+      screen.getByText("Hi Emma, you placed order #1042 with Emma's Shop.")
     ).toBeTruthy();
     expect(screen.getByText("Confirm order")).toBeTruthy();
 
@@ -553,7 +559,7 @@ describe("Store screens", () => {
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
-        name: "Asha's Shop",
+        name: "Emma's Shop",
         billingProvider: "shopify",
         shopifyBilling: {
           shopDomain: "asha.myshopify.com",
@@ -575,13 +581,13 @@ describe("Store screens", () => {
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
-        name: "Asha's Shop",
+        name: "Emma's Shop",
         shopifyBilling: { status: "ACTIVE", currentPeriodEnd: "2099-01-28" }
       }
     } as never);
     renderStore(connection("connected"));
     await chooseFromMenu("Disconnect store");
-    await screen.findByText("Disconnect Asha's Shop?");
+    await screen.findByText("Disconnect Emma's Shop?");
     expect(screen.queryByText(/Shopify subscription/)).toBe(null);
   });
 
@@ -652,13 +658,13 @@ describe("Store screens", () => {
     );
     expect(
       screen.getByText(
-        `You disconnected Asha's Shop on ${formatDayMonth(disconnectedAt)}. Connect it again below.`
+        `You disconnected Emma's Shop on ${formatDayMonth(disconnectedAt)}. Connect it again below.`
       )
     ).toBeTruthy();
     expect(
       screen.getByText(/cash-on-delivery checks and completed-order updates/)
     ).toBeTruthy();
-    expect(screen.getByText("Past orders from Asha's Shop")).toBeTruthy();
+    expect(screen.getByText("Past orders from Emma's Shop")).toBeTruthy();
     const until = new Date(disconnectedAt.getTime() + 30 * 86_400_000);
     expect(
       screen.getByText(`Kept until ${formatDayMonth(until)}, then deleted.`)
@@ -688,7 +694,7 @@ describe("Store screens", () => {
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
-        name: "Asha's Shop",
+        name: "Emma's Shop",
         planTier: "basic",
         storeAccess: {
           available: false,
@@ -724,7 +730,7 @@ describe("Store screens", () => {
       useOrganizationStore.setState({
         activeOrganization: {
           _id: "org-1",
-          name: "Asha's Shop",
+          name: "Emma's Shop",
           planTier: "none"
         }
       } as never);
@@ -748,7 +754,7 @@ describe("Store screens", () => {
       })
     );
     useOrganizationStore.setState({
-      activeOrganization: { _id: "org-1", name: "Asha's Shop", planTier: "pro" }
+      activeOrganization: { _id: "org-1", name: "Emma's Shop", planTier: "pro" }
     } as never);
     render(<StorePlanNotice />, { wrapper });
     expect(
@@ -768,7 +774,7 @@ describe("Store screens", () => {
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
-        name: "Asha's Shop",
+        name: "Emma's Shop",
         planTier: "none"
       }
     } as never);
@@ -794,7 +800,7 @@ describe("Store screens", () => {
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
-        name: "Asha's Shop",
+        name: "Emma's Shop",
         planTier: "none",
         billingProvider: "shopify",
         storeAccess: {
@@ -815,7 +821,7 @@ describe("Store screens", () => {
   it("says store messages are paused when the add-on is off", async () => {
     getStoreAddonOffer.mockResolvedValue(offer());
     useOrganizationStore.setState({
-      activeOrganization: { _id: "org-1", name: "Asha's Shop", planTier: "pro" }
+      activeOrganization: { _id: "org-1", name: "Emma's Shop", planTier: "pro" }
     } as never);
     render(
       <ConnectedStore
@@ -842,7 +848,7 @@ describe("Store screens", () => {
     useOrganizationStore.setState({
       activeOrganization: {
         _id: "org-1",
-        name: "Asha's Shop",
+        name: "Emma's Shop",
         planTier: "basic",
         subscriptionStatus: "trialing",
         trialEndsAt: "2026-12-12T00:00:00.000Z",
