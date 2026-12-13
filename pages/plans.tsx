@@ -117,6 +117,19 @@ const ROWS: Array<{
       )
   },
   {
+    // Bookings come with Forms (Pro and up): customers pick a free time.
+    label: "Forms and bookings in WhatsApp",
+    value: (plan) =>
+      plan.features.forms ? (
+        <Check className="size-4 text-primary" aria-label="Included" />
+      ) : (
+        <Minus
+          className="size-4 text-muted-foreground"
+          aria-label="Not included"
+        />
+      )
+  },
+  {
     // Owner rule: plan pages follow features (Pro and Enterprise).
     label: "API and WhatsApp login codes",
     value: (plan) =>

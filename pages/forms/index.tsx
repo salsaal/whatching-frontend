@@ -27,7 +27,12 @@ import { useBookingForms } from "@/hooks/useBookingForms";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
 import { todayLine, todaySummary } from "@/lib/bookings";
-import { answersLine, isBookingForm, usedByLine } from "@/lib/forms";
+import {
+  answersLine,
+  formsInGridOrder,
+  isBookingForm,
+  usedByLine
+} from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -106,7 +111,7 @@ function FormsList() {
     enabled: Boolean(organizationId),
     refetchOnMount: "always"
   });
-  const forms = data?.data.forms || [];
+  const forms = formsInGridOrder(data?.data.forms || []);
   const isAllowed = data?.data.enabledForPlan;
   const hasBookingForm = forms.some(isBookingForm);
   const today = useBookingForms({
@@ -225,7 +230,11 @@ function FormsList() {
 function BookingFormsList() {
   const { forms, bookings, zone, isLoading, isError, isUnavailable } =
     useBookingForms();
-  const shown = forms.filter((form) => form.status !== "retired");
+  const shown = formsInGridOrder(
+    forms
+      .filter((form) => form.status !== "retired")
+      .map((form) => ({ ...form, kind: form.kind as FormKind }))
+  );
 
   return (
     <AppLayout>

@@ -85,7 +85,9 @@ export const plans: PlanDefinition[] = [
       "25,000 in your sending list",
       "Up to 2 Phone Numbers per Workspace",
       "Owner + 5 Team Members",
-      "3M AI Message Tokens"
+      "3M AI Message Tokens",
+      "WhatsApp Forms",
+      "Bookings: customers pick a free time inside WhatsApp; no double-booking"
     ],
     bonusFeatures: {
       title: "Instagram",
@@ -96,8 +98,7 @@ export const plans: PlanDefinition[] = [
         "Instagram AI Agent",
         "Automated Instagram Comments Reply"
       ]
-    },
-    comingSoon: ["Whatsapp Forms"]
+    }
   },
   {
     id: "enterprise",

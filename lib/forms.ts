@@ -430,3 +430,30 @@ export const isBookingForm = (form: { kind: FormKind; isBooking?: boolean }) =>
       form.kind === "table_booking" ||
       form.kind === "appointment_booking"
   );
+
+const STATUS_ORDER: Record<string, number> = {
+  published: 0,
+  draft: 1,
+  retired: 2
+};
+
+/**
+ * The Forms grid's order: live forms first, booking forms first among
+ * them (reception opens those daily), then drafts, then retired ones.
+ * Otherwise as the server sent them.
+ */
+export const formsInGridOrder = <
+  T extends { kind: FormKind; status: string; isBooking?: boolean }
+>(
+  forms: T[]
+) =>
+  forms
+    .map((form, index) => ({ form, index }))
+    .sort(
+      (a, b) =>
+        (STATUS_ORDER[a.form.status] ?? 1) -
+          (STATUS_ORDER[b.form.status] ?? 1) ||
+        Number(isBookingForm(b.form)) - Number(isBookingForm(a.form)) ||
+        a.index - b.index
+    )
+    .map(({ form }) => form);

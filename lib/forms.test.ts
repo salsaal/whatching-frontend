@@ -272,3 +272,27 @@ describe("in a chat", () => {
     expect(formOfMessage(message({ form: null }))).toBe(null);
   });
 });
+
+describe("formsInGridOrder", () => {
+  it("puts live forms first, booking forms first among them, then drafts", async () => {
+    const { formsInGridOrder } = await import("@/lib/forms");
+    const forms = [
+      { id: "draft-table", kind: "table_booking" as const, status: "draft" },
+      { id: "callback", kind: "callback" as const, status: "published" },
+      { id: "old", kind: "feedback" as const, status: "retired" },
+      { id: "draft", kind: "blank" as const, status: "draft" },
+      {
+        id: "live-booking",
+        kind: "appointment_booking" as const,
+        status: "published"
+      }
+    ];
+    expect(formsInGridOrder(forms).map((form) => form.id)).toEqual([
+      "live-booking",
+      "callback",
+      "draft-table",
+      "draft",
+      "old"
+    ]);
+  });
+});
