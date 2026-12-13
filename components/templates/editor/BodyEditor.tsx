@@ -218,7 +218,7 @@ export function BodyEditor({
                 <Input
                   value={examples[key] || ""}
                   disabled={disabled}
-                  placeholder={key === "1" ? "Sample: Priya" : "Sample value"}
+                  placeholder={key === "1" ? "Sample: Emma" : "Sample value"}
                   aria-label={`Sample for {{${key}}}`}
                   className={cn(
                     "h-9 bg-white",

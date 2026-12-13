@@ -221,7 +221,7 @@ export function FormPreview({ content }: { content: FormContent }) {
           <div className="rounded-lg bg-[#efeae2] p-3" style={WALLPAPER}>
             <div className="max-w-[260px] rounded-lg rounded-tl-none bg-white p-2 text-[13px] leading-5 text-slate-900 shadow-xs">
               <p className="whitespace-pre-wrap break-words">
-                {reminderText("Asha", sampleBooking(content.booking))}
+                {reminderText("Emma", sampleBooking(content.booking))}
               </p>
               <div className="-mx-2 mt-2 border-t px-2 pt-2 text-center font-medium text-sky-600">
                 {CANT_MAKE_IT}

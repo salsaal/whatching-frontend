@@ -408,7 +408,7 @@ export default function TemplateCreateForm({
     "Hi {{1}}, thanks for connecting with us. We have an update for you."
   );
   const [bodyExamples, setBodyExamples] = useState<Record<string, string>>({
-    "1": "Priya"
+    "1": "Emma"
   });
   const [footerText, setFooterText] = useState(DEFAULT_FOOTER_TEXT);
   const [buttons, setButtons] = useState<ButtonDraft[]>([]);
@@ -1593,7 +1593,7 @@ export default function TemplateCreateForm({
                           setHeaderSample(event.target.value)
                         }
                         disabled={!canEditFields}
-                        placeholder="Sample for {{1}}: Priya"
+                        placeholder="Sample for {{1}}: Emma"
                         aria-label="Header sample"
                       />
                     )}

@@ -12,7 +12,7 @@ import {
 } from "@/lib/bookings";
 import { formatCount } from "@/lib/displayFormat";
 
-/** "5:30 pm · Asha · Haircut", or with its day when it isn't today. */
+/** "5:30 pm · Emma · Haircut", or with its day when it isn't today. */
 const nextLine = (booking: Booking, timeZone: string, today?: string) =>
   [
     today

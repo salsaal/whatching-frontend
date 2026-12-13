@@ -376,4 +376,4 @@ export const skippedByReason = (
 
 /** A small file to copy the columns from. */
 export const IMPORT_SAMPLE_CSV =
-  'Phone,First name,Last name,Tags\n+44 7700 900123,Emma,Brown,VIP\n+91 98765 43210,Arjun,Mehta,"New lead, Linen Shirt"\n';
+  'Phone,First name,Last name,Tags\n+44 7700 900123,Emma,Brown,VIP\n+91 98765 43210,James,Wilson,"New lead, Linen Shirt"\n';
