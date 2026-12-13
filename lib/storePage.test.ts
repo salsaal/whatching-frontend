@@ -8,10 +8,12 @@ import { broadcastRestrictionText, storeOptInText } from "@/lib/contactText";
 import {
   codStatePresentation,
   disconnectedByOwner,
+  lastCheckedAt,
   paymentMethodLabel,
   parseOrdersShow,
   parseStoreTab,
   recoveredThisMonth,
+  storeFeaturesOf,
   storeHistoryKeptUntil,
   storeJourney,
   storePreviewValues,
@@ -123,7 +125,7 @@ describe("storeSummaryTiles", () => {
       ["21", "This month"],
       ["8 confirmed", "2 cancelled · 1 no reply"],
       ["₹897.00", "3 carts this month"],
-      ["0", "All good"]
+      ["0", "This month · all good"]
     ]);
     expect(tiles[3].opens).toBeUndefined();
   });
@@ -150,7 +152,7 @@ describe("storeSummaryTiles", () => {
     });
     expect(tiles[3]).toMatchObject({
       value: "3",
-      sub: "See Activity for why",
+      sub: "This month · see why",
       opens: { view: "orders", show: "not_sent" }
     });
     // Only cart reminders: the Carts list shows why.
@@ -514,5 +516,55 @@ describe("contact wording", () => {
         "Currently restricted from broadcasts."
       );
     }
+  });
+});
+
+describe("platform features and checks", () => {
+  it("uses the server's features, or each platform's usual ones", () => {
+    const server = {
+      cartReminders: false,
+      customStatuses: false,
+      shippedStatusChoice: false,
+      codAutoCancel: true,
+      codPaymentNames: true,
+      plugin: false
+    };
+    expect(storeFeaturesOf(server, "shopify")).toBe(server);
+    expect(storeFeaturesOf(undefined, "shopify")).toMatchObject({
+      cartReminders: false,
+      customStatuses: false,
+      codPaymentNames: false
+    });
+    expect(storeFeaturesOf(null, "woocommerce")).toMatchObject({
+      cartReminders: true,
+      customStatuses: true,
+      codPaymentNames: true
+    });
+  });
+
+  it("says when the store was last checked: the later of check and sync", () => {
+    expect(
+      lastCheckedAt({
+        lastSyncAt: "2026-12-10T10:00:00Z",
+        lastHealthCheckAt: "2026-12-13T09:00:00Z"
+      } as StoreConnection)
+    ).toBe("2026-12-13T09:00:00Z");
+    expect(
+      lastCheckedAt({ lastSyncAt: "2026-12-10T10:00:00Z" } as StoreConnection)
+    ).toBe("2026-12-10T10:00:00Z");
+    expect(lastCheckedAt({} as StoreConnection)).toBe(null);
+  });
+
+  it("trusts the server on who disconnected the store", () => {
+    const base = {
+      status: "disconnected",
+      disconnectedAt: "2026-12-10T10:00:00Z"
+    } as StoreConnection;
+    expect(disconnectedByOwner({ ...base, disconnectedByOwner: false })).toBe(
+      false
+    );
+    expect(disconnectedByOwner({ ...base, disconnectedByOwner: true })).toBe(
+      true
+    );
   });
 });

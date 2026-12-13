@@ -79,6 +79,8 @@ export interface StoreConnection {
   connectedAt?: string | null;
   lastSyncAt?: string | null;
   lastWebhookAt?: string | null;
+  /** Whatching's last check that it can reach the store. */
+  lastHealthCheckAt?: string | null;
   attention?: {
     reason?:
       | "access_removed"
@@ -90,6 +92,10 @@ export interface StoreConnection {
   } | null;
   setupFailure?: { message: string } | null;
   disconnectedAt?: string | null;
+  /** Disconnected stores: why, as a plain sentence to show as it is. */
+  disconnectReason?: string | null;
+  /** The owner disconnected it (here or inside Shopify). */
+  disconnectedByOwner?: boolean;
   settings?: StoreSettings;
   /**
    * WooCommerce stores, once the backend has cart reminders (null for
@@ -128,11 +134,23 @@ export interface ReadyMadeCartTemplate {
   linkButton: string;
 }
 
+/** What the connected platform can do; hide what's false. */
+export interface StoreFeatures {
+  cartReminders: boolean;
+  customStatuses: boolean;
+  shippedStatusChoice: boolean;
+  codAutoCancel: boolean;
+  codPaymentNames: boolean;
+  plugin: boolean;
+}
+
 export interface StoreResponse {
   status: string;
   data: {
     enabledForPlan: boolean;
     connection: StoreConnection | null;
+    /** Null before a store is connected; missing from older servers. */
+    features?: StoreFeatures | null;
     /**
      * Per message type, plus `custom_status` for extra status messages
      * and `cart_reminder` for cart reminders.
@@ -245,7 +263,14 @@ export type StoreOrdersShow = "all" | "not_sent" | "cod_waiting";
 
 export interface StoreOrdersResponse {
   status: string;
-  data: { page: number; limit: number; total: number; orders: StoreOrder[] };
+  data: {
+    page: number;
+    limit: number;
+    total: number;
+    /** `not_sent` covers this month: from `since`. */
+    period?: { month: string; since: string } | null;
+    orders: StoreOrder[];
+  };
 }
 
 /** This calendar month (UTC), for the Store page's summary row. */

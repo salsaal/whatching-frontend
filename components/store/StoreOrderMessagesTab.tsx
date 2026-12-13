@@ -4,12 +4,16 @@ import { type ReactNode, useState } from "react";
 import type {
   StoreConnection,
   StoreCustomStatusRule,
+  StoreFeatures,
   StoreFixedMessageKind,
   StoreOrderStatus,
   StoreTemplateChoice,
   StoreTemplateVariable
 } from "@/client-api/types/stores.type";
-import { StoreCodPaymentMethods } from "@/components/store/StoreCodPaymentMethods";
+import {
+  MAX_SHOPIFY_COD_NAMES,
+  StoreCodPaymentMethods
+} from "@/components/store/StoreCodPaymentMethods";
 import {
   ShippedStatusPicker,
   type StoreTemplateLists,
@@ -490,9 +494,11 @@ function AddStatusCard({
 /** Cash on delivery: cancel on the customer's word, and which payment methods count. */
 function CodCard({
   connection,
+  features,
   canManage
 }: {
   connection: StoreConnection;
+  features: StoreFeatures;
   canManage: boolean;
 }) {
   const { save } = useStoreSettings(connection.id);
@@ -509,6 +515,7 @@ function CodCard({
     ? connection.settings.cod.paymentMethods
     : ["cod"];
   const hasCodes = methods.some((method) => method !== "cod");
+  const otherNames = methods.filter((method) => method !== "cod");
 
   const run = async (payload: Parameters<typeof save>[0]) => {
     setIsSaving(true);
@@ -531,33 +538,85 @@ function CodCard({
           Cash on delivery
         </h3>
       </div>
-      <div className="mt-3 flex items-start justify-between gap-4">
-        <div className="min-w-0 text-sm">
-          <p className="font-medium">{autoCancelLabel}</p>
-          <p className="mt-1 text-muted-foreground">
-            {isShopify
-              ? "Only orders that haven't been fulfilled are cancelled. Stock is put back. A cancelled order can't be restored."
-              : autoCancel
-                ? "On: the order is cancelled in your store. Completed orders are never cancelled."
-                : "Off: the order stays as it is. We tag the customer “COD cancel requested” and add a note to the order, so you decide."}
-          </p>
+      {features.codAutoCancel && (
+        <div className="mt-3 flex items-start justify-between gap-4">
+          <div className="min-w-0 text-sm">
+            <p className="font-medium">{autoCancelLabel}</p>
+            <p className="mt-1 text-muted-foreground">
+              {isShopify
+                ? "Only orders that haven't been fulfilled are cancelled. Stock is put back. A cancelled order can't be restored."
+                : autoCancel
+                  ? "On: the order is cancelled in your store. Completed orders are never cancelled."
+                  : "Off: the order stays as it is. We tag the customer “COD cancel requested” and add a note to the order, so you decide."}
+            </p>
+          </div>
+          <Switch
+            checked={autoCancel}
+            disabled={!canManage || isSaving}
+            aria-label={autoCancelLabel}
+            onCheckedChange={(checked) => run({ cod: { autoCancel: checked } })}
+          />
         </div>
-        <Switch
-          checked={autoCancel}
-          disabled={!canManage || isSaving}
-          aria-label={autoCancelLabel}
-          onCheckedChange={(checked) => run({ cod: { autoCancel: checked } })}
-        />
-      </div>
+      )}
 
-      {/* Shopify recognises its own cash on delivery: no payment methods. */}
+      {/* Shopify knows its own cash on delivery; other names (checkout
+          apps, custom methods) can be added. */}
       {isShopify ? (
-        <p className="mt-4 border-t pt-3 text-sm text-muted-foreground">
-          Answers are tagged on the order in Shopify as &ldquo;COD
-          Confirmed&rdquo;, &ldquo;COD Cancel Requested&rdquo;, &ldquo;COD
-          Cancelled&rdquo; or &ldquo;COD No Reply&rdquo;.
-        </p>
-      ) : (
+        <div className="mt-4 border-t pt-3 text-sm">
+          <p className="text-muted-foreground">
+            Answers are tagged on the order in Shopify as &ldquo;COD
+            Confirmed&rdquo;, &ldquo;COD Cancel Requested&rdquo;, &ldquo;COD
+            Cancelled&rdquo; or &ldquo;COD No Reply&rdquo;.
+          </p>
+          {features.codPaymentNames && (
+            <>
+              <p className="mt-3 text-muted-foreground">
+                Other cash-on-delivery payment names:{" "}
+                <span className="font-medium text-foreground">
+                  {otherNames.length ? otherNames.join(", ") : "none"}
+                </span>
+                {canManage && (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      className="cursor-pointer font-medium text-primary hover:underline"
+                      aria-expanded={isEditingMethods}
+                      onClick={() => setIsEditingMethods((value) => !value)}
+                    >
+                      {isEditingMethods
+                        ? "Done"
+                        : otherNames.length
+                          ? "Change"
+                          : "Add"}
+                    </button>
+                  </>
+                )}
+              </p>
+              {isEditingMethods && (
+                <div className="mt-1">
+                  <p className="text-xs text-muted-foreground">
+                    Shopify&apos;s own cash on delivery always counts. Add the
+                    name a checkout app or custom payment method shows on the
+                    order, so those orders get the cash-on-delivery check too.
+                    Up to {MAX_SHOPIFY_COD_NAMES}.
+                  </p>
+                  <StoreCodPaymentMethods
+                    kind="names"
+                    methods={methods}
+                    canManage={canManage}
+                    isSaving={isSaving}
+                    onSave={(paymentMethods) =>
+                      run({ cod: { paymentMethods } })
+                    }
+                    onError={setError}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : !features.codPaymentNames ? null : (
         <div className="mt-4 border-t pt-3 text-sm">
           <p className="text-muted-foreground">
             Cash-on-delivery payment methods:{" "}
@@ -626,9 +685,12 @@ export function StoreOrderMessagesTab({
   onRetryStatuses,
   currency,
   canManage,
+  features,
   onOpenTemplates
 }: {
   connection: StoreConnection;
+  /** What the platform can do: parts it can't are hidden. */
+  features: StoreFeatures;
   templateVariables: Record<string, StoreTemplateVariable[]>;
   templates: {
     options: StoreTemplateChoice[];
@@ -645,7 +707,6 @@ export function StoreOrderMessagesTab({
   const previewContext = { storeName: connection.storeName, currency };
   // Shopify has no order statuses: fulfilling the order sends "Order
   // shipped", and there are no extra status messages.
-  const hasOrderStatuses = connection.platform !== "shopify";
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -674,7 +735,7 @@ export function StoreOrderMessagesTab({
           canManage={canManage}
           previewContext={previewContext}
           statusPicker={
-            kind === "order_shipped" && hasOrderStatuses ? (
+            kind === "order_shipped" && features.shippedStatusChoice ? (
               <div className="max-w-xs">
                 <ShippedStatusPicker
                   connection={connection}
@@ -687,7 +748,7 @@ export function StoreOrderMessagesTab({
         />
       ))}
 
-      {hasOrderStatuses && (
+      {features.customStatuses && (
         <>
           <ExtraStatusCards
             connection={connection}
@@ -708,7 +769,11 @@ export function StoreOrderMessagesTab({
         </>
       )}
 
-      <CodCard connection={connection} canManage={canManage} />
+      <CodCard
+        connection={connection}
+        features={features}
+        canManage={canManage}
+      />
     </div>
   );
 }

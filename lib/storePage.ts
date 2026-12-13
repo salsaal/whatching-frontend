@@ -7,6 +7,7 @@ import type {
   StoreCodState,
   StoreConnection,
   StoreCustomStatusRule,
+  StoreFeatures,
   StoreFixedMessageKind,
   StoreOrdersShow,
   StorePlatform,
@@ -39,7 +40,7 @@ export const parseStoreTab = (value: unknown): StoreTab =>
 
 export const STORE_ORDER_FILTERS: { id: StoreOrdersShow; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "not_sent", label: "Not sent" },
+  { id: "not_sent", label: "Not sent this month" },
   { id: "cod_waiting", label: "Waiting for customer" }
 ];
 
@@ -56,7 +57,7 @@ export const parseActivityView = (value: unknown): StoreActivityView =>
 /** The empty Orders list, per filter. */
 export const STORE_ORDERS_EMPTY: Record<StoreOrdersShow, string> = {
   all: "No orders yet. New orders from your store show up here.",
-  not_sent: "Nothing to fix. Every message went out.",
+  not_sent: "Nothing to fix this month. Every message went out.",
   cod_waiting: "No cash-on-delivery orders are waiting for an answer."
 };
 
@@ -421,7 +422,8 @@ export const storeSummaryTiles = (
       id: "notSent",
       label: "Messages not sent",
       value: formatCount(notSentCount),
-      sub: notSentCount === 0 ? "All good" : "See Activity for why",
+      sub:
+        notSentCount === 0 ? "This month · all good" : "This month · see why",
       // Cart reminders only: the Carts list shows why.
       opens:
         notSentCount === 0
@@ -622,8 +624,33 @@ export const disconnectedByOwner = (
   connection: StoreConnection | null | undefined
 ) =>
   connection?.status === "disconnected" &&
-  !connection.setupFailure &&
-  Boolean(connection.disconnectedAt);
+  (connection.disconnectedByOwner ??
+    (!connection.setupFailure && Boolean(connection.disconnectedAt)));
+
+/**
+ * What the store's platform can do. The server says; an older server
+ * doesn't, so fall back to what each platform has always had.
+ */
+export const storeFeaturesOf = (
+  features: StoreFeatures | null | undefined,
+  platform: StorePlatform | undefined
+): StoreFeatures =>
+  features ?? {
+    cartReminders: platform === "woocommerce",
+    customStatuses: platform === "woocommerce",
+    shippedStatusChoice: platform === "woocommerce",
+    codAutoCancel: true,
+    codPaymentNames: platform === "woocommerce",
+    plugin: platform === "woocommerce"
+  };
+
+/** "checked 8 min ago": the later of the last health check and sync. */
+export const lastCheckedAt = (connection: StoreConnection) => {
+  const times = [connection.lastHealthCheckAt, connection.lastSyncAt]
+    .filter((value): value is string => Boolean(value))
+    .sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
+  return times[0] || null;
+};
 
 // ---- The Templates tab ----------------------------------------------------
 

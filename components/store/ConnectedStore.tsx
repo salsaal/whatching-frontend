@@ -67,7 +67,13 @@ import {
   shopifyUnlinkWarning
 } from "@/lib/shopifyBilling";
 import { hasStorePlugin, isCartReminderTemplate } from "@/lib/storeCarts";
-import { STORE_TABS, type StoreTab, storePlatformLabel } from "@/lib/storePage";
+import {
+  STORE_TABS,
+  type StoreTab,
+  lastCheckedAt,
+  storeFeaturesOf,
+  storePlatformLabel
+} from "@/lib/storePage";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -162,7 +168,10 @@ function EndConnectionDialog({
               ? "We'll remove the current connection so you can connect your store again. Order messages stop until you do. Your order history here is kept for 30 days."
               : hasStorePlugin(connection)
                 ? "Order messages and cart reminders will stop. Your order history here is kept for 30 days."
-                : "Order messages will stop. Your order history here is kept for 30 days."}
+                : connection.platform === "shopify"
+                  ? // No past-orders view for Shopify: say why it's kept.
+                    "Order messages will stop. Your order history is kept for 30 days in case you link the store again."
+                  : "Order messages will stop. Your order history here is kept for 30 days."}
             {shopifyWarning && ` ${shopifyWarning}`}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -235,10 +244,13 @@ export function ConnectedStore({
   const templatesLoaded = Boolean(templatesData);
 
   const isShopify = connection.platform === "shopify";
+  const features = storeFeaturesOf(data.features, connection.platform);
   const statusesQuery = useQuery({
     queryKey: ["store-statuses", connection.id],
     queryFn: () => getStoreStatuses(connection.id),
-    enabled: connection.status !== "connecting" && !isShopify,
+    enabled:
+      connection.status !== "connecting" &&
+      (features.shippedStatusChoice || features.customStatuses),
     staleTime: 5 * 60_000,
     retry: 1
   });
@@ -272,7 +284,8 @@ export function ConnectedStore({
     [allTemplates, sender?.wabaId]
   );
   // Cart reminders: WooCommerce with the backend's plugin support.
-  const showPlugin = hasStorePlugin(connection);
+  const showPlugin =
+    features.cartReminders && features.plugin && hasStorePlugin(connection);
   const cartTemplateOptions = useMemo(
     () => templateOptions.filter(isCartReminderTemplate),
     [templateOptions]
@@ -299,8 +312,9 @@ export function ConnectedStore({
   });
 
   const status = storeStatusPresentation(connection.status);
-  const checked = connection.lastSyncAt
-    ? formatRelative(connection.lastSyncAt).replace(/^Just now$/, "just now")
+  const checkedAt = lastCheckedAt(connection);
+  const checked = checkedAt
+    ? formatRelative(checkedAt).replace(/^Just now$/, "just now")
     : null;
   const tabs = STORE_TABS.filter((tab) => tab.id !== "carts" || showPlugin);
   const tab: StoreTab =
@@ -499,7 +513,7 @@ export function ConnectedStore({
         <StoreSummaryRow
           connectionId={connection.id}
           pluginLinked={connection.plugin?.connected === true}
-          showCarts={!isShopify}
+          showCarts={features.cartReminders}
           onOpenActivity={setView}
         />
       </section>
@@ -550,6 +564,7 @@ export function ConnectedStore({
             onRetryStatuses={() => statusesQuery.refetch()}
             currency={currency}
             canManage={canManage}
+            features={features}
             onOpenTemplates={() => setIsTemplatesOpen(true)}
           />
         </TabsContent>

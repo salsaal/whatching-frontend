@@ -342,7 +342,7 @@ describe("Store screens", () => {
     expect(screen.getByText("₹897.00")).toBeTruthy();
     expect(screen.getByText("Link the plugin to start")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: /See Activity for why/ })
+      screen.getByRole("button", { name: /This month · see why/ })
     ).toBeTruthy();
 
     // Tabs: no Cart reminders without the plugin field.
@@ -518,10 +518,10 @@ describe("Store screens", () => {
 
     const notSent = screen.getByRole("button", { name: /Not sent/ });
     // This month's count from the summary.
-    await waitFor(() => expect(notSent.textContent).toBe("Not sent1"));
+    await waitFor(() => expect(notSent.textContent).toBe("Not sent this month1"));
     fireEvent.click(notSent);
     expect(
-      await screen.findByText("Nothing to fix. Every message went out.")
+      await screen.findByText("Nothing to fix this month. Every message went out.")
     ).toBeTruthy();
     expect(getStoreOrders).toHaveBeenCalledWith({
       connectionId: "c1",
@@ -535,7 +535,7 @@ describe("Store screens", () => {
   it("opens Activity's Not sent orders from the summary", async () => {
     renderStore(connection("connected"));
     fireEvent.click(
-      await screen.findByRole("button", { name: /See Activity for why/ })
+      await screen.findByRole("button", { name: /This month · see why/ })
     );
     expect(
       screen
