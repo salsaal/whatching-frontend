@@ -361,12 +361,47 @@ export const todaySummary = (
   return { count: live.length, next: next || null };
 };
 
-/** "3 today · next 5:30 pm", "2 today" or "No bookings today". */
+/** Bookings still to come (booked, from now) in a list, and the first. */
+export const upcomingSummary = (
+  bookings: Booking[],
+  formId: string | null,
+  now: Date = new Date()
+) => {
+  const ahead = bookings
+    .filter(
+      (item) =>
+        item.status === "booked" &&
+        (formId === null || item.formId === formId) &&
+        new Date(item.startAt).getTime() >= now.getTime()
+    )
+    .sort((a, b) => a.startAt.localeCompare(b.startAt));
+  return { count: ahead.length, next: ahead[0] || null };
+};
+
+/** "Today, 5:30 pm", "Tomorrow, 12 pm" or "Tue 15 Dec, 12 pm". */
+export const whenText = (
+  moment: string,
+  today: string,
+  timeZone = BOOKING_ZONE
+) =>
+  `${dayHeading(dateKeyOf(moment, timeZone), today)}, ${clockText(moment, timeZone)}`;
+
+/**
+ * "3 today · next 5:30 pm", "2 today", or on a quiet day what's next:
+ * "None today · next Tue 15 Dec, 12 pm", else "Nothing booked this week".
+ */
 export const todayLine = (
   summary: ReturnType<typeof todaySummary>,
-  timeZone = BOOKING_ZONE
+  timeZone = BOOKING_ZONE,
+  upcoming?: ReturnType<typeof upcomingSummary>,
+  today?: string
 ) => {
-  if (!summary.count) return "No bookings today";
+  if (!summary.count) {
+    if (upcoming?.next && today) {
+      return `None today · next ${whenText(upcoming.next.startAt, today, timeZone)}`;
+    }
+    return upcoming ? "Nothing booked this week" : "No bookings today";
+  }
   const count = `${summary.count} today`;
   return summary.next
     ? `${count} · next ${clockText(summary.next.startAt, timeZone)}`

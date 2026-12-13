@@ -26,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBookingForms } from "@/hooks/useBookingForms";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
-import { todayLine, todaySummary } from "@/lib/bookings";
+import { todayLine, todaySummary, upcomingSummary } from "@/lib/bookings";
 import {
   answersLine,
   formsInGridOrder,
@@ -197,7 +197,9 @@ function FormsList() {
                     showToday
                       ? todayLine(
                           todaySummary(today.bookings, form.id),
-                          today.zone
+                          today.zone,
+                          upcomingSummary(today.week, form.id),
+                          today.today
                         )
                       : booking && form.status === "draft"
                         ? "Not published yet"
@@ -228,8 +230,16 @@ function FormsList() {
 
 /** Front desk: Contacts access but not Templates. Only booking forms. */
 function BookingFormsList() {
-  const { forms, bookings, zone, isLoading, isError, isUnavailable } =
-    useBookingForms();
+  const {
+    forms,
+    bookings,
+    week,
+    zone,
+    today,
+    isLoading,
+    isError,
+    isUnavailable
+  } = useBookingForms();
   const shown = formsInGridOrder(
     forms
       .filter((form) => form.status !== "retired")
@@ -263,7 +273,12 @@ function BookingFormsList() {
                 kind={form.kind as FormKind}
                 name={form.name}
                 chips={null}
-                line={todayLine(todaySummary(bookings, form.id), zone)}
+                line={todayLine(
+                  todaySummary(bookings, form.id),
+                  zone,
+                  upcomingSummary(week, form.id),
+                  today
+                )}
               />
             ))}
           </ul>

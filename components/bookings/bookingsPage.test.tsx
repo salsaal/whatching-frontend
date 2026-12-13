@@ -72,7 +72,7 @@ vi.mock("@/client-api/functions/bookings", () => bookingsApi);
 const { FormBookings } = await import("@/components/bookings/FormBookings");
 const { TodayBookings } = await import("@/components/overview/TodayBookings");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
-const { addDays, dateKeyOf } = await import("@/lib/bookings");
+const { addDays, dateKeyOf, dayText } = await import("@/lib/bookings");
 
 const today = dateKeyOf(new Date());
 // 5:30 pm India time today.
@@ -244,7 +244,7 @@ describe("Bookings in a form", () => {
   });
 
   it("shows today's bookings on Overview, one click from the form", async () => {
-    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const soon = new Date(Date.now() + 60 * 1000).toISOString();
     bookingsApi.listBookings.mockResolvedValue(
       listOf([
         booking({ startAt: soon }),
@@ -258,8 +258,25 @@ describe("Bookings in a form", () => {
     expect(within(link).getByText(/^Next: .* · Asha · Haircut$/)).toBeTruthy();
     expect(bookingsApi.listBookings).toHaveBeenCalledWith({
       from: today,
-      to: today
+      to: addDays(today, 6)
     });
+  });
+
+  it("on a quiet day, shows what's next this week instead of a zero", async () => {
+    const later = at(addDays(today, 2), "12:00");
+    bookingsApi.listBookings.mockResolvedValue(
+      listOf([booking({ startAt: later, endAt: later, serviceName: "Call" })])
+    );
+    renderPage(<TodayBookings />);
+    const link = await screen.findByRole("link", {
+      name: /booking in the next 7 days/
+    });
+    expect(link.getAttribute("href")).toBe("/forms/f1");
+    expect(
+      within(link).getByText(
+        `None today. Next: ${dayText(addDays(today, 2))}, 12 pm · Asha · Call`
+      )
+    ).toBeTruthy();
   });
 
   it("leaves Overview alone without a published booking form", async () => {

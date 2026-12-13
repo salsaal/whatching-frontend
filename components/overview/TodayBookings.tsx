@@ -3,12 +3,24 @@ import Link from "next/link";
 
 import type { Booking } from "@/client-api/types/bookings.type";
 import { useBookingForms } from "@/hooks/useBookingForms";
-import { bookingWhat, clockText, todaySummary } from "@/lib/bookings";
+import {
+  bookingWhat,
+  clockText,
+  todaySummary,
+  upcomingSummary,
+  whenText
+} from "@/lib/bookings";
 import { formatCount } from "@/lib/displayFormat";
 
-/** "5:30 pm · Asha · Haircut" */
-const nextLine = (booking: Booking, timeZone: string) =>
-  [clockText(booking.startAt, timeZone), booking.name, bookingWhat(booking)]
+/** "5:30 pm · Asha · Haircut", or with its day when it isn't today. */
+const nextLine = (booking: Booking, timeZone: string, today?: string) =>
+  [
+    today
+      ? whenText(booking.startAt, today, timeZone)
+      : clockText(booking.startAt, timeZone),
+    booking.name,
+    bookingWhat(booking)
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -18,8 +30,16 @@ const nextLine = (booking: Booking, timeZone: string) =>
  * published booking form (or on a plan without bookings).
  */
 export function TodayBookings() {
-  const { forms, bookings, zone, isLoading, isError, isUnavailable } =
-    useBookingForms();
+  const {
+    forms,
+    bookings,
+    week,
+    zone,
+    today,
+    isLoading,
+    isError,
+    isUnavailable
+  } = useBookingForms();
   const live = forms.filter((form) => form.status === "published");
   if (isLoading || isError || isUnavailable || live.length === 0) return null;
 
@@ -31,6 +51,24 @@ export function TodayBookings() {
       <ul className="divide-y">
         {live.map((form) => {
           const { count, next } = todaySummary(bookings, form.id);
+          // A quiet day shows the week ahead instead of a bare zero.
+          const upcoming = upcomingSummary(week, form.id);
+          const showWeek = count === 0;
+          const shownCount = showWeek ? upcoming.count : count;
+          const label = showWeek
+            ? upcoming.count === 1
+              ? "booking in the next 7 days"
+              : "bookings in the next 7 days"
+            : count === 1
+              ? "booking today"
+              : "bookings today";
+          const line = showWeek
+            ? upcoming.next
+              ? `None today. Next: ${nextLine(upcoming.next, zone, today)}`
+              : "Nothing booked in the next 7 days."
+            : next
+              ? `Next: ${nextLine(next, zone)}`
+              : "No more today.";
           return (
             <li key={form.id}>
               <Link
@@ -43,11 +81,9 @@ export function TodayBookings() {
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-heading text-2xl font-semibold tabular-nums">
-                      {formatCount(count)}
+                      {formatCount(shownCount)}
                     </span>
-                    <span className="text-sm font-medium">
-                      {count === 1 ? "booking today" : "bookings today"}
-                    </span>
+                    <span className="text-sm font-medium">{label}</span>
                     {live.length > 1 && (
                       <span className="truncate text-sm text-muted-foreground">
                         {form.name}
@@ -55,11 +91,7 @@ export function TodayBookings() {
                     )}
                   </span>
                   <span className="block truncate text-sm text-muted-foreground">
-                    {next
-                      ? `Next: ${nextLine(next, zone)}`
-                      : count
-                        ? "No more today."
-                        : "Nothing booked for today yet."}
+                    {line}
                   </span>
                 </span>
                 <span className="hidden shrink-0 items-center gap-1 text-sm font-medium text-primary sm:inline-flex">
