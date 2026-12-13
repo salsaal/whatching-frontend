@@ -51,6 +51,7 @@ import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { CardGridLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
 import { useBotSettings } from "@/hooks/useBotSettings";
+import { StartSteps, getStartSteps } from "@/components/bot/StartSteps";
 import { isPublishedCanvas, useLiveFlows } from "@/hooks/useLiveFlows";
 import { NewFlowDialog } from "@/components/flows/NewFlowDialog";
 import { flowDisplayName, getListFlowPill } from "@/lib/flowBuilder";
@@ -93,6 +94,7 @@ function FlowsPageContent() {
     defaultCanvas,
     numbers,
     effectiveCanvasFor,
+    isNothingLive,
     isLoading,
     isError
   } = useLiveFlows();
@@ -201,6 +203,16 @@ function FlowsPageContent() {
             </div>
           </div>
         </section>
+
+        {!isLoading && !isError && isNothingLive && (
+          <StartSteps
+            steps={getStartSteps({
+              hasFlow: canvases.length > 0,
+              isLive: false,
+              isAiOn: Boolean(botSettings?.isAiEnabled)
+            })}
+          />
+        )}
 
         {isError && (
           <QueryErrorState message="Flows could not be loaded for this workspace." />

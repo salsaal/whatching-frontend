@@ -73,7 +73,7 @@ export function MasterSwitchCard({
   isOn: boolean;
   onText: string;
   offText: string;
-  note: string;
+  note?: string;
   confirmTitle: string;
   confirmDescription: string;
   disabled?: boolean;
@@ -104,7 +104,7 @@ export function MasterSwitchCard({
           <p className="mt-0.5 text-sm font-medium">
             {isOn ? onText : offText}
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">{note}</p>
+          {note && <p className="mt-2 text-xs text-muted-foreground">{note}</p>}
         </div>
         <Switch
           checked={isOn}

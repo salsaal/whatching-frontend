@@ -8,21 +8,13 @@ import { useEffect } from "react";
 import { listKnowledgeSources } from "@/client-api/functions/bot";
 import { AiUsageCard } from "@/components/bot/AiUsageCard";
 import BotLayout from "@/components/bot/BotLayout";
-import { BotOffBanner } from "@/components/bot/BotOffBanner";
 import { KnowledgeTestButton } from "@/components/bot/KnowledgeTestDialog";
-import { PausedNote } from "@/components/bot/SettingRow";
-import { AiUsageTopUp } from "@/components/settings/AiUsageTopUp";
 import { KnowledgeBaseSection } from "@/components/settings/KnowledgeBaseSection";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
-} from "@/components/ui/tooltip";
 import { useBotSettings } from "@/hooks/useBotSettings";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useLiveFlows } from "@/hooks/useLiveFlows";
+import { getAiStatus } from "@/lib/aiStatus";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -32,7 +24,7 @@ function BotAiTab() {
   const { settings, planAllowed, isLoading, isUpdating, updateSettings } =
     useBotSettings();
 
-  // Same query key as KnowledgeBaseSection, so the list and this health
+  // Same query key as KnowledgeBaseSection, so the list and the status
   // line share one request.
   const { data: sourcesData, isLoading: isSourcesLoading } = useQuery({
     queryKey: ["bot-knowledge-sources", orgId],
@@ -45,8 +37,6 @@ function BotAiTab() {
     (source) => source.status === "ready" && !source.disabledAt
   ).length;
   const isAiEnabled = Boolean(settings?.isAiEnabled);
-  // AI replies need the bot on; the switch still saves while it's off.
-  const isPaused = Boolean(settings) && !settings?.isBotEnabled;
   // AI only replies inside a live flow, so with nothing live it never runs.
   const {
     isNothingLive,
@@ -61,108 +51,82 @@ function BotAiTab() {
     if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
   }, []);
 
-  return (
-    <div className="space-y-4">
-      <BotOffBanner message="AI replies are paused because the bot is off." />
-      {settings?.isBotEnabled &&
-        !isLiveLoading &&
-        !isLiveError &&
-        isNothingLive && (
-          <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center">
-            <AlertTriangle className="hidden size-4 shrink-0 text-amber-600 sm:block" />
-            <p className="min-w-0 flex-1">
-              The AI Assistant answers inside your live flow. Publish a flow and
-              set it live to start AI replies.
-            </p>
-            <Button asChild size="sm" variant="outline" className="shrink-0">
-              <Link href="/bot/flows">Go to Flows</Link>
-            </Button>
-          </div>
-        )}
+  const isStatusReady =
+    Boolean(settings) && !isSourcesLoading && !isLiveLoading;
+  const status = getAiStatus({
+    isAiOn: isAiEnabled,
+    isBotOn: Boolean(settings?.isBotEnabled),
+    // When the flows can't be read, don't claim nothing is live.
+    isNothingLive: !isLiveError && isNothingLive,
+    readyCount
+  });
 
-      <section className="space-y-3 rounded-lg bg-white p-5 shadow-xs">
-        <div className="flex items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-primary/10 text-primary">
-            <Sparkles className="size-4" />
+  return (
+    <div className="mx-auto max-w-4xl space-y-4">
+      <section className="rounded-lg bg-white p-5 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-md",
+              status.tone === "ok"
+                ? "bg-primary/10 text-primary"
+                : "bg-muted text-muted-foreground"
+            )}
+          >
+            <Sparkles className="size-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-heading text-base font-semibold">
-                AI replies
-              </h2>
-              {isPaused && <PausedNote label="Paused" />}
-            </div>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              When a message doesn&apos;t match anything in your live flow, the
-              AI answers using your knowledge base.
-            </p>
-            {!isSourcesLoading && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {sources.length} source{sources.length === 1 ? "" : "s"} ·{" "}
-                {readyCount} ready
+            <h2 className="font-heading text-base font-semibold">AI replies</h2>
+            {isStatusReady ? (
+              <p
+                className={cn(
+                  "flex flex-wrap items-center gap-x-2 text-sm",
+                  status.tone === "warning"
+                    ? "text-amber-800"
+                    : "text-muted-foreground"
+                )}
+              >
+                {status.tone === "warning" && (
+                  <AlertTriangle className="size-3.5 shrink-0" />
+                )}
+                <span>{status.text}</span>
+                {status.link && (
+                  <Link
+                    href={status.link.href}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {status.link.label}
+                  </Link>
+                )}
               </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">Checking…</p>
             )}
           </div>
-          <Tooltip open={isPaused ? undefined : false}>
-            {/* The trigger sets its own data-state, which would clobber the
-                switch's checked/unchecked styling, so it wraps a span. */}
-            <TooltipTrigger asChild>
-              <span className="inline-flex">
-                <Switch
-                  checked={isAiEnabled}
-                  disabled={isLoading || isUpdating || !planAllowed}
-                  aria-label="AI replies"
-                  className={cn(
-                    isPaused && "data-[state=checked]:bg-slate-500"
-                  )}
-                  onCheckedChange={(checked) =>
-                    updateSettings({ isAiEnabled: checked })
-                  }
-                />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              Saved, but paused while the bot is off.
-            </TooltipContent>
-          </Tooltip>
+          <Switch
+            checked={isAiEnabled}
+            disabled={isLoading || isUpdating || !planAllowed}
+            aria-label="AI replies"
+            className="h-7 w-12 [&>span]:size-6"
+            onCheckedChange={(checked) =>
+              updateSettings({ isAiEnabled: checked })
+            }
+          />
         </div>
-        {isAiEnabled && !isSourcesLoading && readyCount === 0 && (
-          <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <p>AI is on but has nothing to answer from. Add a source below.</p>
-          </div>
-        )}
+      </section>
+
+      <section
+        id="knowledge"
+        className="scroll-mt-24 rounded-lg bg-white p-5 shadow-xs"
+      >
+        <KnowledgeBaseSection
+          title="What the AI knows"
+          description="The AI only answers from what you add here."
+          headerActions={<KnowledgeTestButton label="Try a question" />}
+        />
       </section>
 
       {isOwner && <AiUsageCard />}
-
-      <div
-        className={cn(
-          "grid gap-4 lg:items-start",
-          isOwner && "lg:grid-cols-[minmax(0,1fr)_360px]"
-        )}
-      >
-        <section
-          id="knowledge"
-          className="scroll-mt-24 rounded-lg bg-white p-5 shadow-xs"
-        >
-          <KnowledgeBaseSection headerActions={<KnowledgeTestButton />} />
-        </section>
-        {isOwner && (
-          // Above the knowledge base on mobile, beside it on desktop.
-          <section className="order-first space-y-3 rounded-lg bg-white p-5 shadow-xs lg:order-none">
-            <div>
-              <h2 className="font-heading text-base font-semibold">
-                Top up AI tokens
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Buy extra tokens for AI replies.
-              </p>
-            </div>
-            <AiUsageTopUp />
-          </section>
-        )}
-      </div>
     </div>
   );
 }

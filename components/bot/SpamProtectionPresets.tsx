@@ -23,6 +23,13 @@ const PRESETS: Array<{
   { key: "relaxed", label: "Relaxed", threshold: 15, windowSeconds: 60 }
 ];
 
+/** "Balanced", or "Custom" when the numbers match no preset. */
+export const spamPresetLabel = (threshold: number, windowSeconds: number) =>
+  PRESETS.find(
+    (preset) =>
+      preset.threshold === threshold && preset.windowSeconds === windowSeconds
+  )?.label ?? "Custom";
+
 export function SpamProtectionPresets({
   threshold,
   windowSeconds,

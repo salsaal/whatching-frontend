@@ -85,10 +85,17 @@ function Chip({
   );
 }
 
-function KeywordList({
+/** Joins words as "A, B and C". */
+export const joinWords = (words: string[]) =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+
+export function KeywordList({
   title,
   description,
   example,
+  compact,
   extrasLabel,
   list,
   readOnly,
@@ -100,6 +107,8 @@ function KeywordList({
   title: string;
   description: string;
   example: string;
+  /** No heading, built-ins as one line: for a row that already names it. */
+  compact?: boolean;
   extrasLabel?: string;
   list: KeywordListProps;
   readOnly?: boolean;
@@ -154,6 +163,57 @@ function KeywordList({
   const conflicts = conflictsWith
     ? extras.filter((word) => conflictsWith.words.has(word))
     : [];
+
+  if (compact) {
+    return (
+      <div className="space-y-3">
+        {locked.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {joinWords(locked)} already work.
+          </p>
+        )}
+        {extras.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {extras.map((word) => (
+              <Chip
+                key={word}
+                word={word}
+                tone={conflicts.includes(word) ? "warning" : undefined}
+                onRemove={readOnly ? undefined : () => remove(word)}
+              />
+            ))}
+          </div>
+        )}
+        {!readOnly && (
+          <div>
+            <Input
+              value={draft}
+              disabled={isFull}
+              aria-label={title}
+              placeholder={
+                isFull
+                  ? `Maximum ${MAX_KEYWORDS} words`
+                  : `Add a word, e.g. ${example.split(",")[0]}`
+              }
+              onChange={(event) => {
+                setDraft(event.target.value);
+                if (error) setError("");
+              }}
+              onKeyDown={handleKeyDown}
+              onBlur={add}
+            />
+            {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+          </div>
+        )}
+        {conflicts.map((word) => (
+          <p key={word} className="flex gap-1.5 text-xs text-amber-800">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+            {conflictsWith?.message(word)}
+          </p>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3 py-4 first:pt-0 last:pb-0">

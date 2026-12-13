@@ -157,13 +157,13 @@ function KnowledgeTest() {
   );
 }
 
-export function KnowledgeTestButton() {
+export function KnowledgeTestButton({ label = "Test" }: { label?: string }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <Search className="size-4" />
-          Test
+          {label}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">

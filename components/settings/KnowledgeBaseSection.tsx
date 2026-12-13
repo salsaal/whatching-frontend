@@ -83,10 +83,14 @@ const sourceIcon = (type: KnowledgeSource["type"]) =>
   type === "faq" ? HelpCircle : FileText;
 
 export function KnowledgeBaseSection({
-  headerActions
+  headerActions,
+  title = "Knowledge base",
+  description
 }: {
   /** Extra buttons shown before "Add source" (e.g. the AI tab's Test). */
   headerActions?: ReactNode;
+  title?: string;
+  description?: string;
 } = {}) {
   const activeOrganization = useOrganizationStore(
     (state) => state.activeOrganization
@@ -288,12 +292,10 @@ export function KnowledgeBaseSection({
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
-          <h2 className="font-heading text-base font-semibold">
-            Knowledge base
-          </h2>
+          <h2 className="font-heading text-base font-semibold">{title}</h2>
           <p className="text-sm text-muted-foreground">
-            {sources.length} source{sources.length === 1 ? "" : "s"} for AI
-            fallback answers.
+            {description ??
+              `${sources.length} source${sources.length === 1 ? "" : "s"} for AI fallback answers.`}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
