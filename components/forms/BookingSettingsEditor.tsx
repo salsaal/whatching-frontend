@@ -24,6 +24,7 @@ import {
   nextRange,
   NOTICE_CHOICES,
   noticeLabel,
+  REMINDER_CHOICES,
   WEEKDAYS
 } from "@/lib/bookings";
 import { cn } from "@/lib/utils";
@@ -537,6 +538,42 @@ export function BookingSettingsEditor({
             </div>
           )}
         </div>
+      </Panel>
+
+      <Panel
+        title="Reminder"
+        description="A WhatsApp message before each booking, with an “I can’t make it” button. Tapping it cancels the booking and frees the time."
+      >
+        <div
+          role="radiogroup"
+          aria-label="Reminder"
+          className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1"
+        >
+          {REMINDER_CHOICES.map((choice) => {
+            const isOn = (settings.reminderHoursBefore ?? 24) === choice.hours;
+            return (
+              <button
+                key={choice.hours}
+                type="button"
+                role="radio"
+                aria-checked={isOn}
+                disabled={disabled}
+                onClick={() => update({ reminderHoursBefore: choice.hours })}
+                className={cn(
+                  "cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed",
+                  isOn
+                    ? "bg-white text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {choice.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Bookings your team adds without a WhatsApp chat don&apos;t get one.
+        </p>
       </Panel>
     </>
   );

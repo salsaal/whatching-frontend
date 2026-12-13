@@ -87,7 +87,7 @@ export const plans: PlanDefinition[] = [
       "Owner + 5 Team Members",
       "3M AI Message Tokens",
       "WhatsApp Forms",
-      "Bookings: customers pick a free time inside WhatsApp; no double-booking"
+      "Bookings: customers pick a free time inside WhatsApp, get a reminder, and can cancel with one tap; no double-booking"
     ],
     bonusFeatures: {
       title: "Instagram",

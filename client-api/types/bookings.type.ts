@@ -36,6 +36,8 @@ export interface BookingSettings {
   /** "2026-12-25" */
   closedDates: string[];
   timezone: string;
+  /** A WhatsApp reminder this many hours before: 24, 2, or 0 for none. */
+  reminderHoursBefore?: number;
 }
 
 export type BookingStatus = "booked" | "done" | "no_show" | "cancelled";
@@ -66,6 +68,10 @@ export interface Booking {
   answers: BookingAnswer[];
   contactId: string | null;
   conversationId: string | null;
+  /** Cancelled ones only: by the customer (from a reminder) or the team. */
+  cancelledBy?: "customer" | "team" | null;
+  /** The WhatsApp reminder: sent, or a plain reason it won't go. */
+  reminder?: { sent: boolean; sentAt: string | null; note: string | null };
   createdAt: string;
 }
 

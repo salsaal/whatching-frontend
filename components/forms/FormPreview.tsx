@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 
 import type { FormContent, FormField } from "@/client-api/types/forms.type";
+import { CANT_MAKE_IT, reminderText } from "@/lib/bookings";
 import { FORM_LIMITS } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
@@ -203,6 +204,28 @@ export function FormPreview({ content }: { content: FormContent }) {
           <div className="rounded-lg bg-[#efeae2] p-3" style={WALLPAPER}>
             <div className="max-w-[260px] rounded-lg rounded-tl-none bg-white p-2 text-[13px] leading-5 whitespace-pre-wrap break-words text-slate-900 shadow-xs">
               {thankYouText}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {content.booking && (content.booking.reminderHoursBefore ?? 24) > 0 && (
+        <section>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+            Before the booking (
+            {content.booking.reminderHoursBefore === 2
+              ? "2 hours before"
+              : "1 day before"}
+            )
+          </p>
+          <div className="rounded-lg bg-[#efeae2] p-3" style={WALLPAPER}>
+            <div className="max-w-[260px] rounded-lg rounded-tl-none bg-white p-2 text-[13px] leading-5 text-slate-900 shadow-xs">
+              <p className="whitespace-pre-wrap break-words">
+                {reminderText("Asha", sampleBooking(content.booking))}
+              </p>
+              <div className="-mx-2 mt-2 border-t px-2 pt-2 text-center font-medium text-sky-600">
+                {CANT_MAKE_IT}
+              </div>
             </div>
           </div>
         </section>

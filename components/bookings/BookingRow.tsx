@@ -1,4 +1,6 @@
 import {
+  BellOff,
+  BellRing,
   Check,
   MessageSquareText,
   MoreHorizontal,
@@ -6,6 +8,7 @@ import {
   StickyNote,
   UserX
 } from "lucide-react";
+import { formatWhen } from "@/lib/displayFormat";
 import Link from "next/link";
 
 import type { Booking, BookingStatus } from "@/client-api/types/bookings.type";
@@ -93,8 +96,35 @@ export function BookingRow({
                 STATUS_TONE[booking.status]
               )}
             >
-              {STATUS_LABEL[booking.status]}
+              {isOff && booking.cancelledBy === "customer"
+                ? "Cancelled by the customer"
+                : STATUS_LABEL[booking.status]}
             </span>
+          )}
+          {booking.reminder?.sent ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-800"
+              title={
+                booking.reminder.sentAt
+                  ? `Reminder sent ${formatWhen(booking.reminder.sentAt)}`
+                  : undefined
+              }
+            >
+              <BellRing className="size-3" />
+              Reminder sent
+            </span>
+          ) : (
+            isBooked &&
+            booking.reminder?.note &&
+            !booking.reminder.note.startsWith("Reminders are off") && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                title={booking.reminder.note}
+              >
+                <BellOff className="size-3" />
+                No reminder
+              </span>
+            )
           )}
           {booking.source === "team" && (
             <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">

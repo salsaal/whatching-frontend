@@ -275,9 +275,21 @@ describe("the form editor", () => {
     fireEvent.change(screen.getByLabelText("Service 2 name"), {
       target: { value: "Beard trim" }
     });
+    // The reminder: 1 day before unless changed; the preview shows it.
+    expect(
+      screen
+        .getByRole("radio", { name: "1 day before" })
+        .getAttribute("aria-checked")
+    ).toBe("true");
+    expect(screen.getByText(/a reminder of your booking/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "2 hours before" }));
+    expect(
+      screen.getByText("Before the booking (2 hours before)")
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.updateForm).toHaveBeenCalled());
     const sent = api.updateForm.mock.calls[0][1].booking;
+    expect(sent.reminderHoursBefore).toBe(2);
     expect(sent.hours.tue).toEqual([{ from: "10:00", to: "18:00" }]);
     expect(sent.services).toEqual([
       { id: "service_1", name: "Haircut", minutes: 30 },

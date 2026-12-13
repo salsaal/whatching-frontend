@@ -234,6 +234,38 @@ describe("Bookings in a form", () => {
     );
   });
 
+  it("marks a sent reminder and a cancel from the customer", async () => {
+    bookingsApi.listBookings.mockResolvedValue(
+      listOf([
+        booking({
+          reminder: { sent: true, sentAt: today, note: null }
+        }),
+        booking({
+          id: "b2",
+          name: "Kabir",
+          reminder: {
+            sent: false,
+            sentAt: null,
+            note: "No reminder: this booking has no WhatsApp chat."
+          }
+        }),
+        booking({
+          id: "b3",
+          name: "Meera",
+          status: "cancelled",
+          cancelledBy: "customer"
+        })
+      ])
+    );
+    renderPage();
+    expect(await screen.findByText("Reminder sent")).toBeTruthy();
+    expect(
+      screen.getByText("No reminder").closest("[title]")?.getAttribute("title")
+    ).toBe("No reminder: this booking has no WhatsApp chat.");
+    fireEvent.click(screen.getByRole("switch"));
+    expect(await screen.findByText("Cancelled by the customer")).toBeTruthy();
+  });
+
   it("hides changes from people who can't reply", async () => {
     permissions.canChange = false;
     bookingsApi.listBookings.mockResolvedValue(listOf([booking()]));

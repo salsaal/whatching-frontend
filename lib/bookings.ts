@@ -73,8 +73,23 @@ export const bookingSettingsOf = (
   daysAhead: settings.daysAhead,
   minNoticeMinutes: settings.minNoticeMinutes,
   closedDates: [...(settings.closedDates || [])],
-  timezone: settings.timezone
+  timezone: settings.timezone,
+  reminderHoursBefore: settings.reminderHoursBefore ?? 24
 });
+
+/** The reminder choices: the only ones the server takes. */
+export const REMINDER_CHOICES = [
+  { hours: 24, label: "1 day before" },
+  { hours: 2, label: "2 hours before" },
+  { hours: 0, label: "Off" }
+] as const;
+
+/** The button under a reminder; tapping it cancels the booking. */
+export const CANT_MAKE_IT = "I can’t make it";
+
+/** The reminder customers get, with their name and booking filled in. */
+export const reminderText = (name: string, summary: string) =>
+  `Hi ${name}, a reminder of your booking: ${summary}. Reply here if you need to change anything.`;
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const toMinutes = (time: string) =>
