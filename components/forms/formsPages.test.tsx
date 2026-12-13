@@ -193,7 +193,9 @@ describe("the Forms page", () => {
     expect(
       await screen.findByText("Not ready on +91 91234 56789")
     ).toBeTruthy();
-    expect(screen.getByText("2 answers · last today")).toBeTruthy();
+    expect(screen.getByText("answers")).toBeTruthy();
+    expect(screen.getByText("Last one today")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Live" })).toBeTruthy();
     expect(screen.queryByText(/waba_2/)).toBe(null);
   });
 });
@@ -527,7 +529,8 @@ describe("bookings inside Forms", () => {
     });
     bookingsApi.listBookings.mockResolvedValue(bookingsOf([soonBooking()]));
     renderPage(<FormsPage />);
-    expect(await screen.findByText(/^1 today · next /)).toBeTruthy();
+    expect(await screen.findByText("booking today")).toBeTruthy();
+    expect(screen.getByText(/^Next: .* · Asha$/)).toBeTruthy();
     expect(
       screen.getByRole("link", { name: /Salon bookings/ }).getAttribute("href")
     ).toBe("/forms/f1");
