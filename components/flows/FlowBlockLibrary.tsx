@@ -16,7 +16,7 @@ import {
   UserRound,
   Video
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   BotAction,
@@ -479,14 +479,8 @@ export function FlowBlockLibrary({
   onSelectNode: (nodeId: string) => void;
 }) {
   const blockCount = nodes.filter((node) => !node.hidden).length;
-  // Chosen once the flow has loaded: a flow beyond the 3 system blocks
-  // opens on its outline, a new one on the palette.
-  const [tab, setTab] = useState<"add" | "outline" | null>(null);
-  useEffect(() => {
-    if (tab === null && blockCount > 0) {
-      setTab(blockCount > 3 ? "outline" : "add");
-    }
-  }, [blockCount, tab]);
+  // Every flow opens on Add; Blocks is one click away.
+  const [tab, setTab] = useState<"add" | "outline">("add");
 
   if (collapsed) {
     return (
@@ -500,7 +494,7 @@ export function FlowBlockLibrary({
 
   return (
     <Tabs
-      value={tab ?? "add"}
+      value={tab}
       onValueChange={(value) => setTab(value as "add" | "outline")}
       className="gap-3"
     >
