@@ -13,6 +13,7 @@ import { AppSidebar } from "@/components/app/AppSidebar";
 import { breadcrumbFor, isFullWidthPage } from "@/components/app/navigation";
 import { WorkspacePausedNotice } from "@/components/app/WorkspacePausedNotice";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { useBookingLiveUpdates } from "@/hooks/useBookingLiveUpdates";
 import { ContactPacksDialog } from "@/components/billing/ContactPacks";
 import { PaymentFailedNotice } from "@/components/billing/PaymentFailedNotice";
 import { useContactLimit } from "@/components/contacts/MakeRoom";
@@ -119,6 +120,8 @@ export default function AppLayout({
   // Those size themselves to the window, so while it's up the layout
   // becomes a full-height column and the page fits under it.
   const isPaused = isWorkspacePaused(activeOrganization);
+  // Booking counts (Overview, Forms) update when a booking comes in.
+  useBookingLiveUpdates();
   const pausedOnFullPage = isPaused && hideHeader;
   // Checkout and congratulations are mid-payment; plans and billing render
   // the same notice in their own layout.
