@@ -13,10 +13,12 @@ export type StartStep = {
 /** The three steps to a working bot, with the first one not done marked. */
 export const getStartSteps = ({
   hasFlow,
+  hasNumber,
   isLive,
   isAiOn
 }: {
   hasFlow: boolean;
+  hasNumber: boolean;
   isLive: boolean;
   isAiOn: boolean;
 }): StartStep[] => [
@@ -25,11 +27,20 @@ export const getStartSteps = ({
     note: "Press Add flow and start from the template.",
     done: hasFlow
   },
-  {
-    title: "Make it live",
-    note: "Open the flow and press Activate.",
-    done: isLive
-  },
+  // A flow is live once it answers on a number: the main flow answers
+  // every number without its own, so with no number nothing is live.
+  hasNumber
+    ? {
+        title: "Make it live",
+        note: 'Choose it under "Flow on each number" below.',
+        done: isLive
+      }
+    : {
+        title: "Connect your WhatsApp number",
+        note: "Your flow goes live on it.",
+        done: false,
+        href: "/overview#whatsapp-numbers"
+      },
   {
     title: "Turn on AI replies",
     note: "Optional. The AI answers questions your flow doesn't cover.",

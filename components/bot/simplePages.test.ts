@@ -20,9 +20,7 @@ describe("getAiStatus", () => {
     });
   });
   it("points to the bot switch, then to Flows", () => {
-    expect(getAiStatus({ ...base, isBotOn: false }).link?.href).toBe(
-      "/bot/settings"
-    );
+    expect(getAiStatus({ ...base, isBotOn: false }).action).toBe("turnOnBot");
     expect(getAiStatus({ ...base, isNothingLive: true }).link?.href).toBe(
       "/bot/flows"
     );
@@ -40,10 +38,33 @@ describe("getAiStatus", () => {
 describe("getStartSteps", () => {
   it("ticks what's done", () => {
     expect(
-      getStartSteps({ hasFlow: true, isLive: false, isAiOn: false }).map(
-        (step) => step.done
-      )
+      getStartSteps({
+        hasFlow: true,
+        hasNumber: true,
+        isLive: false,
+        isAiOn: false
+      }).map((step) => step.done)
     ).toEqual([true, false, false]);
+  });
+  it("asks for a number before a flow can be live", () => {
+    const steps = getStartSteps({
+      hasFlow: true,
+      hasNumber: false,
+      isLive: false,
+      isAiOn: true
+    });
+    expect(steps[1]).toMatchObject({
+      title: "Connect your WhatsApp number",
+      href: "/overview#whatsapp-numbers"
+    });
+    expect(
+      getStartSteps({
+        hasFlow: true,
+        hasNumber: true,
+        isLive: false,
+        isAiOn: true
+      })[1].note
+    ).toBe('Choose it under "Flow on each number" below.');
   });
 });
 

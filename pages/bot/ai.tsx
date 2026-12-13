@@ -51,6 +51,7 @@ function BotAiTab() {
     if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
   }, []);
 
+  const isBotOff = Boolean(settings) && !settings?.isBotEnabled;
   const isStatusReady =
     Boolean(settings) && !isSourcesLoading && !isLiveLoading;
   const status = getAiStatus({
@@ -63,7 +64,12 @@ function BotAiTab() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <section className="rounded-lg bg-white p-5 shadow-xs">
+      <section
+        className={cn(
+          "rounded-lg p-5 shadow-xs",
+          isBotOff ? "bg-slate-50" : "bg-white"
+        )}
+      >
         <div className="flex items-center gap-3">
           <div
             className={cn(
@@ -90,6 +96,16 @@ function BotAiTab() {
                   <AlertTriangle className="size-3.5 shrink-0" />
                 )}
                 <span>{status.text}</span>
+                {status.action === "turnOnBot" && (
+                  <button
+                    type="button"
+                    className="cursor-pointer font-medium text-primary hover:underline disabled:cursor-default disabled:opacity-60"
+                    disabled={isUpdating || !planAllowed}
+                    onClick={() => updateSettings({ isBotEnabled: true })}
+                  >
+                    {isUpdating ? "Turning on…" : "Turn on the bot"}
+                  </button>
+                )}
                 {status.link && (
                   <Link
                     href={status.link.href}
@@ -107,7 +123,14 @@ function BotAiTab() {
             checked={isAiEnabled}
             disabled={isLoading || isUpdating || !planAllowed}
             aria-label="AI replies"
-            className="h-7 w-12 [&>span]:size-6"
+            title={
+              isBotOff ? "Saved, but paused while the bot is off" : undefined
+            }
+            // Bot off: nothing replies, so the switch never shows bright green.
+            className={cn(
+              "h-7 w-12 [&>span]:size-6",
+              isBotOff && "opacity-50 data-[state=checked]:bg-slate-400"
+            )}
             onCheckedChange={(checked) =>
               updateSettings({ isAiEnabled: checked })
             }

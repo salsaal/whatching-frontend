@@ -2,6 +2,8 @@ export type AiStatus = {
   text: string;
   tone: "ok" | "muted" | "warning";
   link?: { href: string; label: string };
+  /** A button that fixes it here, instead of a link. */
+  action?: "turnOnBot";
 };
 
 /** The one line under "AI replies": is it answering, and if not, why. */
@@ -24,9 +26,9 @@ export const getAiStatus = ({
   }
   if (!isBotOn) {
     return {
-      text: "Paused while the bot is off.",
-      tone: "muted",
-      link: { href: "/bot/settings", label: "Turn on the bot" }
+      text: "Paused while the bot is off. Nothing replies, AI included.",
+      tone: "warning",
+      action: "turnOnBot"
     };
   }
   if (isNothingLive) {

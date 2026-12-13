@@ -99,6 +99,11 @@ function FlowsPageContent() {
     isError
   } = useLiveFlows();
   const { settings: botSettings } = useBotSettings();
+  // Live means answering on a number. Older servers send no liveOnNumbers;
+  // then fall back to our own reading of the numbers.
+  const isAnythingLive = canvases.some((canvas) => canvas.liveOnNumbers)
+    ? canvases.some((canvas) => (canvas.liveOnNumbers?.length ?? 0) > 0)
+    : !isNothingLive && numbers.length > 0;
   const canvasDetailQueries = useQueries({
     queries: canvases.map((canvas) => ({
       queryKey: ["bot-canvas-detail", activeOrganization?._id, canvas._id],
@@ -204,10 +209,11 @@ function FlowsPageContent() {
           </div>
         </section>
 
-        {!isLoading && !isError && isNothingLive && (
+        {!isLoading && !isError && !isAnythingLive && (
           <StartSteps
             steps={getStartSteps({
               hasFlow: canvases.length > 0,
+              hasNumber: numbers.length > 0,
               isLive: false,
               isAiOn: Boolean(botSettings?.isAiEnabled)
             })}
