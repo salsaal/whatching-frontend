@@ -234,7 +234,8 @@ export const getListRowCount = (sections: ListSection[]) =>
 export const defaultContent = (
   blockType: BotBlockType
 ): BotCanvasNodeContent => {
-  if (blockType === "text") return { text: "Write your message here." };
+  // Empty: the field shows a placeholder, so nothing unwritten can be sent.
+  if (blockType === "text") return { text: "" };
   if (blockType === "buttons") return { bodyText: "Choose an option:" };
   if (blockType === "list") {
     return {
@@ -985,6 +986,29 @@ export const getPrimaryAction = (
   return { label: "Up to date", disabled: true };
 };
 
+/** The AI's way in: a note, never a warning (deleting doesn't break it). */
+export const AI_ENTRY_NOTE = "The AI can also send people here";
+
+/** A placeholder for a new Message block's text. */
+export const MESSAGE_PLACEHOLDER = "Write your message here.";
+
+// Names the server gave flows before 13 Dec ("Primary Bot Canvas" became
+// "Main flow" there); the list, the editor and the numbers page agree.
+const OLD_UNNAMED_FLOW_NAMES = ["", "Untitled Bot Canvas", "Untitled flow"];
+const OLD_MAIN_FLOW_NAMES = ["Primary Bot Canvas"];
+
+/** A flow's name as people see it, the same everywhere. */
+export const flowDisplayName = (name?: string | null) => {
+  const trimmed = (name || "").trim();
+  if (OLD_MAIN_FLOW_NAMES.includes(trimmed)) return "Main flow";
+  if (OLD_UNNAMED_FLOW_NAMES.includes(trimmed)) return "Untitled flow";
+  return trimmed;
+};
+
+/** True for a flow nobody has named yet. */
+export const isUnnamedFlow = (name?: string | null) =>
+  OLD_UNNAMED_FLOW_NAMES.includes((name || "").trim());
+
 /** One line of a block's "Reached from" list. */
 export const describeEntryPoint = (entry: BotFlowEntryPoint) => {
   switch (entry.kind) {
@@ -995,7 +1019,7 @@ export const describeEntryPoint = (entry: BotFlowEntryPoint) => {
     case "opt_out":
       return "When a customer opts out";
     case "ai":
-      return "AI replies can send customers here";
+      return AI_ENTRY_NOTE;
     case "option":
       return entry.label
         ? `${entry.fromBlockName} › ${entry.label}`
@@ -1009,4 +1033,23 @@ export const describeEntryPoint = (entry: BotFlowEntryPoint) => {
     default:
       return "Another part of your account";
   }
+};
+
+/**
+ * The starter's first block and what customers can tap there, for the
+ * new-flow picker ("Main menu" › FAQ, Leave your details, …).
+ */
+export const starterOutline = (starter: {
+  state: { nodes: BotCanvasNode[]; defaultTriggerKey?: string };
+}) => {
+  const { nodes, defaultTriggerKey } = starter.state;
+  const first =
+    nodes.find((node) => node.triggerKey === defaultTriggerKey) ||
+    nodes.find((node) => node.triggerKey === "DEFAULT") ||
+    nodes[0];
+  if (!first) return null;
+  const options = getNodeOptions(first.blockType, first.content, first.actions)
+    .map((option) => option.label)
+    .filter(Boolean);
+  return { first: first.name?.trim() || "First message", options };
 };

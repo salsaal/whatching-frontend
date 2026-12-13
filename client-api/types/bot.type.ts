@@ -113,6 +113,22 @@ export interface BotCanvasRecord {
   updatedAt?: string;
 }
 
+/** A ready-made way to begin a new flow ("starter" or "blank"). */
+export interface BotCanvasStarter {
+  id: string;
+  name: string;
+  description: string;
+  state: {
+    nodes: BotCanvasNode[];
+    edges: BotCanvasEdge[];
+    defaultTriggerKey?: string;
+  };
+}
+
+export type BotCanvasStartersResponse = ApiResponse<
+  BotCanvasStarter[] | { starters: BotCanvasStarter[] }
+>;
+
 /** What differs between the draft and the live version (layout moves don't count). */
 export interface BotDraftChanges {
   neverPublished: boolean;

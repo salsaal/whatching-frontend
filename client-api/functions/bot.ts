@@ -10,6 +10,8 @@ import {
   BotFlowIssue,
   BotCanvasTriggersResponse,
   BotCanvasesResponse,
+  BotCanvasStarter,
+  BotCanvasStartersResponse,
   BotSettingsPatch,
   BotSettingsResponse,
   BotStatusResponse,
@@ -119,6 +121,48 @@ export const createBotCanvas = async (
     payload
   );
   return res.data;
+};
+
+/** The ways to begin a new flow: Starter template and Blank. */
+export const listBotCanvasStarters = async (): Promise<BotCanvasStarter[]> => {
+  const res = await api.get<BotCanvasStartersResponse>(
+    BOT_ENDPOINTS.CANVAS_STARTERS
+  );
+  const data = res.data.data;
+  return Array.isArray(data) ? data : data?.starters || [];
+};
+
+/**
+ * Creates a flow and saves the starter's blocks as its draft, so the editor
+ * opens on them.
+ */
+export const createBotCanvasFromStarter = async ({
+  name,
+  starter
+}: {
+  name?: string;
+  starter: BotCanvasStarter;
+}): Promise<string> => {
+  const created = await createBotCanvas(name ? { name } : {});
+  const canvas = created.data?.canvas;
+  const canvasId = canvas?._id || created.data?.canvasId;
+  if (!canvasId) throw new Error("The flow wasn't created. Please try again.");
+  const revision =
+    created.data?.draftRevision ??
+    (typeof canvas?.draftRevision === "number"
+      ? canvas.draftRevision
+      : undefined);
+  await saveBotCanvasDraftById({
+    canvasId,
+    baseRevision: revision,
+    draftState: {
+      version: canvas?.draftState?.version ?? 1,
+      nodes: starter.state.nodes,
+      edges: starter.state.edges,
+      defaultTriggerKey: starter.state.defaultTriggerKey
+    }
+  });
+  return canvasId;
 };
 
 export const getBotCanvas = async (

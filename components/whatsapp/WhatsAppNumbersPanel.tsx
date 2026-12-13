@@ -27,6 +27,7 @@ import {
 } from "@/client-api/functions/organizations";
 import { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
 import { formatDate } from "@/lib/displayFormat";
+import { flowDisplayName } from "@/lib/flowBuilder";
 import {
   isPaymentBlocked,
   PaymentBlockedCallout
@@ -74,7 +75,6 @@ import {
 } from "@/components/whatsapp/numberWords";
 
 // The backend's name for a flow nobody has named yet.
-const DEFAULT_FLOW_NAME = "Untitled Bot Canvas";
 
 const errorMessage = (error: AxiosError<{ message?: string }>) =>
   error.response?.data?.message ||
@@ -648,11 +648,7 @@ export default function WhatsAppNumbersPanel({
                           href={flow ? `/bot/flows/${flow._id}` : "/bot/flows"}
                           className="truncate hover:text-primary hover:underline"
                         >
-                          {!flow
-                            ? "None"
-                            : flow.name === DEFAULT_FLOW_NAME
-                              ? "Untitled flow"
-                              : flow.name}
+                          {!flow ? "None" : flowDisplayName(flow.name)}
                         </Link>
                       </Fact>
                     )}

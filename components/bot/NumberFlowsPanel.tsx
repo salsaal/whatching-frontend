@@ -8,6 +8,7 @@ import { updateWhatsAppPhoneNumber } from "@/client-api/functions/organizations"
 import { BotCanvasRecord } from "@/client-api/types/bot.type";
 import { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
 import { BotOffBanner } from "@/components/bot/BotOffBanner";
+import { flowDisplayName } from "@/lib/flowBuilder";
 import {
   Select,
   SelectContent,
@@ -48,7 +49,7 @@ function FlowSelect({
       <SelectContent>
         {publishedCanvases.map((canvas) => (
           <SelectItem key={canvas._id} value={canvas._id}>
-            {canvas.name}
+            {flowDisplayName(canvas.name)}
           </SelectItem>
         ))}
       </SelectContent>

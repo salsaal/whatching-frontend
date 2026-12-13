@@ -100,7 +100,7 @@ describe("getListSections / getListRowCount", () => {
 describe("defaultContent / getCarouselCards", () => {
   it("returns block-specific starter content", () => {
     expect(defaultContent("text")).toEqual({
-      text: "Write your message here."
+      text: ""
     });
     expect(defaultContent("image")).toEqual({
       mediaType: "image",
@@ -717,7 +717,7 @@ describe("describeEntryPoint", () => {
   it("words each way in for the Reached from list", () => {
     expect(describeEntryPoint({ kind: "start" })).toBe("Start of the flow");
     expect(describeEntryPoint({ kind: "ai" })).toBe(
-      "AI replies can send customers here"
+      "The AI can also send people here"
     );
     expect(
       describeEntryPoint({

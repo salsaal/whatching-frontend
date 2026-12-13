@@ -17,7 +17,6 @@ import { toast } from "sonner";
 
 import {
   archiveBotCanvas,
-  createBotCanvas,
   getBotCanvas,
   updateBotCanvas
 } from "@/client-api/functions/bot";
@@ -53,7 +52,12 @@ import { CardGridLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
 import { useBotSettings } from "@/hooks/useBotSettings";
 import { isPublishedCanvas, useLiveFlows } from "@/hooks/useLiveFlows";
-import { FLOW_STATE_LABELS, getFlowState } from "@/lib/flowBuilder";
+import { NewFlowDialog } from "@/components/flows/NewFlowDialog";
+import {
+  FLOW_STATE_LABELS,
+  flowDisplayName,
+  getFlowState
+} from "@/lib/flowBuilder";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { formatWhen } from "@/lib/displayFormat";
 import BotLayout from "@/components/bot/BotLayout";
@@ -131,28 +135,24 @@ function FlowsPageContent() {
     defaultCanvas?._id === deleteCanvas?._id &&
     numbers.length >= 2;
   const deleteBlockedReason = deleteAnsweringOn.length
-    ? `${deleteCanvas?.name} is answering on ${deleteAnsweringOn.join(", ")}. Choose another flow for ${
+    ? `${flowDisplayName(deleteCanvas?.name)} is answering on ${deleteAnsweringOn.join(", ")}. Choose another flow for ${
         deleteAnsweringOn.length === 1 ? "that number" : "those numbers"
       } first, under "Flow on each number".`
     : deleteIsNewNumbersFlow
-      ? `New numbers start with ${deleteCanvas?.name}. Choose another flow under "New numbers start with" first.`
+      ? `New numbers start with ${flowDisplayName(deleteCanvas?.name)}. Choose another flow under "New numbers start with" first.`
       : "";
 
   const handleError = (error: AxiosError<{ message?: string }>) => {
     toast.error(error.response?.data?.message || "Flow action failed.");
   };
 
-  const { mutate: createCanvasMutate, isPending: isCreating } = useMutation({
-    mutationFn: createBotCanvas,
-    meta: { showToast: false },
-    onSuccess: async (response) => {
-      toast.success("Flow created.");
-      await invalidate();
-      const canvasId = response.data?.canvas?._id || response.data?.canvasId;
-      if (canvasId) router.push(`/bot/flows/${canvasId}`);
-    },
-    onError: handleError
-  });
+  const [isNewFlowOpen, setIsNewFlowOpen] = useState(false);
+  const openFlow = async (canvasId: string) => {
+    toast.success("Flow created.");
+    await invalidate();
+    setIsNewFlowOpen(false);
+    router.push(`/bot/flows/${canvasId}`);
+  };
 
   const { mutate: renameCanvasMutate, isPending: isRenaming } = useMutation({
     mutationFn: updateBotCanvas,
@@ -197,14 +197,9 @@ function FlowsPageContent() {
               <Button
                 type="button"
                 className="cursor-pointer"
-                disabled={isCreating}
-                onClick={() => createCanvasMutate({ name: "Untitled flow" })}
+                onClick={() => setIsNewFlowOpen(true)}
               >
-                {isCreating ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Plus className="size-4" />
-                )}
+                <Plus className="size-4" />
                 Add flow
               </Button>
             </div>
@@ -262,9 +257,9 @@ function FlowsPageContent() {
                         <Bot className="mt-1.5 size-4 shrink-0 text-primary" />
                         <h2
                           className="line-clamp-2 break-words font-heading text-xl font-semibold"
-                          title={canvas.name}
+                          title={flowDisplayName(canvas.name)}
                         >
-                          {canvas.name}
+                          {flowDisplayName(canvas.name)}
                         </h2>
                       </div>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -323,11 +318,11 @@ function FlowsPageContent() {
                           variant="ghost"
                           size="icon"
                           className="cursor-pointer text-muted-foreground"
-                          aria-label={`Rename ${canvas.name}`}
+                          aria-label={`Rename ${flowDisplayName(canvas.name)}`}
                           title="Rename"
                           onClick={() => {
                             setEditingCanvas(canvas);
-                            setName(canvas.name);
+                            setName(flowDisplayName(canvas.name));
                           }}
                         >
                           <Pencil className="size-4" />
@@ -337,7 +332,7 @@ function FlowsPageContent() {
                           variant="ghost"
                           size="icon"
                           className="cursor-pointer text-muted-foreground hover:text-destructive"
-                          aria-label={`Delete ${canvas.name}`}
+                          aria-label={`Delete ${flowDisplayName(canvas.name)}`}
                           title="Delete"
                           onClick={() => setDeleteCanvas(canvas)}
                         >
@@ -358,10 +353,7 @@ function FlowsPageContent() {
                 action={
                   <Button
                     className="cursor-pointer"
-                    disabled={isCreating}
-                    onClick={() =>
-                      createCanvasMutate({ name: "Untitled flow" })
-                    }
+                    onClick={() => setIsNewFlowOpen(true)}
                   >
                     <Plus className="size-4" />
                     Add flow
@@ -429,7 +421,7 @@ function FlowsPageContent() {
             <AlertDialogDescription>
               {deleteBlockedReason ||
                 deleteRefusal ||
-                `This deletes “${deleteCanvas?.name}”. You can't undo this.`}
+                `This deletes “${flowDisplayName(deleteCanvas?.name)}”. You can't undo this.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -453,6 +445,11 @@ function FlowsPageContent() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <NewFlowDialog
+        open={isNewFlowOpen}
+        onOpenChange={setIsNewFlowOpen}
+        onCreated={openFlow}
+      />
     </>
   );
 }

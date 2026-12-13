@@ -23,6 +23,7 @@ import {
   AdReplyDraft,
   adReplyFlowChoices
 } from "@/lib/adReplies";
+import { flowDisplayName } from "@/lib/flowBuilder";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -165,7 +166,7 @@ export function AdReplyChoice({
                           key={flow.triggerKey}
                           value={flow.triggerKey}
                         >
-                          {flow.name || "Untitled flow"}
+                          {flowDisplayName(flow.name)}
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -254,6 +254,7 @@ export const BOT_ENDPOINTS = {
   CANVAS_PUBLISHED: `${BOT_BASE}/canvas/published`,
   CANVASES: `${BOT_BASE}/canvases`,
   CANVASES_DEACTIVATE: `${BOT_BASE}/canvases/deactivate`,
+  CANVAS_STARTERS: `${BOT_BASE}/canvases/starters`,
   CANVAS_BY_ID: (canvasId: string) => `${BOT_BASE}/canvases/${canvasId}`,
   CANVAS_DRAFT_BY_ID: (canvasId: string) =>
     `${BOT_BASE}/canvases/${canvasId}/draft`,

@@ -152,6 +152,9 @@ import {
   assignActionReplyIds,
   cloneBlockOptions,
   describeEntryPoint,
+  flowDisplayName,
+  isUnnamedFlow,
+  MESSAGE_PLACEHOLDER,
   getFlowStatus,
   getNodeOptions,
   getOptionActionType,
@@ -1150,10 +1153,6 @@ const buildEditorState = (draft?: BotCanvasDraftState | null) => {
   return { nodes, edges, useStarter };
 };
 
-// The backend's name for a flow nobody has named yet.
-const DEFAULT_FLOW_NAME = "Untitled flow";
-// Names the backend gave flows before; the rename hint treats them alike.
-const OLD_DEFAULT_FLOW_NAMES = ["Untitled Bot Canvas", "Primary Bot Canvas"];
 const RENAME_HINT_KEY = "whatching:flow-rename-hint-seen";
 const PREVIEW_OPEN_KEY = "whatching:flow-preview-open";
 const RAIL_COLLAPSED_KEY = "whatching:flow-rail-collapsed";
@@ -2518,11 +2517,12 @@ function FlowsBuilder() {
       ids: new Set([...removable.map((node) => node.id), ...cascadeIds]),
       names: removable.map((node) => node.data.label || "Untitled block"),
       cascadesFollowUp: cascadeIds.length > 0,
+      // The AI's way in isn't broken by a delete, so it's never listed.
       reachedFrom:
         removable.length === 1
-          ? (analysis?.[removable[0].id]?.entryPoints || []).map(
-              describeEntryPoint
-            )
+          ? (analysis?.[removable[0].id]?.entryPoints || [])
+              .filter((entry) => entry.kind !== "ai")
+              .map(describeEntryPoint)
           : undefined
     });
   };
@@ -2933,10 +2933,7 @@ function FlowsBuilder() {
   });
 
   const canvasName = canvasData?.data?.canvas?.name || "";
-  const isDefaultFlowName =
-    !canvasName ||
-    canvasName === DEFAULT_FLOW_NAME ||
-    OLD_DEFAULT_FLOW_NAMES.includes(canvasName);
+  const isDefaultFlowName = isUnnamedFlow(canvasName);
   const changeCount = draftChanges?.changedBlockCount ?? 0;
   const flowStatus = getFlowStatus(canvasData?.data?.live, draftChanges);
   const liveSince =
@@ -2984,7 +2981,7 @@ function FlowsBuilder() {
           </Button>
           <div className="min-w-0">
             <InlineEditableTitle
-              value={isDefaultFlowName ? "" : canvasName}
+              value={isDefaultFlowName ? "" : flowDisplayName(canvasName)}
               placeholder="Untitled flow"
               className="font-heading text-xl font-semibold"
               disabled={!canvasName}
@@ -4095,6 +4092,7 @@ function PropertiesPanel({
                   <Textarea
                     className="min-h-28"
                     value={String(content.text || content.bodyText || "")}
+                    placeholder={MESSAGE_PLACEHOLDER}
                     disabled={readOnly}
                     data-issue-field={
                       node.data.blockType === "text"
