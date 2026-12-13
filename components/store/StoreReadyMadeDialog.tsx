@@ -16,7 +16,7 @@ import { StoreTemplateEditor } from "@/components/store/StoreTemplateEditor";
 import {
   STORE_TEMPLATE_LANGUAGES,
   outcomeText
-} from "@/components/store/StoreTemplatesDialog";
+} from "@/components/store/storeTemplateText";
 import { storeMessageIcon } from "@/components/store/storeIcons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -346,10 +346,34 @@ function ReadyMadeBody({
   );
 }
 
+const READY_MADE_TITLE = "Ready-made templates";
+const READY_MADE_DESCRIPTION =
+  "Pick the messages to create. We add them to your WhatsApp account and use them for your store.";
+
+/**
+ * The same, inline: inside Shopify admin, where essential steps can't open
+ * pop-ups (Shopify's rule). Mount it fresh for each use.
+ */
+export function StoreReadyMadeInline(props: Props) {
+  return (
+    <section className="flex flex-col overflow-hidden rounded-lg border bg-white shadow-xs">
+      <div className="border-b px-5 py-4 sm:px-6">
+        <h3 className="font-heading text-lg font-semibold">
+          {READY_MADE_TITLE}
+        </h3>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {READY_MADE_DESCRIPTION}
+        </p>
+      </div>
+      <ReadyMadeBody {...props} />
+    </section>
+  );
+}
+
 /**
  * Ready-made order message templates on the Store page: pick the messages,
- * adjust the text with a live preview, create them. The screens inside
- * Shopify admin keep their own form (StoreTemplatesForm).
+ * adjust the text with a live preview, create them. Inside Shopify admin
+ * they open inline instead (StoreReadyMadeInline).
  */
 export function StoreReadyMadeDialog({
   open,
@@ -364,12 +388,9 @@ export function StoreReadyMadeDialog({
       <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
         <DialogHeader className="border-b bg-white px-5 py-4 text-left sm:px-6">
           <DialogTitle className="font-heading text-lg">
-            Ready-made templates
+            {READY_MADE_TITLE}
           </DialogTitle>
-          <DialogDescription>
-            Pick the messages to create. We add them to your WhatsApp account
-            and use them for your store.
-          </DialogDescription>
+          <DialogDescription>{READY_MADE_DESCRIPTION}</DialogDescription>
         </DialogHeader>
         {/* Mounted only while open, so each opening starts fresh. */}
         {open && (

@@ -19,7 +19,7 @@ import {
   StorePluginLinkedCard,
   usePluginCode
 } from "@/components/store/StorePluginCard";
-import { STORE_TEMPLATE_LANGUAGES } from "@/components/store/StoreTemplatesDialog";
+import { STORE_TEMPLATE_LANGUAGES } from "@/components/store/storeTemplateText";
 import { useStoreSettings } from "@/components/store/useStoreSettings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

@@ -28,13 +28,10 @@ import {
 } from "@/components/shopify/shopifyStoreApi";
 import { useStoreApi } from "@/components/store/StoreApiContext";
 import { StoreCheckNote } from "@/components/store/StoreCheckNote";
-import {
-  STORE_TEMPLATES_DESCRIPTION,
-  STORE_TEMPLATES_TITLE,
-  StoreTemplatesForm
-} from "@/components/store/StoreTemplatesDialog";
+import { StoreReadyMadeInline } from "@/components/store/StoreReadyMadeDialog";
 import { Button } from "@/components/ui/button";
-import { formatWhen } from "@/lib/displayFormat";
+import { formatRelative } from "@/lib/displayFormat";
+import { lastCheckedAt } from "@/lib/storePage";
 import {
   SHOPIFY_CHECKOUT_CONTACT_HELP_URL,
   whatsAppConnectUrl
@@ -153,6 +150,7 @@ export function ShopifyHome({
 
   const unlinkWarning = shopifyUnlinkWarning(billing?.current);
   const status = storeStatusPresentation(connection.status);
+  const checkedAt = lastCheckedAt(connection);
   const templates = storeTemplatesState(
     connection.settings?.messages,
     data.templates
@@ -164,7 +162,7 @@ export function ShopifyHome({
         <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            Choose a plan to start sending order messages.
+            Store messages are paused: choose a plan to send them.
           </p>
           <Button size="sm" className="shrink-0" onClick={onOpenBilling}>
             Choose a plan
@@ -191,9 +189,10 @@ export function ShopifyHome({
             <p className="mt-0.5 text-sm text-muted-foreground">
               {shop.domain}
             </p>
-            {connection.lastSyncAt && (
+            {checkedAt && (
               <p className="mt-1 text-xs text-muted-foreground">
-                Last checked {formatWhen(connection.lastSyncAt).toLowerCase()}
+                Checked{" "}
+                {formatRelative(checkedAt).replace(/^Just now$/, "just now")}
               </p>
             )}
           </div>
@@ -247,8 +246,8 @@ export function ShopifyHome({
             {isConfirmingUnlink ? (
               <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                 <p>
-                  Whatching will stop sending order messages for this store. You
-                  can connect again any time.
+                  Order messages will stop. Your order history is kept for 30
+                  days in case you link the store again.
                 </p>
                 {unlinkWarning && <p className="mt-2">{unlinkWarning}</p>}
                 {unlinkError && (
@@ -336,24 +335,18 @@ export function ShopifyHome({
                 className="mt-3"
                 onClick={() => setIsTemplatesOpen(true)}
               >
-                {STORE_TEMPLATES_TITLE}
+                Create ready-made templates
               </Button>
             )}
             {isTemplatesOpen && (
-              <div className="mt-3 rounded-md border bg-muted/20 p-4">
-                <h3 className="font-medium">{STORE_TEMPLATES_TITLE}</h3>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  {STORE_TEMPLATES_DESCRIPTION}
-                </p>
-                <div className="mt-4">
-                  <StoreTemplatesForm
-                    connectionId={connection.id}
-                    platform="shopify"
-                    readyMadeTemplates={data.readyMadeTemplates}
-                    templateVariables={data.templateVariables}
-                    onClose={() => setIsTemplatesOpen(false)}
-                  />
-                </div>
+              <div className="mt-3">
+                <StoreReadyMadeInline
+                  connection={connection}
+                  readyMadeTemplates={data.readyMadeTemplates}
+                  templateVariables={data.templateVariables}
+                  templates={data.templates}
+                  onClose={() => setIsTemplatesOpen(false)}
+                />
               </div>
             )}
           </Step>

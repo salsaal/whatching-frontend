@@ -573,9 +573,9 @@ describe("Store screens", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Create ready-made templates" })
     );
-    expect(
-      screen.getByRole("button", { name: "Create templates" })
-    ).toBeTruthy();
+    // The same picker as the Store page, inline (no pop-ups in Shopify).
+    expect(screen.getByText("Ready-made templates")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBe(null);
   });
 
@@ -587,7 +587,9 @@ describe("Store screens", () => {
 
     openTab("Home");
     expect(
-      await screen.findByText("Choose a plan to start sending order messages.")
+      await screen.findByText(
+        "Store messages are paused: choose a plan to send them."
+      )
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Choose a plan" }));
     expect(
@@ -595,24 +597,80 @@ describe("Store screens", () => {
     ).toBe("active");
   });
 
-  it("words Messages for Shopify, without order statuses", async () => {
+  it("after a reinstall stops the store early: Billing first, unused days, no end date", async () => {
+    api.getShopifyStore.mockResolvedValue(storeData({ enabledForPlan: false }));
+    const stopped = bundle({
+      product: "basic_store",
+      status: "CANCELLED",
+      currentPeriodEnd: null
+    });
+    stopped.data.products = stopped.data.products.map((product) => ({
+      ...product,
+      trialDays: 3
+    }));
+    api.syncShopifyBilling.mockResolvedValue(stopped);
+    renderApp();
+
+    expect(await screen.findByText("Basic + Store")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Billing" }).getAttribute("data-state")
+    ).toBe("active");
+    expect(screen.getAllByText("No charge for the first 3 days")).toHaveLength(
+      2
+    );
+    expect(screen.queryByText(/until/)).toBe(null);
+
+    openTab("Home");
+    expect(
+      await screen.findByText(
+        "Store messages are paused: choose a plan to send them."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/until/)).toBe(null);
+  });
+
+  it("words Order messages for Shopify, without order statuses", async () => {
     renderApp();
     await screen.findByText("Setup");
-    openTab("Messages");
+    openTab("Order messages");
     expect(await screen.findByText("Order shipped")).toBeTruthy();
     expect(
       screen.getByText("Sent when you mark the order fulfilled in Shopify.")
     ).toBeTruthy();
     expect(screen.queryByText("Send when an order is marked")).toBe(null);
-    expect(screen.queryByText("Send a message when an order moves to…")).toBe(
-      null
-    );
+    expect(screen.queryByText("Message for other order statuses")).toBe(null);
+    // The same cards as the Store page: a preview per message.
+    expect(screen.getAllByRole("switch").length).toBeGreaterThan(0);
   });
 
-  it("words Cash on delivery for Shopify, without payment methods", async () => {
+  it("opens ready-made templates inline from Order messages", async () => {
     renderApp();
     await screen.findByText("Setup");
-    openTab("Cash on delivery");
+    openTab("Order messages");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ready-made templates" })
+    );
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBe(null);
+  });
+
+  it("words Cash on delivery for Shopify, in Order messages", async () => {
+    api.getShopifyStore.mockResolvedValue(
+      storeData({
+        features: {
+          cartReminders: false,
+          customStatuses: false,
+          shippedStatusChoice: false,
+          codAutoCancel: true,
+          codPaymentNames: true,
+          plugin: false
+        }
+      })
+    );
+    renderApp();
+    await screen.findByText("Setup");
+    expect(screen.queryByRole("tab", { name: "Cash on delivery" })).toBe(null);
+    openTab("Order messages");
     expect(
       await screen.findByText(
         "Cancel the order in Shopify when the customer taps Cancel"
@@ -622,7 +680,13 @@ describe("Store screens", () => {
       screen.getByText(/Only orders that haven.t been fulfilled are cancelled/)
     ).toBeTruthy();
     expect(screen.getByText(/COD No Reply/)).toBeTruthy();
-    expect(screen.queryByText("Advanced")).toBe(null);
+    // Shopify's own cash on delivery always counts; other names can be added.
+    expect(
+      screen.getByText(/Other cash-on-delivery payment names/)
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByLabelText("Payment name")).toBeTruthy();
+    expect(screen.queryByText("cod")).toBe(null);
   });
 
   it("lists orders with their messages, without chat links", async () => {
@@ -651,7 +715,7 @@ describe("Store screens", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
     expect(
       screen.getByText(
-        "Whatching will stop sending order messages for this store. You can connect again any time."
+        "Order messages will stop. Your order history is kept for 30 days in case you link the store again."
       )
     ).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBe(null);

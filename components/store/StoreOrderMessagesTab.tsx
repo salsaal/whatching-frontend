@@ -18,7 +18,7 @@ import {
   ShippedStatusPicker,
   type StoreTemplateLists,
   cleanRule
-} from "@/components/store/StoreMessagesSection";
+} from "@/components/store/storeMessageParts";
 import { StorePreview } from "@/components/store/StorePreview";
 import { StoreTemplatePicker } from "@/components/store/StoreTemplatePicker";
 import { storeMessageIcon } from "@/components/store/storeIcons";
@@ -499,7 +499,6 @@ function CodCard({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isEditingMethods, setIsEditingMethods] = useState(false);
-  // Same words as the Whatching app inside Shopify (StoreCodSection).
   const isShopify = connection.platform === "shopify";
   const autoCancelLabel = isShopify
     ? "Cancel the order in Shopify when the customer taps Cancel"

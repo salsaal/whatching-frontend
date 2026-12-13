@@ -18,21 +18,25 @@ import {
 } from "@/components/shopify/shopifyStoreApi";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { StoreApiProvider } from "@/components/store/StoreApiContext";
-import { StoreCodSection } from "@/components/store/StoreCodSection";
-import { StoreMessagesSection } from "@/components/store/StoreMessagesSection";
 import { StoreOrderLog } from "@/components/store/StoreOrderLog";
+import { StoreOrderMessagesTab } from "@/components/store/StoreOrderMessagesTab";
+import { StoreReadyMadeInline } from "@/components/store/StoreReadyMadeDialog";
 import { DetailLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isNotLinkedError } from "@/lib/shopify";
 import { isShopifyBillingReturn } from "@/lib/shopifyBilling";
 import { storeErrorMessage, storeTemplateOptions } from "@/lib/store";
+import { storeFeaturesOf } from "@/lib/storePage";
 
 const SETTING_UP_POLL_MS = 5_000;
 
 /**
  * The store screens for a linked Shopify store: Home (status and setup),
- * Messages, Cash on delivery and Orders. Everyone in this Shopify admin
- * can change them; the backend checks the store is linked on every call.
+ * Order messages (the same cards and cash on delivery as the Store page)
+ * and Orders. Everyone who can open this app in the shop's Shopify admin
+ * can change them (Shopify's staff settings decide who); the backend
+ * checks the store is linked on every call. No pop-ups here: ready-made
+ * templates open inline.
  */
 export function ShopifyStore({
   shop,
@@ -66,6 +70,7 @@ export function ShopifyStore({
       isShopifyBillingReturn(window.location.search)
   );
   const [tab, setTab] = useState<string | null>(null);
+  const [isReadyMadeOpen, setIsReadyMadeOpen] = useState(false);
 
   // A plan bought or ended in Shopify changes what the store may send.
   const billedAvailable = billing.data?.data.storeAccess?.available;
@@ -142,8 +147,7 @@ export function ShopifyStore({
         <Tabs value={activeTab} onValueChange={setTab} className="gap-5">
           <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="home">Home</TabsTrigger>
-            <TabsTrigger value="messages">Messages</TabsTrigger>
-            <TabsTrigger value="cod">Cash on delivery</TabsTrigger>
+            <TabsTrigger value="messages">Order messages</TabsTrigger>
             <TabsTrigger value="orders">Orders</TabsTrigger>
             <TabsTrigger value="billing">Billing</TabsTrigger>
           </TabsList>
@@ -157,15 +161,26 @@ export function ShopifyStore({
             />
           </TabsContent>
           <TabsContent value="messages">
-            <StoreMessagesSection
-              connection={connection}
-              templateVariables={data.templateVariables}
-              templates={templateLists}
-              canManage
-            />
-          </TabsContent>
-          <TabsContent value="cod">
-            <StoreCodSection connection={connection} canManage />
+            {isReadyMadeOpen ? (
+              <StoreReadyMadeInline
+                connection={connection}
+                readyMadeTemplates={data.readyMadeTemplates}
+                templateVariables={data.templateVariables}
+                templates={data.templates}
+                onClose={() => setIsReadyMadeOpen(false)}
+              />
+            ) : (
+              <StoreOrderMessagesTab
+                connection={connection}
+                templateVariables={data.templateVariables}
+                templates={templateLists}
+                templatesLoaded
+                statuses={[]}
+                features={storeFeaturesOf(data.features, connection.platform)}
+                canManage
+                onOpenTemplates={() => setIsReadyMadeOpen(true)}
+              />
+            )}
           </TabsContent>
           <TabsContent value="orders">
             <StoreOrderLog connectionId={connection.id} platform="shopify" />

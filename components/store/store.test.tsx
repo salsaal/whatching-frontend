@@ -521,10 +521,14 @@ describe("Store screens", () => {
 
     const notSent = screen.getByRole("button", { name: /Not sent/ });
     // This month's count from the summary.
-    await waitFor(() => expect(notSent.textContent).toBe("Not sent this month1"));
+    await waitFor(() =>
+      expect(notSent.textContent).toBe("Not sent this month1")
+    );
     fireEvent.click(notSent);
     expect(
-      await screen.findByText("Nothing to fix this month. Every message went out.")
+      await screen.findByText(
+        "Nothing to fix this month. Every message went out."
+      )
     ).toBeTruthy();
     expect(getStoreOrders).toHaveBeenCalledWith({
       connectionId: "c1",
