@@ -816,10 +816,7 @@ export default function OverviewPage() {
         <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             {isMetaReady ? (
-              <OverviewHeadline
-                canSeeChats={can("conversations:view")}
-                canSeeBookings={can("contacts:view")}
-              />
+              <OverviewHeadline canSeeChats={can("conversations:view")} />
             ) : (
               <h1 className="font-heading text-3xl font-semibold">Overview</h1>
             )}

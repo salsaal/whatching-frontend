@@ -1,26 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { headlineParts } from "@/components/overview/OverviewHeadline";
+import { headlineText } from "@/components/overview/OverviewHeadline";
 
 describe("the Overview headline", () => {
-  it("says what needs you, most pressing first", () => {
+  it("says You're all caught up when nothing waits", () => {
     expect(
-      headlineParts({
-        unread: 3,
-        waiting: 1,
-        sending: "Diwali offer",
-        bookingsToday: 4
-      }).join(" · ")
-    ).toBe(
-      "3 unread chats · 1 waiting for a person · Diwali offer is sending · 4 bookings today"
+      headlineText({ isReady: true, canSeeChats: true, unread: 0, waiting: 0 })
+    ).toBe("You're all caught up");
+  });
+
+  it("has no counts when chats wait (the cards show them)", () => {
+    expect(
+      headlineText({ isReady: true, canSeeChats: true, unread: 1, waiting: 1 })
+    ).toBe("Some chats need you");
+    expect(headlineText({ isReady: true, canSeeChats: true, waiting: 2 })).toBe(
+      "Some chats need you"
     );
   });
 
-  it("is empty when nothing needs you, and counts one in the singular", () => {
-    expect(headlineParts({ unread: 0, waiting: 0 })).toEqual([]);
-    expect(headlineParts({ unread: 1, bookingsToday: 1 })).toEqual([
-      "1 unread chat",
-      "1 booking today"
-    ]);
+  it("says Overview while loading or without chat access", () => {
+    expect(headlineText({ isReady: false, canSeeChats: true })).toBe(
+      "Overview"
+    );
+    expect(headlineText({ isReady: true, canSeeChats: false })).toBe(
+      "Overview"
+    );
   });
 });
