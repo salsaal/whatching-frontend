@@ -114,7 +114,7 @@ export const listBotCanvases = async (): Promise<BotCanvasesResponse> => {
 };
 
 export const createBotCanvas = async (
-  payload: { name?: string } = {}
+  payload: { name?: string; starter?: string } = {}
 ): Promise<BotCanvasResponse> => {
   const res = await api.post<BotCanvasResponse>(
     BOT_ENDPOINTS.CANVASES,
@@ -132,10 +132,7 @@ export const listBotCanvasStarters = async (): Promise<BotCanvasStarter[]> => {
   return Array.isArray(data) ? data : data?.starters || [];
 };
 
-/**
- * Creates a flow and saves the starter's blocks as its draft, so the editor
- * opens on them.
- */
+/** Creates a flow from a starter ("starter" or "blank"); the server builds it. */
 export const createBotCanvasFromStarter = async ({
   name,
   starter
@@ -143,25 +140,12 @@ export const createBotCanvasFromStarter = async ({
   name?: string;
   starter: BotCanvasStarter;
 }): Promise<string> => {
-  const created = await createBotCanvas(name ? { name } : {});
-  const canvas = created.data?.canvas;
-  const canvasId = canvas?._id || created.data?.canvasId;
-  if (!canvasId) throw new Error("The flow wasn't created. Please try again.");
-  const revision =
-    created.data?.draftRevision ??
-    (typeof canvas?.draftRevision === "number"
-      ? canvas.draftRevision
-      : undefined);
-  await saveBotCanvasDraftById({
-    canvasId,
-    baseRevision: revision,
-    draftState: {
-      version: canvas?.draftState?.version ?? 1,
-      nodes: starter.state.nodes,
-      edges: starter.state.edges,
-      defaultTriggerKey: starter.state.defaultTriggerKey
-    }
+  const created = await createBotCanvas({
+    ...(name ? { name } : {}),
+    starter: starter.id
   });
+  const canvasId = created.data?.canvas?._id || created.data?.canvasId;
+  if (!canvasId) throw new Error("The flow wasn't created. Please try again.");
   return canvasId;
 };
 

@@ -118,8 +118,10 @@ export interface BotCanvasStarter {
   id: string;
   name: string;
   description: string;
+  /** Same shape as a draft; nodes may come in the canvas form
+   * ({ id, position, data: { triggerKey, name, … } }). */
   state: {
-    nodes: BotCanvasNode[];
+    nodes: unknown[];
     edges: BotCanvasEdge[];
     defaultTriggerKey?: string;
   };

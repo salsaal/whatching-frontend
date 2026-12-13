@@ -15,6 +15,10 @@ import {
   defaultContent,
   describeEntryPoint,
   flowDisplayName,
+  getContentActions,
+  isOptionalNextStep,
+  THEN_BLOCK_TYPES,
+  THEN_ID,
   isUnnamedFlow,
   starterOutline
 } from "@/lib/flowBuilder";
@@ -29,47 +33,57 @@ vi.mock("@/client-api/functions/bot", async (importOriginal) => ({
   ...api
 }));
 
+// The server's shapes (canvas form: { id, position, data: { … } }).
+const block = (
+  id: string,
+  triggerKey: string,
+  name: string,
+  blockType: string,
+  content: Record<string, unknown>,
+  actions: Array<Record<string, unknown>> = []
+) => ({
+  id,
+  type: "botBlock",
+  position: { x: 0, y: 0 },
+  data: { triggerKey, name, blockType, content, actions }
+});
+
+const menuRows = [
+  ["MENU_FAQ", "Common questions"],
+  ["MENU_DETAILS", "Leave your details"],
+  ["MENU_BOOK", "Book a time"],
+  ["MENU_TEAM", "Talk to the team"]
+];
+
 const starter: BotCanvasStarter = {
   id: "starter",
   name: "Starter template",
-  description: "A main menu with the usual choices.",
+  description: "A ready menu. Fill in your answers and publish.",
   state: {
     defaultTriggerKey: "DEFAULT",
     nodes: [
-      {
-        id: "node_default",
-        triggerKey: "DEFAULT",
-        name: "Main menu",
-        blockType: "buttons",
-        content: {
-          bodyText: "Hi, how can we help?",
-          buttons: [
-            { id: "FAQ", replyId: "FAQ", title: "FAQ" },
-            { id: "DETAILS", replyId: "DETAILS", title: "Leave your details" },
-            { id: "TEAM", replyId: "TEAM", title: "Talk to the team" }
+      block(
+        "node_default",
+        "DEFAULT",
+        "Main menu",
+        "list",
+        {
+          bodyText: "Hi, thanks for messaging us!",
+          buttonText: "See options",
+          sections: [
+            {
+              title: "",
+              rows: menuRows.map(([id, title]) => ({ id, replyId: id, title }))
+            }
           ]
         },
-        actions: [
-          {
-            actionId: "a1",
-            type: "go_to_trigger",
-            replyId: "FAQ",
-            label: "FAQ"
-          },
-          {
-            actionId: "a2",
-            type: "go_to_trigger",
-            replyId: "DETAILS",
-            label: "Leave your details"
-          },
-          {
-            actionId: "a3",
-            type: "go_to_trigger",
-            replyId: "TEAM",
-            label: "Talk to the team"
-          }
-        ]
-      }
+        menuRows.map(([id, title]) => ({
+          actionId: id.toLowerCase(),
+          type: "go_to_trigger",
+          replyId: id,
+          label: title
+        }))
+      )
     ],
     edges: []
   }
@@ -78,8 +92,16 @@ const starter: BotCanvasStarter = {
 const blank: BotCanvasStarter = {
   id: "blank",
   name: "Blank",
-  description: "Start from one empty message.",
-  state: { nodes: [], edges: [] }
+  description: "Start with a welcome message and build your own.",
+  state: {
+    defaultTriggerKey: "DEFAULT",
+    nodes: [
+      block("node_default", "DEFAULT", "Main Menu", "text", {
+        text: "Hi, thanks for messaging us. How can we help you today?"
+      })
+    ],
+    edges: []
+  }
 };
 
 const renderDialog = (onCreated = vi.fn()) => {
@@ -112,8 +134,11 @@ describe("New flow picker", () => {
       expect.stringContaining("Blank")
     ]);
     expect(screen.getByText("Main menu")).toBeTruthy();
-    expect(screen.getByText("Leave your details")).toBeTruthy();
+    expect(screen.getByText("Common questions")).toBeTruthy();
+    expect(screen.getByText("Book a time")).toBeTruthy();
     expect(screen.getByText("Talk to the team")).toBeTruthy();
+    // Blank shows no outline.
+    expect(screen.queryByText("Main Menu")).toBeNull();
   });
 
   it("creates the flow from the choice and opens it", async () => {
@@ -169,8 +194,36 @@ describe("flow names and notes", () => {
   it("outlines a starter from its first block", () => {
     expect(starterOutline(starter)).toEqual({
       first: "Main menu",
-      options: ["FAQ", "Leave your details", "Talk to the team"]
+      options: menuRows.map(([, title]) => title)
     });
-    expect(starterOutline(blank)).toBeNull();
+    expect(starterOutline(blank)).toEqual({ first: "Main Menu", options: [] });
+    expect(starterOutline({ state: { nodes: [] } })).toBeNull();
+  });
+});
+
+describe("Then on a message block", () => {
+  it("is one optional next step with the server's id", () => {
+    for (const type of THEN_BLOCK_TYPES) {
+      expect(getContentActions(type, defaultContent(type))).toEqual([
+        {
+          actionId: THEN_ID,
+          type: "go_to_trigger",
+          replyId: THEN_ID,
+          label: "Then"
+        }
+      ]);
+      expect(isOptionalNextStep(type, { replyId: THEN_ID })).toBe(true);
+    }
+  });
+
+  it("isn't offered after blocks that ask something", () => {
+    expect(THEN_BLOCK_TYPES).not.toContain("buttons");
+    expect(THEN_BLOCK_TYPES).not.toContain("list");
+    expect(THEN_BLOCK_TYPES).not.toContain("form");
+    expect(
+      getContentActions("buttons", defaultContent("buttons")).some(
+        (action) => action.actionId === THEN_ID
+      )
+    ).toBe(false);
   });
 });

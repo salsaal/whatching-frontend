@@ -25,6 +25,7 @@ import {
 } from "@/components/flows/FlowBlockPreview";
 import { edgeKey, FlowPlatform } from "@/components/flows/flowGraph";
 import { Button } from "@/components/ui/button";
+import { THEN_MAX_CHAIN } from "@/lib/flowBuilder";
 import { cn } from "@/lib/utils";
 
 type Entry =
@@ -86,8 +87,8 @@ const tapEndingFor = (node: Node | undefined, routeId: string | undefined) => {
   return tapEndings[type];
 };
 
-// An Instagram block's "Then" step is sent straight after it. Capped like
-// the backend's, so a loop can't run forever.
+// A "Then" step is sent straight after its block (Instagram, and WhatsApp
+// message blocks). Capped like the backend's, so a loop can't run forever.
 const INSTAGRAM_NEXT_HANDLE = "next";
 const INSTAGRAM_MAX_CHAIN = 10;
 
@@ -145,17 +146,22 @@ export function FlowSimulator({
       ),
     [edges]
   );
-  // The block, then (Instagram) each "Then" step after it.
+  // The block, then each "Then" step after it (both platforms).
   const botEntries = useCallback(
     (nodeId: string): Entry[] => {
       const entries: Entry[] = [{ kind: "bot", nodeId, key: nextKey() }];
-      if (platform !== "Instagram") return entries;
+      const maxChain =
+        platform === "Instagram" ? INSTAGRAM_MAX_CHAIN : THEN_MAX_CHAIN - 1;
       let current = nodeId;
-      for (let step = 0; step < INSTAGRAM_MAX_CHAIN; step += 1) {
+      for (let step = 0; step < maxChain; step += 1) {
         const next = targetByRoute.get(edgeKey(current, INSTAGRAM_NEXT_HANDLE));
         if (!next || !nodeById.has(next)) return entries;
         entries.push({ kind: "bot", nodeId: next, key: nextKey() });
         current = next;
+      }
+      // Stopped at the cap: only say so if there was more to send.
+      if (!targetByRoute.get(edgeKey(current, INSTAGRAM_NEXT_HANDLE))) {
+        return entries;
       }
       entries.push({
         kind: "system",

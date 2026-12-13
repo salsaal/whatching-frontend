@@ -129,7 +129,6 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Tooltip,
   TooltipContent,
@@ -148,6 +147,9 @@ import { cn } from "@/lib/utils";
 import {
   AFTER_STEPS,
   hasAfterStep,
+  isThenStep,
+  THEN_BLOCK_TYPES,
+  THEN_ID,
   addMissingWires,
   assignActionReplyIds,
   cloneBlockOptions,
@@ -323,8 +325,13 @@ const lockedNodeIds = new Set([
   "node_opt_in",
   "node_opt_out"
 ]);
-/** Under "After they send it" / "After they share" on Next steps. */
+/** Under "After they send it" / "After they share" in What happens next. */
 const afterStepNote = (blockType: BotBlockType, connected: boolean) => {
+  if (THEN_BLOCK_TYPES.includes(blockType)) {
+    return connected
+      ? "Sent straight after this message, with no tap. Up to 6 messages can follow each other."
+      : "Not connected: the bot waits for the customer's reply.";
+  }
   if (blockType === "form") {
     return connected
       ? "The chat carries on at that block. The form's own thank-you isn't sent."
@@ -341,6 +348,12 @@ const afterStepNote = (blockType: BotBlockType, connected: boolean) => {
       : `Not connected: the bot says “Thanks, we've got your ${what}.” and waits as usual.`
   } ${saved}`;
 };
+
+// Opt in / opt out confirmations end the exchange: no "Then" after them.
+const dropThenOnOptBlocks = (triggerKey: string, actions: BotAction[]) =>
+  triggerKey === "OPT_IN" || triggerKey === "OPT_OUT"
+    ? actions.filter((action) => !isThenStep(action.actionId))
+    : actions;
 
 const isRoutingBlock = (type: BotBlockType) =>
   ["buttons", "list", "product_carousel", "generic_carousel"].includes(type);
@@ -593,7 +606,7 @@ const toReactNode = (rawNode: unknown): BuilderNode => {
       label: node.name,
       triggerKey: node.triggerKey,
       blockType: node.blockType,
-      actions,
+      actions: dropThenOnOptBlocks(node.triggerKey, actions),
       content,
       locked: lockedNodeIds.has(node.id) || Boolean(node.metadata?.locked),
       metadata: node.metadata || {},
@@ -998,6 +1011,18 @@ const flowEdgesToBackend = (
     const action = edge.sourceHandle
       ? actionByNodeAndHandle.get(`${edge.source}:${edge.sourceHandle}`)
       : undefined;
+    // "Then": the server's wire is just { sourceHandle: "next" }.
+    if (isThenStep(edge.sourceHandle)) {
+      return {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        sourceHandle: THEN_ID,
+        targetHandle: edge.targetHandle,
+        actionId: THEN_ID,
+        metadata: edge.data as Record<string, unknown> | undefined
+      };
+    }
     return {
       id: edge.id,
       source: edge.source,
@@ -1195,18 +1220,25 @@ type DraftConflict = {
     | { kind: "discard" }
     | { kind: "restore"; versionId: string };
 };
+// Which part of the block panel a focus request is about (it scrolls there).
 type PanelTab = "message" | "next" | "settings";
 
-// The editor tab an issue's field or option lives on.
-const tabForFocus = (request: FocusRequest): PanelTab => {
-  if (request.tab) return request.tab;
-  if (request.field?.startsWith("followUp")) return "next";
-  if (request.field === "name") return "settings";
-  if (request.field && !request.field.startsWith("action.")) {
-    return "message";
-  }
-  return request.actionId ? "next" : "message";
-};
+function PanelSectionTitle({
+  id,
+  children
+}: {
+  id: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <h3
+      id={id}
+      className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+    >
+      {children}
+    </h3>
+  );
+}
 
 const formatHint = (
   <p className="text-[11px] text-muted-foreground">
@@ -2268,7 +2300,10 @@ function FlowsBuilder() {
           nextData.blockType === "generic_carousel" ||
           nextData.blockType === "list" ||
           hasAfterStep(nextData.blockType)
-            ? getContentActions(nextData.blockType, content)
+            ? dropThenOnOptBlocks(
+                triggerKey,
+                getContentActions(nextData.blockType, content)
+              )
             : nextData.actions;
         return {
           ...node,
@@ -3665,7 +3700,6 @@ function PropertiesPanel({
 }) {
   const panelRef = useRef<HTMLElement | null>(null);
   const handledFocusRef = useRef<number | null>(null);
-  const [tab, setTab] = useState<PanelTab>("message");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [typeChangeRequest, setTypeChangeRequest] = useState<{
     option: NextStepOption;
@@ -3693,19 +3727,14 @@ function PropertiesPanel({
   };
   const nodeId = node?.id;
 
-  // Clicking an issue selects its block; this opens the tab holding the
-  // field (or option) it is about, scrolls to it and focuses it.
+  // Clicking an issue selects its block; this scrolls to the field (or
+  // option) it is about and focuses it.
   useEffect(() => {
     if (
       !focusRequest ||
       focusRequest.nodeId !== nodeId ||
       handledFocusRef.current === focusRequest.nonce
     ) {
-      return;
-    }
-    const wanted = tabForFocus(focusRequest);
-    if (tab !== wanted) {
-      setTab(wanted);
       return;
     }
     handledFocusRef.current = focusRequest.nonce;
@@ -3721,7 +3750,7 @@ function PropertiesPanel({
       target.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusRequest, nodeId, tab]);
+  }, [focusRequest, nodeId]);
 
   if (!open) return <aside className="hidden border-l bg-white lg:block" />;
   if (!node) {
@@ -3798,6 +3827,16 @@ function PropertiesPanel({
       ...data,
       content: { ...data.content, ...patch }
     }));
+  };
+
+  // "Hand to my team": a wire to the flow's handoff block, made if missing.
+  const handToTeam = (actionId: string) => {
+    const handoff = blockChoices.find(
+      (block) =>
+        block.data.blockType === "handoff_to_agent" && block.id !== node.id
+    );
+    if (handoff) connectOption(actionId, handoff.id);
+    else createConnectedBlock(actionId, "handoff_to_agent");
   };
 
   // ---- Next steps: one row per option, whatever kind of block it is.
@@ -4001,7 +4040,8 @@ function PropertiesPanel({
   })();
   const messageSummary = [
     getBlockLabel(blockType),
-    nextOptions.length
+    // A fixed next step ("Then", "After they send it") isn't an option.
+    nextOptions.length && !AFTER_STEPS[blockType]
       ? `${nextOptions.length} option${nextOptions.length === 1 ? "" : "s"}`
       : "",
     mediaSummary
@@ -4025,18 +4065,14 @@ function PropertiesPanel({
         ref={panelRef}
         className="h-full overflow-y-auto [scrollbar-color:hsl(var(--border))_transparent] [scrollbar-width:thin]"
       >
-        <Tabs
-          value={tab}
-          onValueChange={(value) => setTab(value as PanelTab)}
-          className="gap-0"
-        >
+        {/* One scroll, in the order people think about a block: what it
+          sends, where the chat goes next, then the block itself. */}
+        <div>
           <div className="sticky top-0 z-10 border-b bg-white px-4 py-2">
             <div className="flex items-center gap-2">
-              <TabsList className="min-w-0 flex-1">
-                <TabsTrigger value="message">Message</TabsTrigger>
-                <TabsTrigger value="next">Next steps</TabsTrigger>
-                <TabsTrigger value="settings">Settings</TabsTrigger>
-              </TabsList>
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+                {node.data.label || "Untitled block"}
+              </p>
               <Button
                 type="button"
                 variant={previewOpen ? "secondary" : "ghost"}
@@ -4061,10 +4097,19 @@ function PropertiesPanel({
             )}
           </div>
 
-          <TabsContent value="message" className="space-y-4 p-4">
-            <p className="truncate text-xs text-muted-foreground">
-              {messageSummary}
-            </p>
+          <section
+            aria-labelledby="panel-what-to-send"
+            className="space-y-4 p-4"
+          >
+            <PanelSectionTitle id="panel-what-to-send">
+              What to send
+            </PanelSectionTitle>
+            {/* Just the type repeats the field below it; say only more. */}
+            {messageSummary !== getBlockLabel(blockType) && (
+              <p className="truncate text-xs text-muted-foreground">
+                {messageSummary}
+              </p>
+            )}
             <div className="space-y-4">
               {node.data.blockType === "list" && (
                 <Field label="Optional header">
@@ -4686,10 +4731,10 @@ function PropertiesPanel({
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {isWebsiteMode
-                          ? "One website button. Change it under Next steps."
+                          ? "One website button. Change it under What happens next."
                           : blockType === "buttons"
-                            ? "Up to 3 reply buttons. Choose what each does under Next steps."
-                            : "Choose what each option does under Next steps."}
+                            ? "Up to 3 reply buttons. Choose what each does under What happens next."
+                            : "Choose what each option does under What happens next."}
                       </p>
                     </div>
                     <Button
@@ -4765,9 +4810,15 @@ function PropertiesPanel({
                 </div>
               )}
             </div>
-          </TabsContent>
+          </section>
 
-          <TabsContent value="next" className="space-y-4 p-4">
+          <section
+            aria-labelledby="panel-what-next"
+            className="space-y-4 border-t p-4"
+          >
+            <PanelSectionTitle id="panel-what-next">
+              What happens next
+            </PanelSectionTitle>
             {AFTER_STEPS[blockType] && nextOptions[0] ? (
               <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-medium">
@@ -4786,6 +4837,7 @@ function PropertiesPanel({
                     createConnectedBlock(nextOptions[0].actionId, type)
                   }
                   onClear={() => connectOption(nextOptions[0].actionId, null)}
+                  onHandToTeam={() => handToTeam(nextOptions[0].actionId)}
                 />
                 <p className="text-xs text-muted-foreground">
                   {afterStepNote(
@@ -4875,6 +4927,7 @@ function PropertiesPanel({
                         onCreate={(type) =>
                           createConnectedBlock(option.actionId, type)
                         }
+                        onHandToTeam={() => handToTeam(option.actionId)}
                       />
                     )}
                     {option.type === "open_url" && (
@@ -5035,9 +5088,15 @@ function PropertiesPanel({
                 </>
               )}
             </div>
-          </TabsContent>
+          </section>
 
-          <TabsContent value="settings" className="space-y-4 p-4">
+          <section
+            aria-labelledby="panel-about-block"
+            className="space-y-4 border-t p-4"
+          >
+            <PanelSectionTitle id="panel-about-block">
+              About this block
+            </PanelSectionTitle>
             <Field label="Block name">
               {/* Only the name changes: the internal key was set when the
                 block was created, and templates, broadcasts, follow-ups and
@@ -5151,8 +5210,8 @@ function PropertiesPanel({
                 </div>
               </>
             )}
-          </TabsContent>
-        </Tabs>
+          </section>
+        </div>
       </aside>
     </div>
   );
@@ -5850,7 +5909,7 @@ function GenericCarouselEditor({
                       />
                       {type === "url" && (
                         <p className="text-[11px] text-muted-foreground">
-                          Website button. Set its link under Next steps.
+                          Website button. Set its link under What happens next.
                         </p>
                       )}
                     </div>

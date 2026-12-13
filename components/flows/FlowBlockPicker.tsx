@@ -1,4 +1,11 @@
-import { ArrowLeft, Ban, Check, ChevronDown, Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  Ban,
+  Check,
+  ChevronDown,
+  Headset,
+  Plus
+} from "lucide-react";
 import { useState } from "react";
 
 import { BotBlockType } from "@/client-api/types/bot.type";
@@ -52,8 +59,8 @@ export type PickerPalette<T extends string> = Array<{
 }>;
 
 /**
- * The "Go to block" picker on the Next steps tab: one control to pick an
- * existing block or create a new one. Styled like the selects around it.
+ * The "Go to block" picker in What happens next: one control to pick an
+ * existing block, hand the chat to the team, or create a new block. Styled like the selects around it.
  * WhatsApp's block types are the default; Instagram passes its own.
  */
 export function FlowBlockPicker<
@@ -68,6 +75,7 @@ export function FlowBlockPicker<
   onSelect,
   onCreate,
   onClear,
+  onHandToTeam,
   palette,
   getIcon,
   getLabel,
@@ -85,6 +93,8 @@ export function FlowBlockPicker<
   onCreate: (type: T) => void;
   /** Offers "Nothing", which removes the wire. */
   onClear?: () => void;
+  /** Offers "Hand to my team": the flow's handoff block (made if missing). */
+  onHandToTeam?: () => void;
   palette?: PickerPalette<T>;
   getIcon?: (type: T) => React.ElementType;
   getLabel?: (type: T) => string;
@@ -237,6 +247,21 @@ export function FlowBlockPicker<
                     <Ban className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">Nothing</span>
                     {!value && <Check className="size-4 shrink-0" />}
+                  </CommandItem>
+                )}
+                {onHandToTeam && (
+                  <CommandItem
+                    value="__hand_to_team"
+                    keywords={["hand to my team", "team", "person", "agent"]}
+                    onSelect={() => {
+                      onHandToTeam();
+                      close();
+                    }}
+                  >
+                    <Headset className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">
+                      Hand to my team
+                    </span>
                   </CommandItem>
                 )}
                 {others.map((node) => renderBlock(node))}

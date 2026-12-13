@@ -44,12 +44,14 @@ export const isLegacyButtonStarterCanvas = (
   edges.length === 0 &&
   hasNode(nodes, "DEFAULT", "buttons");
 
+/**
+ * Only the old buttons starter is swapped now. The server's empty flow is
+ * the "Blank" choice (a welcome message plus opt in/out) and opens as it is.
+ */
 export const shouldReplaceWithStarter = (
   nodes: StarterNode[],
   edges: unknown[]
-) =>
-  isBackendDefaultCanvas(nodes, edges) ||
-  isLegacyButtonStarterCanvas(nodes, edges);
+) => isLegacyButtonStarterCanvas(nodes, edges);
 
 /** This browser's copy of edits that hadn't reached the server yet. */
 export type CachedDraft<T> = {

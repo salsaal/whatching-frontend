@@ -38,13 +38,13 @@ describe("shouldReplaceWithStarter", () => {
     expect(shouldReplaceWithStarter(nodes, [])).toBe(true);
   });
 
-  it("still replaces the backend's empty text canvas", () => {
+  it("opens the server's Blank flow as it is", () => {
     const nodes = [
       node("DEFAULT", "text"),
       node("OPT_IN", "text"),
       node("OPT_OUT", "text")
     ];
-    expect(shouldReplaceWithStarter(nodes, [])).toBe(true);
+    expect(shouldReplaceWithStarter(nodes, [])).toBe(false);
   });
 });
 

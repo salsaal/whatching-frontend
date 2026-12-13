@@ -88,9 +88,38 @@ export const SHARED_LABEL = "After they share";
  * customer does something (sends the form, shares a location or address).
  * `unconnected` says what happens when it leads nowhere.
  */
+/**
+ * "Then" on a message block: the next block is sent straight after, with no
+ * tap. The server's wire is `sourceHandle: "next"` and it adds the matching
+ * action itself; here it is one more fixed, optional next step.
+ */
+export const THEN_ID = "next";
+export const THEN_LABEL = "Then";
+/** How many messages "Then" can join in a row (the server's limit). */
+export const THEN_MAX_CHAIN = 6;
+const THEN_STEP = {
+  replyId: THEN_ID,
+  actionId: THEN_ID,
+  label: THEN_LABEL,
+  unconnected: "Waits for a reply"
+};
+export const THEN_BLOCK_TYPES: BotBlockType[] = [
+  "text",
+  "image",
+  "video",
+  "document",
+  "location",
+  "contacts"
+];
+export const isThenStep = (actionId?: string | null) => actionId === THEN_ID;
+
 export const AFTER_STEPS: Partial<
-  Record<BotBlockType, { replyId: string; label: string; unconnected: string }>
+  Record<
+    BotBlockType,
+    { replyId: string; label: string; unconnected: string; actionId?: string }
+  >
 > = {
+  ...Object.fromEntries(THEN_BLOCK_TYPES.map((type) => [type, THEN_STEP])),
   form: {
     replyId: FORM_SUBMITTED_REPLY_ID,
     label: FORM_SUBMITTED_LABEL,
@@ -559,7 +588,7 @@ export const getContentActions = (
   const afterStep = AFTER_STEPS[blockType];
   if (afterStep) {
     actions.push({
-      actionId: fallbackActionId(afterStep.replyId),
+      actionId: afterStep.actionId || fallbackActionId(afterStep.replyId),
       type: "go_to_trigger",
       replyId: afterStep.replyId,
       label: afterStep.label
@@ -1037,18 +1066,28 @@ export const describeEntryPoint = (entry: BotFlowEntryPoint) => {
 
 /**
  * The starter's first block and what customers can tap there, for the
- * new-flow picker ("Main menu" › FAQ, Leave your details, …).
+ * new-flow picker ("Main menu" › Common questions, Leave your details, …).
+ * Nodes may be flat or in the canvas form ({ id, data: { … } }).
  */
 export const starterOutline = (starter: {
-  state: { nodes: BotCanvasNode[]; defaultTriggerKey?: string };
+  state: { nodes: unknown[]; defaultTriggerKey?: string };
 }) => {
-  const { nodes, defaultTriggerKey } = starter.state;
+  const nodes = starter.state.nodes.map((raw) => {
+    const node = (raw || {}) as { data?: unknown } & Record<string, unknown>;
+    return (
+      node.data && typeof node.data === "object" ? node.data : node
+    ) as Partial<BotCanvasNode>;
+  });
   const first =
-    nodes.find((node) => node.triggerKey === defaultTriggerKey) ||
+    nodes.find((node) => node.triggerKey === starter.state.defaultTriggerKey) ||
     nodes.find((node) => node.triggerKey === "DEFAULT") ||
     nodes[0];
-  if (!first) return null;
-  const options = getNodeOptions(first.blockType, first.content, first.actions)
+  if (!first?.blockType) return null;
+  const options = getNodeOptions(
+    first.blockType,
+    first.content,
+    first.actions || []
+  )
     .map((option) => option.label)
     .filter(Boolean);
   return { first: first.name?.trim() || "First message", options };
