@@ -132,7 +132,7 @@ describe("the sidebar's groups", () => {
       NAV_GROUPS.map((group) => group.items.map((item) => item.label))
     ).toEqual([
       ["Overview", "Analytics"],
-      ["Conversations", "Contacts", "Bookings"],
+      ["Conversations", "Contacts"],
       ["Templates", "Forms", "Broadcasts", "Drip campaigns"],
       ["WhatsApp bot", "Instagram"],
       ["Meta Ads", "Store"],

@@ -69,7 +69,8 @@ vi.mock("@/hooks/useCurrentMembership", () => ({
 }));
 vi.mock("@/client-api/functions/bookings", () => bookingsApi);
 
-const { default: BookingsPage } = await import("@/pages/bookings");
+const { FormBookings } = await import("@/components/bookings/FormBookings");
+const { TodayBookings } = await import("@/components/overview/TodayBookings");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
 const { addDays, dateKeyOf } = await import("@/lib/bookings");
 
@@ -113,7 +114,7 @@ const FORM = {
   status: "published" as const
 };
 
-const renderPage = () =>
+const renderPage = (page: ReactNode = <FormBookings formId="f1" />) =>
   render(
     <QueryClientProvider
       client={
@@ -125,7 +126,7 @@ const renderPage = () =>
         })
       }
     >
-      <BookingsPage />
+      {page}
     </QueryClientProvider>
   );
 
@@ -139,7 +140,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Bookings page", () => {
+describe("Bookings in a form", () => {
   it("lists bookings by day with what the team needs", async () => {
     bookingsApi.listBookings.mockResolvedValue(
       listOf([
@@ -171,7 +172,8 @@ describe("Bookings page", () => {
     expect(screen.getByText("2 booked")).toBeTruthy();
     expect(bookingsApi.listBookings).toHaveBeenCalledWith({
       from: today,
-      to: addDays(today, 6)
+      to: addDays(today, 6),
+      formId: "f1"
     });
   });
 
@@ -241,13 +243,32 @@ describe("Bookings page", () => {
     expect(screen.queryByRole("button", { name: "More for Asha" })).toBeNull();
   });
 
-  it("points to Forms when there's no booking form", async () => {
-    bookingsApi.listBookings.mockResolvedValue(listOf([], []));
-    renderPage();
-    expect(await screen.findByText("No booking form yet")).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: "Go to Forms" }).getAttribute("href")
-    ).toBe("/forms");
+  it("shows today's bookings on Overview, one click from the form", async () => {
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    bookingsApi.listBookings.mockResolvedValue(
+      listOf([
+        booking({ startAt: soon }),
+        booking({ id: "b2", status: "cancelled", name: "Kabir" })
+      ])
+    );
+    renderPage(<TodayBookings />);
+    const link = await screen.findByRole("link", { name: /booking today/ });
+    expect(link.getAttribute("href")).toBe("/forms/f1");
+    expect(within(link).getByText("1")).toBeTruthy();
+    expect(within(link).getByText(/^Next: .* · Asha · Haircut$/)).toBeTruthy();
+    expect(bookingsApi.listBookings).toHaveBeenCalledWith({
+      from: today,
+      to: today
+    });
+  });
+
+  it("leaves Overview alone without a published booking form", async () => {
+    bookingsApi.listBookings.mockResolvedValue(
+      listOf([], [{ ...FORM, status: "draft" as never }])
+    );
+    const { container } = renderPage(<TodayBookings />);
+    await waitFor(() => expect(bookingsApi.listBookings).toHaveBeenCalled());
+    expect(container.textContent).toBe("");
   });
 
   it("shows the plan line on Basic", async () => {

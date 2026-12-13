@@ -336,3 +336,39 @@ export const bookingChatHref = (booking: Booking) => {
   }
   return null;
 };
+
+/**
+ * Today at a glance for one form: how many are still to come or done
+ * (not cancelled) and the next one from now, for the Forms cards and
+ * the Overview.
+ */
+export const todaySummary = (
+  bookings: Booking[],
+  formId: string | null,
+  now: Date = new Date()
+) => {
+  const live = bookings.filter(
+    (item) =>
+      item.status !== "cancelled" && (formId === null || item.formId === formId)
+  );
+  const next = live
+    .filter(
+      (item) =>
+        item.status === "booked" &&
+        new Date(item.startAt).getTime() >= now.getTime()
+    )
+    .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
+  return { count: live.length, next: next || null };
+};
+
+/** "3 today · next 5:30 pm", "2 today" or "No bookings today". */
+export const todayLine = (
+  summary: ReturnType<typeof todaySummary>,
+  timeZone = BOOKING_ZONE
+) => {
+  if (!summary.count) return "No bookings today";
+  const count = `${summary.count} today`;
+  return summary.next
+    ? `${count} · next ${clockText(summary.next.startAt, timeZone)}`
+    : count;
+};

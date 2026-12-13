@@ -63,6 +63,7 @@ import {
   type AccountStat
 } from "@/components/overview/AccountStrip";
 import { InboxSummary } from "@/components/overview/InboxSummary";
+import { TodayBookings } from "@/components/overview/TodayBookings";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 interface EmbeddedSignupSession {
@@ -869,6 +870,8 @@ export default function OverviewPage() {
         </section>
 
         {isMetaReady && can("conversations:view") && <InboxSummary />}
+
+        {isMetaReady && can("contacts:view") && <TodayBookings />}
 
         {isMetaReady && (
           <AccountStrip

@@ -82,7 +82,7 @@ export function FormStatusChips({
   );
 }
 
-const KIND_ICON: Record<FormKind, typeof PhoneCall> = {
+export const KIND_ICON: Record<FormKind, typeof PhoneCall> = {
   callback: PhoneCall,
   appointment: CalendarCheck,
   feedback: MessageSquareHeart,

@@ -8,6 +8,7 @@ import type {
   FormContent,
   FormField,
   FormFieldType,
+  FormKind,
   WhatsAppForm
 } from "@/client-api/types/forms.type";
 import type { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
@@ -421,3 +422,11 @@ export const formButtonOf = (message: ChatMessage) => {
   const cta = interactive?.action?.parameters?.flow_cta;
   return typeof cta === "string" && cta.trim() ? cta : "Fill in";
 };
+
+/** Table and appointment forms: they keep bookings, not just answers. */
+export const isBookingForm = (form: { kind: FormKind; isBooking?: boolean }) =>
+  Boolean(
+    form.isBooking ||
+      form.kind === "table_booking" ||
+      form.kind === "appointment_booking"
+  );

@@ -32,6 +32,16 @@ const api = vi.hoisted(() => ({
   listFormAnswers: vi.fn(),
   exportFormAnswers: vi.fn()
 }));
+const bookingsApi = vi.hoisted(() => ({
+  listBookings: vi.fn(),
+  getBookingAvailability: vi.fn(),
+  createBooking: vi.fn(),
+  updateBooking: vi.fn()
+}));
+// The ?tab the page opens with (null: none in the address).
+const nuqsStart = vi.hoisted(() => ({ tab: "form" as string | null }));
+// Permissions this person lacks (front desk: no Templates).
+const denied = vi.hoisted(() => new Set<string>());
 const toasts = vi.hoisted(() => ({
   success: vi.fn(),
   warning: vi.fn(),
@@ -45,9 +55,11 @@ vi.mock("nuqs", async () => {
   const { useState } = await import("react");
   return {
     parseAsString: { withDefault: () => ({}) },
-    useQueryState: () => {
-      const [value, setValue] = useState("form");
-      return [value, async (next: string) => setValue(next)];
+    useQueryState: (key: string) => {
+      const [value, setValue] = useState<string | null>(
+        key === "tab" ? nuqsStart.tab : null
+      );
+      return [value, async (next: string | null) => setValue(next)];
     }
   };
 });
@@ -56,13 +68,14 @@ vi.mock("@/layouts/AppLayout", () => ({
 }));
 vi.mock("@/hooks/useCurrentMembership", () => ({
   useCurrentMembership: () => ({
-    can: () => true,
+    can: (permission: string) => !denied.has(permission),
     isLoading: false,
     permissionSchema: {},
     retry: vi.fn()
   })
 }));
 vi.mock("@/client-api/functions/forms", () => api);
+vi.mock("@/client-api/functions/bookings", () => bookingsApi);
 vi.mock("@/client-api/functions/organizations", () => ({
   getWhatsAppPhoneNumbers: async () => ({
     data: {
@@ -130,6 +143,9 @@ const renderPage = (page: ReactNode) =>
 
 beforeEach(() => {
   Object.values(api).forEach((mock) => mock.mockReset());
+  Object.values(bookingsApi).forEach((mock) => mock.mockReset());
+  nuqsStart.tab = "form";
+  denied.clear();
   Object.values(toasts).forEach((mock) => mock.mockReset());
   router.push.mockReset();
   useOrganizationStore.setState({
@@ -417,5 +433,120 @@ describe("the answers", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob));
     expect(api.exportFormAnswers).toHaveBeenCalledWith("f1");
+  });
+});
+
+const BOOKING_FORM = {
+  id: "f1",
+  name: "Salon bookings",
+  kind: "appointment_booking" as const,
+  status: "published" as const
+};
+const soonBooking = () => ({
+  id: "b1",
+  formId: "f1",
+  status: "booked",
+  source: "whatsapp",
+  startAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  endAt: new Date(Date.now() + 90 * 60 * 1000).toISOString(),
+  when: "",
+  summary: "Haircut",
+  serviceName: "Haircut",
+  partySize: null,
+  name: "Asha",
+  phoneNumber: "",
+  note: "",
+  answers: [],
+  contactId: null,
+  conversationId: null,
+  createdAt: new Date().toISOString()
+});
+const bookingsOf = (bookings: unknown[] = []) => ({
+  status: "success",
+  data: { from: "", to: "", forms: [BOOKING_FORM], bookings }
+});
+
+describe("bookings inside Forms", () => {
+  it("opens a published booking form on its bookings, with Edit form", async () => {
+    nuqsStart.tab = null;
+    api.getForm.mockResolvedValue({
+      data: {
+        form: form({
+          kind: "appointment_booking",
+          name: "Salon bookings",
+          status: "published",
+          readyEverywhere: true
+        })
+      }
+    });
+    bookingsApi.listBookings.mockResolvedValue(bookingsOf());
+    renderPage(<FormPage />);
+    const bookingsTab = await screen.findByRole("tab", { name: "Bookings" });
+    expect(bookingsTab.getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByRole("button", { name: /Add booking/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "Edit form" }));
+    expect(await screen.findByText("Title")).toBeTruthy();
+  });
+
+  it("opens a published form on its answers and a draft on the form", async () => {
+    nuqsStart.tab = null;
+    api.getForm.mockResolvedValue({
+      data: { form: form({ status: "published", responseCount: 2 }) }
+    });
+    api.listFormAnswers.mockResolvedValue({
+      data: {
+        form: { id: "f1", name: "x", fields: [] },
+        responses: [],
+        hasMore: false,
+        nextCursor: null
+      }
+    });
+    renderPage(<FormPage />);
+    const answers = await screen.findByRole("tab", { name: "Answers (2)" });
+    expect(answers.getAttribute("aria-selected")).toBe("true");
+    cleanup();
+    api.getForm.mockResolvedValue({ data: { form: form() } });
+    renderPage(<FormPage />);
+    expect(await screen.findByText("Title")).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBe(null);
+  });
+
+  it("shows today's bookings on a booking form's card", async () => {
+    api.listForms.mockResolvedValue({
+      data: {
+        enabledForPlan: true,
+        forms: [
+          form({
+            kind: "appointment_booking",
+            name: "Salon bookings",
+            status: "published",
+            readyEverywhere: true
+          })
+        ]
+      }
+    });
+    bookingsApi.listBookings.mockResolvedValue(bookingsOf([soonBooking()]));
+    renderPage(<FormsPage />);
+    expect(await screen.findByText(/^1 today · next /)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Salon bookings/ }).getAttribute("href")
+    ).toBe("/forms/f1");
+  });
+
+  it("lets front desk reach the bookings without Templates access", async () => {
+    denied.add("templates:view");
+    denied.add("templates:manage");
+    bookingsApi.listBookings.mockResolvedValue(bookingsOf([soonBooking()]));
+    renderPage(<FormsPage />);
+    const card = await screen.findByRole("link", { name: /Salon bookings/ });
+    expect(card.getAttribute("href")).toBe("/forms/f1");
+    expect(api.listForms).not.toHaveBeenCalled();
+    cleanup();
+    renderPage(<FormPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Salon bookings" })
+    ).toBeTruthy();
+    expect(await screen.findByText("Asha")).toBeTruthy();
+    expect(api.getForm).not.toHaveBeenCalled();
   });
 });

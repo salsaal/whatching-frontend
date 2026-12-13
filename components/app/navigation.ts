@@ -1,7 +1,6 @@
 import {
   BarChart3,
   Bot,
-  CalendarCheck,
   ClipboardList,
   Contact,
   Droplets,
@@ -56,8 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/conversations",
         icon: MessageSquareText
       },
-      { label: "Contacts", href: "/contacts", icon: Contact },
-      { label: "Bookings", href: "/bookings", icon: CalendarCheck }
+      { label: "Contacts", href: "/contacts", icon: Contact }
     ]
   },
   {

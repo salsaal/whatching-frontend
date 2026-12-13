@@ -30,6 +30,8 @@ import type {
 } from "@/client-api/types/forms.type";
 import { LockedButton, PermissionGate } from "@/components/common/NoAccess";
 import { BookingSettingsEditor } from "@/components/forms/BookingSettingsEditor";
+import { FormBookings } from "@/components/bookings/FormBookings";
+import { useBookingForms } from "@/hooks/useBookingForms";
 import { FormAnswers } from "@/components/forms/FormAnswers";
 import {
   CountedInput,
@@ -69,6 +71,7 @@ import {
   FORM_LIMITS,
   formContentOf,
   formProblems,
+  isBookingForm,
   newField
 } from "@/lib/forms";
 import { cn } from "@/lib/utils";
@@ -125,7 +128,8 @@ function FormEditor() {
   const canManage = can("templates:manage");
   const canSeeAnswers = can("contacts:view");
   const numberName = useNumberNames();
-  const [tab, setTab] = useQueryState("tab", parseAsString.withDefault("form"));
+  // No ?tab: a form that's out opens on what came in, a draft on itself.
+  const [tabParam, setTab] = useQueryState("tab", parseAsString);
   const queryKey = ["form", organizationId, formId];
 
   const { data, isLoading, isError } = useQuery({
@@ -283,6 +287,33 @@ function FormEditor() {
   const publishText = publishLabel(form, isDirty);
   const hasProblem = problems.length > 0;
   const answersCount = form.responseCount || 0;
+  const isBooking = isBookingForm(form);
+  const resultsKey = isBooking ? "bookings" : "answers";
+  const hasResultsTab =
+    canSeeAnswers && (form.status !== "draft" || answersCount > 0);
+  const asked =
+    tabParam === "answers" || tabParam === "bookings" ? resultsKey : tabParam;
+  const tab =
+    asked === "form" || (asked === resultsKey && hasResultsTab)
+      ? asked
+      : hasResultsTab && form.status !== "draft"
+        ? resultsKey
+        : "form";
+  const tabs = [
+    ...(hasResultsTab
+      ? [
+          {
+            key: resultsKey,
+            label: isBooking
+              ? "Bookings"
+              : answersCount
+                ? `Answers (${answersCount})`
+                : "Answers"
+          }
+        ]
+      : []),
+    { key: "form", label: canManage ? "Edit form" : "Form" }
+  ];
 
   const publishButton = !publishText ? null : canManage ? (
     <Button
@@ -314,9 +345,11 @@ function FormEditor() {
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <FormStatusChips form={form} />
-              <span className="text-sm text-muted-foreground">
-                {answersLine(form)}
-              </span>
+              {!isBookingForm(form) && (
+                <span className="text-sm text-muted-foreground">
+                  {answersLine(form)}
+                </span>
+              )}
             </div>
             {usedByLine(form) && (
               <p className="mt-1 text-sm text-muted-foreground">
@@ -366,7 +399,7 @@ function FormEditor() {
           </div>
         </div>
 
-        {canEdit && hasProblem && (
+        {canEdit && hasProblem && tab === "form" && (
           <p
             role="alert"
             className="flex items-start gap-2 text-sm text-destructive"
@@ -400,43 +433,35 @@ function FormEditor() {
           </p>
         )}
 
-        <div
-          role="tablist"
-          aria-label="Form"
-          className="flex gap-1 border-b text-sm font-medium"
-        >
-          {[
-            { key: "form", label: "Form" },
-            ...(canSeeAnswers
-              ? [
-                  {
-                    key: "answers",
-                    label: answersCount
-                      ? `Answers (${answersCount})`
-                      : "Answers"
-                  }
-                ]
-              : [])
-          ].map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.key}
-              onClick={() => setTab(item.key)}
-              className={cn(
-                "-mb-px cursor-pointer border-b-2 px-3 py-2",
-                tab === item.key
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        {tabs.length > 1 && (
+          <div
+            role="tablist"
+            aria-label="Form"
+            className="flex gap-1 border-b text-sm font-medium"
+          >
+            {tabs.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.key}
+                onClick={() => setTab(item.key)}
+                className={cn(
+                  "-mb-px cursor-pointer border-b-2 px-3 py-2",
+                  tab === item.key
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {tab === "answers" && canSeeAnswers ? (
+        {tab === "bookings" ? (
+          <FormBookings formId={form.id} />
+        ) : tab === "answers" ? (
           <FormAnswers formId={form.id} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -636,7 +661,48 @@ function FormEditor() {
   );
 }
 
+/** The bookings of one booking form, for people without Templates access. */
+function BookingsOnlyPage() {
+  const router = useRouter();
+  const formId =
+    typeof router.query.formId === "string" ? router.query.formId : "";
+  const { forms, isLoading } = useBookingForms();
+  const form = forms.find((item) => item.id === formId);
+
+  return (
+    <AppLayout>
+      <div className="mx-auto max-w-4xl space-y-4">
+        <Link
+          href="/forms"
+          className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Forms
+        </Link>
+        {isLoading ? (
+          <Skeleton className="h-96" />
+        ) : !form ? (
+          <QueryErrorState message="This form couldn't be loaded." />
+        ) : (
+          <>
+            <h1 className="truncate font-heading text-2xl font-semibold">
+              {form.name}
+            </h1>
+            <FormBookings formId={form.id} />
+          </>
+        )}
+      </div>
+    </AppLayout>
+  );
+}
+
 export default function FormPage() {
+  const { can } = useCurrentMembership();
+  // Front desk (Contacts but not Templates) still reaches a booking form's
+  // bookings; the form itself needs Templates.
+  if (!can("templates:view") && can("contacts:view")) {
+    return <BookingsOnlyPage />;
+  }
   return (
     <PermissionGate permission="templates:view" feature="Forms">
       <FormEditor />
