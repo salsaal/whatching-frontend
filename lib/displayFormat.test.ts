@@ -92,4 +92,10 @@ describe("humanizeTemplateName", () => {
     expect(humanizeTemplateName("whatching__intro")).toBe("Whatching intro");
     expect(humanizeTemplateName("")).toBe("");
   });
+  it("keeps short forms like COD and OTP in capitals", () => {
+    expect(humanizeTemplateName("store_cod_confirmation")).toBe(
+      "Store COD confirmation"
+    );
+    expect(humanizeTemplateName("otp_login")).toBe("OTP login");
+  });
 });

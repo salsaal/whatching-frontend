@@ -227,9 +227,27 @@ export const formatLanguage = (code?: string | null) => {
  * A template's Meta name as words, for things people name themselves:
  * "festive_template_amidex" is "Festive template amidex".
  */
+// Short forms that read wrong in lower case ("Store cod confirmation").
+const TEMPLATE_NAME_ACRONYMS = new Set([
+  "cod",
+  "otp",
+  "sms",
+  "faq",
+  "gst",
+  "upi",
+  "pdf",
+  "qr",
+  "url"
+]);
+
 export const humanizeTemplateName = (name?: string | null) => {
   const words = (name || "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
-  return words
-    ? words.charAt(0).toUpperCase() + words.slice(1).toLowerCase()
-    : "";
+  if (!words) return "";
+  const sentence = words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+  return sentence
+    .split(" ")
+    .map((word) =>
+      TEMPLATE_NAME_ACRONYMS.has(word.toLowerCase()) ? word.toUpperCase() : word
+    )
+    .join(" ");
 };
