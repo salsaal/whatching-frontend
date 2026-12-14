@@ -157,6 +157,21 @@ export interface Organization {
    * answers: see getFreePlan.
    */
   freePlan?: { tier?: string | null; until?: string | null } | null;
+  /**
+   * The one plain billing line from the server, e.g. "Pro, renews on
+   * 10 Jan." Missing from older API answers.
+   */
+  billingState?: {
+    state:
+      | "trial"
+      | "active"
+      | "ending"
+      | "payment_problem"
+      | "change_coming"
+      | "none";
+    headline: string;
+    date?: string | null;
+  } | null;
   trialStartedBy?: string | null;
   billingProfile?: OrganizationBillingProfile | null;
   storeAccess?: OrganizationStoreAccess;

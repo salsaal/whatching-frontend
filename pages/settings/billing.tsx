@@ -64,7 +64,12 @@ import {
   type PaymentRow
 } from "@/lib/billingPayments";
 import { formatCount } from "@/lib/displayFormat";
-import { getPlanStatus, type PlanStatus } from "@/lib/planStatus";
+import {
+  getBillingHeadline,
+  getPlanStatus,
+  type BillingHeadline,
+  type PlanStatus
+} from "@/lib/planStatus";
 import { isShopifyBilled, isShopifyLinked } from "@/lib/shopifyBilling";
 import { cn, formatTokenCount } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -97,6 +102,12 @@ function Section({
   );
 }
 
+const HEADLINE_CLASS: Record<PlanStatus["tone"], string> = {
+  neutral: "text-foreground",
+  amber: "text-amber-800",
+  red: "text-red-700"
+};
+
 const TONE_CLASS: Record<PlanStatus["tone"], string> = {
   neutral: "text-muted-foreground",
   amber: "rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-950",
@@ -128,6 +139,7 @@ const usePaymentHint = (payment?: UpcomingPayment | null) => {
 
 function YourPlan({
   plan,
+  status,
   paidPeriod,
   next,
   isSummaryLoading,
@@ -136,6 +148,8 @@ function YourPlan({
   isBusy
 }: {
   plan: PlanStatus;
+  /** The one status line and the next step (L). */
+  status: BillingHeadline;
   /** "paid yearly" next to the name; null for monthly. */
   paidPeriod: string | null;
   next: UpcomingPayment | null;
@@ -145,7 +159,7 @@ function YourPlan({
   isBusy: boolean;
 }) {
   const hint = usePaymentHint(next);
-  const action = plan.action;
+  const action = status.action !== undefined ? status.action : plan.action;
   const button = (() => {
     if (!action) return null;
     if (action.kind === "link") {
@@ -182,51 +196,106 @@ function YourPlan({
       </Button>
     );
   })();
-  // The main button sits with the note when there's one; "Change plan"
-  // alone sits next to the name.
-  const buttonByName = !plan.note;
+  // The headline already says "Free trial" or "Free … from Whatching".
+  const tagInHeadline =
+    status.headline && ["trial", "trial_subscribed", "free"].includes(plan.key);
+  const label = [
+    plan.planName,
+    !tagInHeadline && plan.tag,
+    paidPeriod && `${paidPeriod.charAt(0).toUpperCase()}${paidPeriod.slice(1)}`
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const paymentLine = isSummaryLoading ? (
+    <Skeleton className="mt-2 h-5 w-48" />
+  ) : next ? (
+    <p className="mt-1 text-sm">
+      <span className="font-medium">
+        {next.totalPaise !== null
+          ? `${formatPaise(next.totalPaise)} on ${formatDate(next.date)}`
+          : `Next payment on ${formatDate(next.date)}`}
+      </span>
+      {hint && <span className="text-muted-foreground"> ({hint})</span>}
+    </p>
+  ) : null;
 
+  // Older answers without billingState: the plan's name, then its note.
+  if (!status.headline) {
+    const buttonByName = !plan.note;
+    return (
+      <Section title="Your plan">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-heading text-2xl font-semibold">{label}</p>
+            {paymentLine}
+          </div>
+          {buttonByName && button}
+        </div>
+        {plan.note && (
+          <div
+            className={cn(
+              "mt-3 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between",
+              TONE_CLASS[plan.tone]
+            )}
+          >
+            <p>{plan.note}</p>
+            {button}
+          </div>
+        )}
+        <YourPlanFooter plan={plan} action={action} />
+      </Section>
+    );
+  }
+
+  // One status line at the top, then the next step with its button.
+  const boxed = status.nextStep && status.nextStepTone !== "neutral";
   return (
     <Section title="Your plan">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex flex-wrap items-baseline gap-x-2 font-heading text-2xl font-semibold">
-            {plan.planName}
-            {(plan.tag || paidPeriod) && (
-              <span className="text-sm font-medium text-muted-foreground">
-                {plan.tag && paidPeriod
-                  ? `${plan.tag} · ${paidPeriod}`
-                  : plan.tag ||
-                    `${paidPeriod?.charAt(0).toUpperCase()}${paidPeriod?.slice(1)}`}
-              </span>
+          <p
+            className={cn(
+              "font-heading text-xl font-semibold",
+              HEADLINE_CLASS[status.headlineTone]
             )}
+          >
+            {status.headline}
           </p>
-          {isSummaryLoading ? (
-            <Skeleton className="mt-2 h-5 w-48" />
-          ) : next ? (
-            <p className="mt-1 text-sm">
-              <span className="font-medium">
-                {next.totalPaise !== null
-                  ? `${formatPaise(next.totalPaise)} on ${formatDate(next.date)}`
-                  : `Next payment on ${formatDate(next.date)}`}
-              </span>
-              {hint && <span className="text-muted-foreground"> ({hint})</span>}
+          {paymentLine}
+          {status.nextStep && !boxed && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {status.nextStep}
             </p>
-          ) : null}
+          )}
         </div>
-        {buttonByName && button}
+        {!boxed && button}
       </div>
-      {plan.note && (
+      {boxed && (
         <div
           className={cn(
             "mt-3 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between",
-            TONE_CLASS[plan.tone]
+            TONE_CLASS[status.nextStepTone]
           )}
         >
-          <p>{plan.note}</p>
+          <p>{status.nextStep}</p>
           {button}
         </div>
       )}
+      <YourPlanFooter plan={plan} action={action} />
+    </Section>
+  );
+}
+
+function YourPlanFooter({
+  plan,
+  action
+}: {
+  plan: PlanStatus;
+  action: PlanStatus["action"];
+}) {
+  return (
+    <>
       {plan.canChangePlan &&
         !(action?.kind === "link" && action.href === "/plans") && (
           <Link
@@ -237,7 +306,7 @@ function YourPlan({
           </Link>
         )}
       <ContactPacksRow className="mt-4 border-t pt-4" />
-    </Section>
+    </>
   );
 }
 
@@ -706,6 +775,7 @@ export default function PlanAndBillingPage() {
 
         <YourPlan
           plan={plan}
+          status={getBillingHeadline(organization, plan)}
           paidPeriod={hasPlan && !linked ? paidPeriodText(organization) : null}
           next={next}
           isSummaryLoading={summary.isLoading}

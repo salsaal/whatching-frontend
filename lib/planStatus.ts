@@ -426,3 +426,115 @@ export const getTrialEndingNotice = (
     endsAt: organization.trialEndsAt as string
   };
 };
+
+type BillingStateName = NonNullable<Organization["billingState"]>["state"];
+
+/** Plan states whose note says what the server headline already says. */
+const SAID_BY_HEADLINE: Record<BillingStateName, PlanStatusKey[]> = {
+  payment_problem: ["grace"],
+  trial: ["trial", "trial_subscribed"],
+  ending: ["cancelled", "free"],
+  change_coming: ["downgrade", "change_scheduled", "period_change"],
+  active: ["active"],
+  none: []
+};
+
+export interface BillingHeadline {
+  /** The one status line, e.g. "Pro, renews on 10 Jan 2027." */
+  headline: string | null;
+  headlineTone: PlanStatus["tone"];
+  /** One short line on what to do next; null when the button says it. */
+  nextStep: string | null;
+  nextStepTone: PlanStatus["tone"];
+  /** Replaces the plan's button where the headline needs another one. */
+  action?: PlanStatusAction | null;
+}
+
+/**
+ * Plan & billing's top line (L): the server's billingState headline, then
+ * the next step only where it adds something. Without billingState (older
+ * answers) the plan note stays as it was.
+ */
+export const getBillingHeadline = (
+  organization: Organization | null | undefined,
+  plan = getPlanStatus(organization),
+  now = Date.now()
+): BillingHeadline => {
+  const state = organization?.billingState;
+  if (!state?.headline) {
+    return {
+      headline: null,
+      headlineTone: "neutral",
+      nextStep: plan.note,
+      nextStepTone: plan.tone
+    };
+  }
+  const name = plan.planName;
+  let headline = state.headline;
+  // Where the app knows more than the headline: a plan cancelled outright,
+  // or a free grant the server reads as a paid renewal.
+  if (plan.key === "cancelled" && state.state !== "ending") {
+    headline = `${name} ends on ${formatDate(organization?.subscriptionCurrentPeriodEnd)}. It won't renew.`;
+  } else if (
+    (plan.key === "free" || plan.key === "free_shopify") &&
+    state.state === "active"
+  ) {
+    headline = `Free ${name} from the Whatching team until ${formatDate(getFreePlan(organization, now)?.until)}.`;
+  }
+  const headlineTone: PlanStatus["tone"] =
+    state.state === "payment_problem"
+      ? "red"
+      : state.state === "ending" && plan.key !== "free"
+        ? "amber"
+        : plan.key === "cancelled" ||
+            (state.state === "trial" && plan.tone === "amber")
+          ? "amber"
+          : "neutral";
+
+  // The server counts a payment problem from the grace date alone; the
+  // plan may still read as active here, so its button would be wrong.
+  if (state.state === "payment_problem" && plan.key === "active") {
+    const tier = paidTier(organization?.planTier);
+    return {
+      headline,
+      headlineTone,
+      nextStep: "We'll try again automatically, or you can pay now.",
+      nextStepTone: "neutral",
+      action: tier
+        ? {
+            kind: "link",
+            label: "Pay now",
+            href: `/checkout?tier=${tier}&intent=subscribe`
+          }
+        : plan.action
+    };
+  }
+  if (!SAID_BY_HEADLINE[state.state].includes(plan.key)) {
+    const saidAlready =
+      plan.key === "cancelled" ||
+      plan.key === "free" ||
+      plan.key === "free_shopify";
+    return {
+      headline,
+      headlineTone,
+      nextStep: saidAlready && plan.key !== "free_shopify" ? null : plan.note,
+      nextStepTone: saidAlready ? "neutral" : plan.tone
+    };
+  }
+  const days = daysUntil(organization?.trialEndsAt, now) ?? 0;
+  const nextStep = (() => {
+    switch (plan.key) {
+      case "grace":
+        return "We'll try again automatically, or you can pay now.";
+      case "trial":
+        return `${daysText(days)}. Subscribe to keep ${name} after that.`;
+      case "trial_subscribed":
+        return `Then ${name} carries on.`;
+      case "free":
+        return "After that you'll need a plan. We'll help you switch.";
+      default:
+        return null;
+    }
+  })();
+  return { headline, headlineTone, nextStep, nextStepTone: "neutral" };
+};
