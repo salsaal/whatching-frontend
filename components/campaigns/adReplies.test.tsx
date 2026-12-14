@@ -481,7 +481,8 @@ describe("an ad's results", () => {
         currency: "INR",
         impressions: 5000,
         clicks: 120,
-        reach: 4000
+        reach: 4000,
+        reachAtLeast: true
       },
       leadsInRange: 0,
       touches: { subscriberCount: 40, touchCount: 55 },
@@ -500,6 +501,8 @@ describe("an ad's results", () => {
     ).toBeTruthy();
     expect(within(dialog).getByText("₹1,200.00")).toBeTruthy();
     expect(within(dialog).getByText("Cost per person")).toBeTruthy();
+    // Reach over several days is the biggest day, so "at least".
+    expect(within(dialog).getByText("At least 4,000")).toBeTruthy();
     expect(within(dialog).getByText("–")).toBeTruthy();
     expect(
       within(dialog).getByText(/People from this ad, all time:/).textContent
@@ -533,6 +536,7 @@ describe("an ad's results", () => {
     );
     expect(await screen.findByText("This ad")).toBeTruthy();
     expect(screen.getByText("₹50.00")).toBeTruthy();
+    expect(screen.getByText("800")).toBeTruthy();
     view.unmount();
 
     performance.value = {

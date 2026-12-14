@@ -97,6 +97,11 @@ export interface CampaignSpend {
   impressions: number;
   clicks: number;
   reach: number;
+  /**
+   * True for a range of several days: Meta's reach can't be added up across
+   * days (the same person counts again), so reach is the biggest single day.
+   */
+  reachAtLeast?: boolean;
 }
 
 export interface CampaignPerformanceResponse {

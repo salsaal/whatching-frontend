@@ -174,7 +174,11 @@ export function AdResultsDialog({
                   />
                   <Tile
                     label="People reached"
-                    value={formatCount(performance.spend.reach || 0)}
+                    value={
+                      performance.spend.reachAtLeast
+                        ? `At least ${formatCount(performance.spend.reach || 0)}`
+                        : formatCount(performance.spend.reach || 0)
+                    }
                   />
                   <Tile
                     label="Taps"
