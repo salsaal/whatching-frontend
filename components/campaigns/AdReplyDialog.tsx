@@ -50,7 +50,11 @@ export function AdReplyDialog({
     draftFromAd(campaign?.reply)
   );
   const [showProblem, setShowProblem] = useState(false);
-  const { flows, isLoading: flowsLoading } = useAdReplyFlows(Boolean(campaign));
+  const {
+    flows,
+    groups,
+    isLoading: flowsLoading
+  } = useAdReplyFlows(Boolean(campaign));
   const { settings } = useBotSettings();
   const allAds = settings?.adReply;
 
@@ -112,6 +116,7 @@ export function AdReplyDialog({
                 setShowProblem(false);
               }}
               flows={flows}
+              groups={groups}
               flowsLoading={flowsLoading}
               withDefault
               defaultLabel={adReplyLabel(

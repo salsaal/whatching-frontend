@@ -59,7 +59,7 @@ export function AdReplyCard({
   );
   const [draft, setDraft] = useState<AdReplyDraft>(saved);
   const [showProblem, setShowProblem] = useState(false);
-  const { flows, isLoading: flowsLoading } = useAdReplyFlows(true);
+  const { flows, groups, isLoading: flowsLoading } = useAdReplyFlows(true);
 
   useEffect(() => {
     setDraft(saved);
@@ -129,6 +129,7 @@ export function AdReplyCard({
               setShowProblem(false);
             }}
             flows={flows}
+            groups={groups}
             flowsLoading={flowsLoading}
             disabled={isUpdating}
             problem={showProblem ? problem : ""}

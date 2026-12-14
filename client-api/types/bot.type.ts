@@ -234,6 +234,19 @@ export interface BotCanvasTriggerSummary {
   defaultTriggerKey: string | null;
   triggerKeys: string[];
   triggers: BotCanvasTrigger[];
+  /**
+   * Without a number asked for: each flow answering on one of the
+   * workspace's WhatsApp numbers (the main flow when there are none yet),
+   * with the blocks an ad reply may start. Subscribe/unsubscribe left out.
+   */
+  answeringFlows?: BotAnsweringFlow[];
+}
+
+export interface BotAnsweringFlow {
+  canvasId: string;
+  name: string;
+  isMain: boolean;
+  triggers: BotCanvasTrigger[];
 }
 
 export interface BotSettings {

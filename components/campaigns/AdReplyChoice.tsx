@@ -11,7 +11,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
@@ -21,7 +23,8 @@ import {
   AD_REPLY_TEXT_MAX,
   AdReplyChoiceMode,
   AdReplyDraft,
-  adReplyFlowChoices
+  AdReplyFlowGroup,
+  adReplyFlowGroups
 } from "@/lib/adReplies";
 import { flowDisplayName } from "@/lib/flowBuilder";
 import { cn } from "@/lib/utils";
@@ -36,11 +39,12 @@ export function useAdReplyFlows(enabled: boolean) {
     enabled: enabled && Boolean(orgId),
     retry: (count, error) => !isNoPublishedFlowError(error) && count < 2
   });
-  const flows = useMemo(
-    () => adReplyFlowChoices(query.data?.data?.triggers),
-    [query.data?.data?.triggers]
+  const groups = useMemo(
+    () => adReplyFlowGroups(query.data?.data),
+    [query.data?.data]
   );
-  return { flows, isLoading: enabled && query.isLoading };
+  const flows = useMemo(() => groups.flatMap((group) => group.flows), [groups]);
+  return { flows, groups, isLoading: enabled && query.isLoading };
 }
 
 /**
@@ -52,6 +56,7 @@ export function AdReplyChoice({
   value,
   onChange,
   flows,
+  groups,
   flowsLoading,
   withDefault = false,
   defaultLabel,
@@ -62,6 +67,8 @@ export function AdReplyChoice({
   value: AdReplyDraft;
   onChange: (next: AdReplyDraft) => void;
   flows: ReturnType<typeof useAdReplyFlows>["flows"];
+  /** The same blocks by flow; headed by flow name when there are several. */
+  groups?: AdReplyFlowGroup[];
   flowsLoading: boolean;
   withDefault?: boolean;
   /** "Same as all ads (now: Send a message)", for one ad. */
@@ -161,14 +168,30 @@ export function AdReplyChoice({
                       <SelectValue placeholder="Choose a flow" />
                     </SelectTrigger>
                     <SelectContent>
-                      {flows.map((flow) => (
-                        <SelectItem
-                          key={flow.triggerKey}
-                          value={flow.triggerKey}
-                        >
-                          {flowDisplayName(flow.name)}
-                        </SelectItem>
-                      ))}
+                      {groups && groups.length > 1
+                        ? groups.map((group) => (
+                            <SelectGroup key={group.canvasId}>
+                              <SelectLabel>
+                                {flowDisplayName(group.name)}
+                              </SelectLabel>
+                              {group.flows.map((flow) => (
+                                <SelectItem
+                                  key={flow.triggerKey}
+                                  value={flow.triggerKey}
+                                >
+                                  {flowDisplayName(flow.name)}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          ))
+                        : flows.map((flow) => (
+                            <SelectItem
+                              key={flow.triggerKey}
+                              value={flow.triggerKey}
+                            >
+                              {flowDisplayName(flow.name)}
+                            </SelectItem>
+                          ))}
                     </SelectContent>
                   </Select>
                 ) : (

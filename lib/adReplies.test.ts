@@ -4,6 +4,7 @@ import type { BotCanvasTrigger } from "@/client-api/types/bot.type";
 
 import {
   adReplyFlowChoices,
+  adReplyFlowGroups,
   adReplyLabel,
   adReplyProblem,
   draftFromAd,
@@ -95,5 +96,52 @@ describe("ad replies", () => {
       "Choose the flow to start."
     );
     expect(adReplyProblem({ mode: "off", text: "", triggerKey: "" })).toBe("");
+  });
+});
+
+describe("adReplyFlowGroups", () => {
+  const block = (triggerKey: string, name = triggerKey) => ({
+    triggerKey,
+    name,
+    nodeId: triggerKey,
+    blockType: "text" as const
+  });
+
+  it("keeps today's list when the server sends no answeringFlows", () => {
+    expect(
+      adReplyFlowGroups({
+        triggers: [block("PRICE_LIST"), block("OPT_IN")]
+      })
+    ).toEqual([{ canvasId: "", name: "", flows: [block("PRICE_LIST")] }]);
+    expect(adReplyFlowGroups({ triggers: [block("OPT_OUT")] })).toEqual([]);
+  });
+
+  it("groups the answering flows' blocks, main flow first, each key once", () => {
+    const groups = adReplyFlowGroups({
+      triggers: [block("MAIN_ONLY")],
+      answeringFlows: [
+        {
+          canvasId: "c2",
+          name: "Sales number",
+          isMain: false,
+          triggers: [block("OFFER"), block("PRICE_LIST")]
+        },
+        {
+          canvasId: "c1",
+          name: "Main flow",
+          isMain: true,
+          triggers: [block("PRICE_LIST"), block("OPT_IN")]
+        },
+        { canvasId: "c3", name: "Empty", isMain: false, triggers: [] }
+      ]
+    });
+    expect(groups.map((group) => group.name)).toEqual([
+      "Main flow",
+      "Sales number"
+    ]);
+    expect(groups[0].flows.map((flow) => flow.triggerKey)).toEqual([
+      "PRICE_LIST"
+    ]);
+    expect(groups[1].flows.map((flow) => flow.triggerKey)).toEqual(["OFFER"]);
   });
 });

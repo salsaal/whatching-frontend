@@ -2,7 +2,10 @@ import {
   AdReplySetting,
   AdSourceReplySetting
 } from "@/client-api/types/campaigns.type";
-import { BotCanvasTrigger } from "@/client-api/types/bot.type";
+import {
+  BotCanvasTrigger,
+  BotCanvasTriggerSummary
+} from "@/client-api/types/bot.type";
 
 // Ad replies: what we answer to the first message someone sends after
 // tapping a Click-to-WhatsApp ad. One setting for all ads (bot settings),
@@ -52,6 +55,40 @@ export const adReplyFlowChoices = (triggers: BotCanvasTrigger[] = []) =>
   triggers.filter(
     (trigger) => !HIDDEN_TRIGGER_KEYS.has(trigger.triggerKey.toUpperCase())
   );
+
+export interface AdReplyFlowGroup {
+  canvasId: string;
+  name: string;
+  flows: BotCanvasTrigger[];
+}
+
+/**
+ * The blocks an ad reply may start, grouped by the flow they're in: the
+ * flows answering on the workspace's numbers (answeringFlows), main flow
+ * first. Older answers without it: the one published flow's blocks.
+ * A block key in two flows is offered once, under the first.
+ */
+export const adReplyFlowGroups = (
+  summary?: Pick<BotCanvasTriggerSummary, "triggers" | "answeringFlows">
+): AdReplyFlowGroup[] => {
+  if (!summary?.answeringFlows) {
+    const flows = adReplyFlowChoices(summary?.triggers);
+    return flows.length ? [{ canvasId: "", name: "", flows }] : [];
+  }
+  const seen = new Set<string>();
+  return [...summary.answeringFlows]
+    .sort((a, b) => Number(b.isMain) - Number(a.isMain))
+    .map((flow) => ({
+      canvasId: String(flow.canvasId),
+      name: flow.name,
+      flows: adReplyFlowChoices(flow.triggers).filter((trigger) => {
+        if (seen.has(trigger.triggerKey)) return false;
+        seen.add(trigger.triggerKey);
+        return true;
+      })
+    }))
+    .filter((group) => group.flows.length > 0);
+};
 
 /** The all-ads setting as a draft. Missing means the normal bot reply. */
 export const draftFromAllAds = (
