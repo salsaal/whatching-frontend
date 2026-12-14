@@ -409,6 +409,8 @@ describe("Store screens", () => {
     ).toBeTruthy();
 
     expect(await screen.findByText("Approved by WhatsApp")).toBeTruthy();
+    // The chosen template is named, not just its status.
+    expect(screen.getByText("Store order confirmed")).toBeTruthy();
     expect(
       await screen.findByText(
         "Hi Emma, thanks for order #1042 at Emma's Shop. Total ₹499.00."

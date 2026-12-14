@@ -32,7 +32,7 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { formatLanguage } from "@/lib/displayFormat";
+import { formatLanguage, humanizeTemplateName } from "@/lib/displayFormat";
 import { badgeToneClass } from "@/lib/statusPresentation";
 import {
   MAX_CUSTOM_STATUS_RULES,
@@ -145,6 +145,15 @@ export function StoreMessageCard({
         )}
         {extra}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
+          {/* Which template is chosen, not just its status. */}
+          {templateName && (
+            <span
+              className="max-w-full truncate text-sm font-medium sm:max-w-56"
+              title={templateName}
+            >
+              {humanizeTemplateName(templateName)}
+            </span>
+          )}
           {pill && (
             <span
               className={cn(
