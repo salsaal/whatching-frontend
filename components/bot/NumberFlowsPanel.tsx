@@ -1,13 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
-import { AlertTriangle, Radio } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
 import { updateBotCanvasStatus } from "@/client-api/functions/bot";
 import { updateWhatsAppPhoneNumber } from "@/client-api/functions/organizations";
 import { BotCanvasRecord } from "@/client-api/types/bot.type";
 import { WhatsAppPhoneNumber } from "@/client-api/types/organizations.type";
-import { BotOffBanner } from "@/components/bot/BotOffBanner";
 import { flowDisplayName } from "@/lib/flowBuilder";
 import {
   Select,
@@ -91,13 +90,13 @@ function NumberFlowRow({
       value={effectiveCanvas?._id || ""}
       publishedCanvases={publishedCanvases}
       disabled={!canManage || isSaving}
-      className="w-full sm:w-72"
+      className="h-9 w-full sm:w-64"
       onChange={onChange}
     />
   );
 
   return (
-    <div className="space-y-2 py-3 first:pt-0 last:pb-0">
+    <div className="space-y-2 py-2 first:pt-0 last:pb-0">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-medium">{numberLabel(number)}</p>
@@ -113,7 +112,7 @@ function NumberFlowRow({
           <Tooltip>
             <TooltipTrigger asChild>
               {/* Disabled controls swallow hover, so the span carries it. */}
-              <span tabIndex={0} className="block w-full sm:w-72">
+              <span tabIndex={0} className="block w-full sm:w-64">
                 {select}
               </span>
             </TooltipTrigger>
@@ -137,7 +136,9 @@ function NumberFlowRow({
 
 // One row per number showing the flow that actually runs there (its own
 // pick, else the organisation default), plus the default itself for 2+
-// numbers, framed as what new numbers start with.
+// numbers, framed as what new numbers start with. Plain rows: it sits
+// inside the bot switch's box on the Flows tab, so the switch line already
+// says when the bot is off (and each flow's pill says Paused).
 export function NumberFlowsPanel() {
   const queryClient = useQueryClient();
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
@@ -186,23 +187,10 @@ export function NumberFlowsPanel() {
 
   return (
     // The flow editor's "Ready · not on any number" links here.
-    <section
-      id="flows-per-number"
-      className="scroll-mt-4 space-y-4 rounded-lg bg-white p-5 shadow-xs"
-    >
-      <div>
-        <div className="flex items-center gap-2">
-          <Radio className="size-4 text-primary" />
-          <h2 className="font-heading text-base font-semibold">
-            Flow on each number
-          </h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Choose which flow answers on each of your WhatsApp numbers.
-        </p>
-      </div>
-
-      <BotOffBanner message="The bot is off, so these flows aren't running." />
+    <div id="flows-per-number" className="scroll-mt-4 space-y-3">
+      <h2 className="text-sm font-medium text-muted-foreground">
+        Flow on each number
+      </h2>
 
       {!publishedCanvases.length && (
         <p className="text-xs text-muted-foreground">
@@ -258,6 +246,6 @@ export function NumberFlowsPanel() {
           </p>
         </div>
       )}
-    </section>
+    </div>
   );
 }

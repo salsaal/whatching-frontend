@@ -191,26 +191,12 @@ function FlowsPageContent() {
   return (
     <>
       <div className="space-y-6">
-        <BotSwitchCard />
-
-        <section className="rounded-lg bg-white p-5 shadow-xs">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <p className="text-sm text-muted-foreground">
-              Build flows, then choose which one answers on each WhatsApp
-              number.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                className="cursor-pointer"
-                onClick={() => setIsNewFlowOpen(true)}
-              >
-                <Plus className="size-4" />
-                Add flow
-              </Button>
-            </div>
-          </div>
-        </section>
+        {/* One box: the bot switch, with the flow on each number under it. */}
+        <BotSwitchCard>
+          {!isLoading && !isError && canvases.length > 0 ? (
+            <NumberFlowsPanel />
+          ) : null}
+        </BotSwitchCard>
 
         {!isLoading && !isError && !isAnythingLive && (
           <StartSteps
@@ -227,7 +213,18 @@ function FlowsPageContent() {
           <QueryErrorState message="Flows could not be loaded for this workspace." />
         )}
 
-        {!isLoading && !isError && canvases.length > 0 && <NumberFlowsPanel />}
+        {/* A plain header row, not a box. */}
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-heading text-lg font-semibold">Flows</h2>
+          <Button
+            type="button"
+            className="cursor-pointer"
+            onClick={() => setIsNewFlowOpen(true)}
+          >
+            <Plus className="size-4" />
+            Add flow
+          </Button>
+        </div>
 
         <section className="grid gap-4 lg:grid-cols-3">
           {isLoading ? (

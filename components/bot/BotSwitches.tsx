@@ -31,7 +31,8 @@ function SwitchCard({
   isActive,
   muted,
   line,
-  control
+  control,
+  children
 }: {
   icon: typeof Power;
   title: string;
@@ -41,6 +42,8 @@ function SwitchCard({
   muted?: boolean;
   line: ReactNode;
   control: ReactNode;
+  /** More rows in the same box, under a line (the Flows tab's numbers). */
+  children?: ReactNode;
 }) {
   return (
     <section
@@ -66,12 +69,13 @@ function SwitchCard({
         </div>
         {control}
       </div>
+      {children && <div className="mt-4 border-t pt-4">{children}</div>}
     </section>
   );
 }
 
 /** The WhatsApp bot's on/off. Turning off asks first; on is immediate. */
-export function BotSwitchCard() {
+export function BotSwitchCard({ children }: { children?: ReactNode } = {}) {
   const { settings, planAllowed, isLoading, isUpdating, updateSettings } =
     useBotSettings();
   const [isConfirmingOff, setIsConfirmingOff] = useState(false);
@@ -104,7 +108,9 @@ export function BotSwitchCard() {
             }}
           />
         }
-      />
+      >
+        {children}
+      </SwitchCard>
       <AlertDialog open={isConfirmingOff} onOpenChange={setIsConfirmingOff}>
         <AlertDialogContent>
           <AlertDialogHeader>
