@@ -470,24 +470,17 @@ export const getBillingHeadline = (
     };
   }
   const name = plan.planName;
-  let headline = state.headline;
-  // Where the app knows more than the headline: a plan cancelled outright,
-  // or a free grant the server reads as a paid renewal.
-  if (plan.key === "cancelled" && state.state !== "ending") {
-    headline = `${name} ends on ${formatDate(organization?.subscriptionCurrentPeriodEnd)}. It won't renew.`;
-  } else if (
-    (plan.key === "free" || plan.key === "free_shopify") &&
-    state.state === "active"
-  ) {
-    headline = `Free ${name} from the Whatching team until ${formatDate(getFreePlan(organization, now)?.until)}.`;
-  }
+  // The server's words as sent: it knows about an approved new autopay or
+  // an older free grant, where the app's own reading can be wrong.
+  const headline = state.headline;
+  // The tone follows the server's state (a free plan's end date and a
+  // trial with days to go aren't warnings).
   const headlineTone: PlanStatus["tone"] =
     state.state === "payment_problem"
       ? "red"
       : state.state === "ending" && plan.key !== "free"
         ? "amber"
-        : plan.key === "cancelled" ||
-            (state.state === "trial" && plan.tone === "amber")
+        : state.state === "trial" && plan.tone === "amber"
           ? "amber"
           : "neutral";
 
@@ -507,6 +500,18 @@ export const getBillingHeadline = (
             href: `/checkout?tier=${tier}&intent=subscribe`
           }
         : plan.action
+    };
+  }
+  // The app read the old autopay's end as a cancellation, but the server
+  // says the plan carries on (e.g. a new autopay already approved): no
+  // "Keep Pro" then.
+  if (plan.key === "cancelled" && state.state !== "ending") {
+    return {
+      headline,
+      headlineTone,
+      nextStep: null,
+      nextStepTone: "neutral",
+      action: null
     };
   }
   if (!SAID_BY_HEADLINE[state.state].includes(plan.key)) {

@@ -32,7 +32,11 @@ export const describeUpgradePrice = (
 ): UpgradePrice | null => {
   if (!preview || preview.kind !== "upgrade") return null;
   const every = PERIOD_EVERY[preview.period || "monthly"];
-  const renewalAt = preview.renewalAt || null;
+  // A renewal date already past (stale data) isn't worth showing.
+  const renewalAt =
+    preview.renewalAt && new Date(preview.renewalAt).getTime() > now
+      ? preview.renewalAt
+      : null;
   const renewalText =
     typeof preview.renewalAmountPaise === "number"
       ? `${formatPaise(preview.renewalAmountPaise)} ${every}`

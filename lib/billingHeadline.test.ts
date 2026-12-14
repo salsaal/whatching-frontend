@@ -44,6 +44,17 @@ describe("describeUpgradePrice (K)", () => {
     expect(price?.sentence).toMatch(/^Pro starts now with nothing extra/);
   });
 
+  it("leaves out a renewal date that has already passed", () => {
+    const price = describeUpgradePrice(
+      { ...upgrade, todayAmountPaise: 0, renewalAt: "2026-09-29T10:00:00Z" },
+      NOW
+    );
+    expect(price?.renewalAt).toBe(null);
+    expect(price?.sentence).toBe(
+      "Pro starts now with nothing extra to pay today, then ₹4,718.82 a month after that."
+    );
+  });
+
   it("is null for anything but an upgrade", () => {
     expect(
       describeUpgradePrice({ kind: "new_plan", todayAmountPaise: null }, NOW)
@@ -159,10 +170,10 @@ describe("getBillingHeadline (L)", () => {
     expect(status.headlineTone).toBe("amber");
   });
 
-  it("says a cancelled plan ends, even if the server still says renews", () => {
+  it("shows the server's words when a new autopay carries the plan on", () => {
     const status = getBillingHeadline(
       org({
-        subscriptionStatus: "canceled",
+        subscriptionCancelAtPeriodEnd: true,
         billingState: {
           state: "active",
           headline: "Pro, renews on 10 Jan 2027."
@@ -171,7 +182,9 @@ describe("getBillingHeadline (L)", () => {
       undefined,
       NOW
     );
-    expect(status.headline).toBe("Pro ends on 10 Jan 2027. It won't renew.");
+    expect(status.headline).toBe("Pro, renews on 10 Jan 2027.");
+    expect(status.headlineTone).toBe("neutral");
     expect(status.nextStep).toBe(null);
+    expect(status.action).toBe(null);
   });
 });
