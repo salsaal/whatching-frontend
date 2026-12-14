@@ -271,9 +271,11 @@ function FlowsPageContent() {
               return (
                 <Card
                   key={canvas._id}
-                  className="rounded-lg transition hover:border-primary/40 hover:shadow-md py-0"
+                  className="h-full rounded-lg transition hover:border-primary/40 hover:shadow-md py-0"
                 >
-                  <CardContent className="space-y-4 p-5">
+                  {/* Equal-height cards, actions pinned to the bottom, so the
+                      Edit rows line up across the grid. */}
+                  <CardContent className="flex h-full flex-col gap-4 p-5">
                     <div className="min-w-0">
                       <div className="flex items-start gap-2">
                         <Bot className="mt-1.5 size-4 shrink-0 text-primary" />
@@ -312,7 +314,7 @@ function FlowsPageContent() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="mt-auto flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
                         className="cursor-pointer"
