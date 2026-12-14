@@ -150,6 +150,41 @@ describe("getBillingHeadline (L)", () => {
     expect(status.nextStepTone).toBe("amber");
   });
 
+  it("colours a free plan's end only in its last 7 days", () => {
+    const free = (until: string) =>
+      getBillingHeadline(
+        org({
+          razorpaySubscriptionId: undefined,
+          freePlan: { tier: "pro", until },
+          billingState: {
+            state: "ending",
+            headline: "Free Pro from the Whatching team until …",
+            date: until
+          }
+        }),
+        undefined,
+        NOW
+      ).headlineTone;
+    expect(free("2027-09-10T10:00:00Z")).toBe("neutral");
+    expect(free("2026-12-19T10:00:00Z")).toBe("amber");
+  });
+
+  it("keeps a paid plan set to end in amber", () => {
+    const status = getBillingHeadline(
+      org({
+        subscriptionCancelAtPeriodEnd: true,
+        billingState: {
+          state: "ending",
+          headline: "Pro ends on 10 Jan 2027. It won't renew.",
+          date: "2027-01-10T10:00:00Z"
+        }
+      }),
+      undefined,
+      NOW
+    );
+    expect(status.headlineTone).toBe("amber");
+  });
+
   it("says a trial's days left as the next step", () => {
     const status = getBillingHeadline(
       org({

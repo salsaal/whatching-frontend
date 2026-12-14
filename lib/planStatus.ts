@@ -475,10 +475,15 @@ export const getBillingHeadline = (
   const headline = state.headline;
   // The tone follows the server's state (a free plan's end date and a
   // trial with days to go aren't warnings).
+  // A free plan's end is only a warning in its last 7 days; a paid plan
+  // set to end stays amber.
+  const isFree = plan.key === "free" || plan.key === "free_shopify";
+  const daysToEnd = daysUntil(state.date, now);
   const headlineTone: PlanStatus["tone"] =
     state.state === "payment_problem"
       ? "red"
-      : state.state === "ending" && plan.key !== "free"
+      : state.state === "ending" &&
+          (!isFree || (daysToEnd !== null && daysToEnd <= 7))
         ? "amber"
         : state.state === "trial" && plan.tone === "amber"
           ? "amber"
