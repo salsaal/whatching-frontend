@@ -2,6 +2,8 @@ import type {
   StoreTemplateChoice,
   StoreTemplateVariable
 } from "@/client-api/types/stores.type";
+import { Check } from "lucide-react";
+
 import {
   Select,
   SelectContent,
@@ -9,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
-import { formatLanguage } from "@/lib/displayFormat";
+import { formatLanguage, humanizeTemplateName } from "@/lib/displayFormat";
 import {
   badgeToneClass,
   templateCategoryPresentation,
@@ -68,10 +70,10 @@ export function StoreVariableChips({
  * (rejected later, or from another account) so the picker never goes
  * blank. `error` is the API's reason a template can't be used.
  *
- * The Store page passes `trigger` (a text button such as "Change
- * template" that opens the list; its card shows the chosen template) and
- * `showBodyPreview` (each option led by its text). The screens inside
- * Shopify admin use neither.
+ * The Store page passes `compact`: a small dropdown that reads the chosen
+ * template's name ("Store order confirmed"), each option its name, then
+ * language and approval in grey, then a line of its text. The screens
+ * inside Shopify admin don't.
  */
 export function StoreTemplatePicker({
   id,
@@ -82,9 +84,8 @@ export function StoreTemplatePicker({
   disabled,
   error,
   onChange,
-  trigger,
-  triggerLabel,
-  showBodyPreview = false
+  compact = false,
+  triggerLabel
 }: {
   id: string;
   templateName?: string | null;
@@ -94,10 +95,9 @@ export function StoreTemplatePicker({
   disabled?: boolean;
   error?: string | null;
   onChange: (choice: { name: string; language: string } | null) => void;
-  trigger?: string;
-  /** The accessible name of a `trigger`, e.g. "Change the template for Order confirmed". */
+  compact?: boolean;
+  /** The dropdown's accessible name, e.g. "Template for Order confirmed". */
   triggerLabel?: string;
-  showBodyPreview?: boolean;
 }) {
   const value = templateChoiceKey(templateName, templateLanguage);
   const chosen = value
@@ -115,8 +115,8 @@ export function StoreTemplatePicker({
     );
 
   return (
-    // With a `trigger` it sits in its card's row; the card shows errors.
-    <div className={trigger ? "contents" : "space-y-2"}>
+    // Compact, it sits in its card's row; the card shows errors.
+    <div className={compact ? "contents" : "space-y-2"}>
       <Select
         value={value || NONE}
         disabled={disabled}
@@ -124,13 +124,22 @@ export function StoreTemplatePicker({
           onChange(next === NONE ? null : parseTemplateChoiceKey(next))
         }
       >
-        {trigger ? (
+        {compact ? (
           <SelectTrigger
             id={id}
-            aria-label={triggerLabel || trigger}
-            className="h-auto min-h-11 border-0 bg-transparent px-0 py-0 font-medium text-primary shadow-none hover:underline sm:min-h-0 [&_svg:not([class*='text-'])]:text-primary"
+            aria-label={triggerLabel}
+            className="h-9 w-full bg-white sm:w-72"
           >
-            {trigger}
+            {/* The name alone when closed, not the option's three lines. */}
+            <SelectValue placeholder="Choose template">
+              {value ? (
+                <span className="truncate">
+                  {humanizeTemplateName(templateName)}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Choose template</span>
+              )}
+            </SelectValue>
           </SelectTrigger>
         ) : (
           <SelectTrigger id={id} className="w-full bg-white">
@@ -141,27 +150,37 @@ export function StoreTemplatePicker({
           <SelectItem value={NONE}>No template</SelectItem>
           {listed && (
             <SelectItem value={value}>
-              {templateName} · {formatLanguage(templateLanguage)}
+              {compact ? humanizeTemplateName(templateName) : templateName} ·{" "}
+              {formatLanguage(templateLanguage)}
             </SelectItem>
           )}
           {options.map((template) =>
-            showBodyPreview ? (
+            compact ? (
               <SelectItem
                 key={`${template.name}::${template.language}`}
                 value={templateChoiceKey(template.name, template.language)}
-                className="max-w-[min(28rem,calc(100vw-2rem))]"
+                className="max-w-[min(26rem,calc(100vw-2rem))]"
               >
                 <span className="flex min-w-0 flex-col items-start gap-0.5 py-0.5">
-                  <span className="line-clamp-2 whitespace-normal">
-                    {templateBodyPreview(template) || template.name}
+                  <span className="font-medium">
+                    {humanizeTemplateName(template.name)}
                   </span>
-                  <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
                     {formatLanguage(template.language)} ·{" "}
-                    <span className="truncate">{template.name}</span>
-                    <Pill
-                      presentation={templateStatusPresentation(template.status)}
-                    />
+                    {String(template.status).toUpperCase() === "APPROVED" ? (
+                      <>
+                        <Check className="size-3 text-primary" />
+                        Approved
+                      </>
+                    ) : (
+                      <span className="text-amber-700">In review</span>
+                    )}
                   </span>
+                  {templateBodyPreview(template) && (
+                    <span className="line-clamp-1 text-xs whitespace-normal text-muted-foreground">
+                      {templateBodyPreview(template)}
+                    </span>
+                  )}
                 </span>
               </SelectItem>
             ) : (
@@ -181,7 +200,7 @@ export function StoreTemplatePicker({
           )}
         </SelectContent>
       </Select>
-      {chosen && !trigger && (
+      {chosen && !compact && (
         <div className="flex flex-wrap gap-1.5">
           <Pill presentation={templateStatusPresentation(chosen.status)} />
           <Pill presentation={templateCategoryPresentation(chosen.category)} />

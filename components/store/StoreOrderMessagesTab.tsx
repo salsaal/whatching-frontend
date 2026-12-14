@@ -32,7 +32,6 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { formatLanguage, humanizeTemplateName } from "@/lib/displayFormat";
 import { badgeToneClass } from "@/lib/statusPresentation";
 import {
   MAX_CUSTOM_STATUS_RULES,
@@ -145,16 +144,19 @@ export function StoreMessageCard({
         )}
         {extra}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
-          {/* Which template is chosen, not just its status. */}
-          {templateName && (
-            <span
-              className="max-w-full truncate text-sm font-medium sm:max-w-56"
-              title={templateName}
-            >
-              {humanizeTemplateName(templateName)}
-            </span>
-          )}
-          {pill && (
+          <StoreTemplatePicker
+            id={id}
+            templateName={templateName}
+            templateLanguage={templateLanguage}
+            options={templates.options}
+            allTemplates={templates.allTemplates}
+            disabled={disabled}
+            compact
+            triggerLabel={`Template for ${title}`}
+            onChange={onTemplateChange}
+          />
+          {/* Approved is the normal case; only a problem gets a pill. */}
+          {pill && pill.tone !== "green" && (
             <span
               className={cn(
                 "inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium",
@@ -164,23 +166,6 @@ export function StoreMessageCard({
               {pill.label}
             </span>
           )}
-          {template && (
-            <span className="text-xs text-muted-foreground">
-              {formatLanguage(template.language)}
-            </span>
-          )}
-          <StoreTemplatePicker
-            id={id}
-            templateName={templateName}
-            templateLanguage={templateLanguage}
-            options={templates.options}
-            allTemplates={templates.allTemplates}
-            disabled={disabled}
-            showBodyPreview
-            trigger={templateName ? "Change template" : "Choose template"}
-            triggerLabel={`${templateName ? "Change" : "Choose"} the template for ${title}`}
-            onChange={onTemplateChange}
-          />
         </div>
         {error && (
           <p className="text-sm text-destructive" role="alert">

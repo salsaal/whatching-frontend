@@ -408,28 +408,27 @@ describe("Store screens", () => {
       screen.getByRole("button", { name: "Ready-made templates" })
     ).toBeTruthy();
 
-    expect(await screen.findByText("Approved by WhatsApp")).toBeTruthy();
-    // The chosen template is named, not just its status.
-    expect(screen.getByText("Store order confirmed")).toBeTruthy();
     expect(
       await screen.findByText(
         "Hi Emma, thanks for order #1042 at Emma's Shop. Total ₹499.00."
       )
     ).toBeTruthy();
+    // A small dropdown that reads the chosen template's name; approved
+    // is the normal case, so there's no pill for it.
     expect(
-      screen.getByRole("combobox", {
-        name: "Change the template for Order confirmed"
-      })
-    ).toBeTruthy();
+      screen.getByRole("combobox", { name: "Template for Order confirmed" })
+        .textContent
+    ).toBe("Store order confirmed");
+    expect(screen.queryByText("Approved by WhatsApp")).toBe(null);
     // The others have no template yet.
     expect(
       screen.getAllByText("Choose a template to see what customers will read.")
     ).toHaveLength(4);
     expect(
       screen.getByRole("combobox", {
-        name: "Choose the template for Cash on delivery check"
-      })
-    ).toBeTruthy();
+        name: "Template for Cash on delivery check"
+      }).textContent
+    ).toBe("Choose template");
 
     expect(screen.getByText("Send when an order is marked")).toBeTruthy();
     expect(screen.getByText("Message for other order statuses")).toBeTruthy();
@@ -460,7 +459,9 @@ describe("Store screens", () => {
     });
     renderStore(connection("connected"), { tab: "messages" });
     // Wait for the templates, so the dialog knows which are set up.
-    await screen.findByText("Approved by WhatsApp");
+    await screen.findByText(
+      "Hi Emma, thanks for order #1042 at Emma's Shop. Total ₹499.00."
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Ready-made templates" })
     );
