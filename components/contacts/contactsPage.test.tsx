@@ -213,6 +213,8 @@ describe("the Contacts page", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("meter")).toBeNull();
     expect(screen.queryByRole("button", { name: "Make room" })).toBeNull();
+    // Nobody on the list stopped offers: no extra line.
+    expect(screen.queryByText(/updates only, not offers/)).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Search contacts"), {
       target: { value: "Emma Brown" }
@@ -226,6 +228,21 @@ describe("the Contacts page", () => {
     expect((await screen.findAllByText("Emma Brown")).length).toBeGreaterThan(
       0
     );
+  });
+
+  it("says how many on the sending list get updates only", async () => {
+    const reply = listReply([person("1", { firstName: "Emma" })]);
+    api.getAllSubscribers.mockResolvedValue({
+      ...reply,
+      data: {
+        ...reply.data,
+        summary: { ...reply.data.summary, broadcastEligibleOffersStopped: 12 }
+      }
+    });
+    renderPage();
+    expect(
+      await screen.findByText("12 of them get updates only, not offers.")
+    ).toBeTruthy();
   });
 
   it("forgets ticked contacts when the search changes", async () => {

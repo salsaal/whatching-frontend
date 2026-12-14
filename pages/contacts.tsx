@@ -706,6 +706,7 @@ function ContactsPageContent() {
                 limit={contactLimit}
                 canManage={canManageContacts}
                 onMakeRoom={() => setIsMakeRoomOpen(true)}
+                offersStopped={summary?.broadcastEligibleOffersStopped ?? 0}
                 onShowSetAside={
                   tab === "auto" ? () => setTab("excluded") : undefined
                 }

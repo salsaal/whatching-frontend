@@ -75,13 +75,16 @@ export function SendingListLine({
   limit,
   canManage,
   onMakeRoom,
-  onShowSetAside
+  onShowSetAside,
+  offersStopped = 0
 }: {
   limit: ContactLimit;
   canManage: boolean;
   onMakeRoom: () => void;
   /** Unset while the set-aside contacts are showing. */
   onShowSetAside?: () => void;
+  /** On the list but stopped offers: they still get updates. */
+  offersStopped?: number;
 }) {
   const tone = sendingListTone(limit);
   const share =
@@ -119,6 +122,13 @@ export function SendingListLine({
           </>
         )}
       </p>
+      {offersStopped > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {offersStopped === 1
+            ? "1 of them gets updates only, not offers."
+            : `${formatCount(offersStopped)} of them get updates only, not offers.`}
+        </p>
+      )}
       {tone && tone !== "ok" && (
         <div
           className="h-1 max-w-xs overflow-hidden rounded-full bg-muted"

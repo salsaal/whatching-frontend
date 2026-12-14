@@ -164,6 +164,8 @@ export interface SubscribersResponse {
       both: number;
       /** On the broadcast list: the contacts broadcasts and drips go to. */
       broadcastEligible?: number;
+      /** On the broadcast list with offers stopped: updates only. */
+      broadcastEligibleOffersStopped?: number;
       retainedOnly?: number;
     };
   };
