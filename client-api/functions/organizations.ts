@@ -54,7 +54,8 @@ import {
   MyMembershipResponse,
   WhatsAppPhoneNumberResponse,
   WhatsAppPhoneNumbersResponse,
-  WhatsAppOutboundReadinessResponse
+  WhatsAppOutboundReadinessResponse,
+  PlanChangePreviewResponse
 } from "../types/organizations.type";
 
 export const getMyOrganizations = async (): Promise<OrganizationsResponse> => {
@@ -449,6 +450,17 @@ export const changeSubscriptionPlan = async (payload: {
   const res = await api.post<ChangePlanResponse>(
     ORGANIZATION_ENDPOINTS.BILLING_CHANGE_PLAN,
     payload
+  );
+  return res.data;
+};
+
+// What a plan change costs before it's approved (owners).
+export const previewPlanChange = async (
+  tier: "basic" | "pro"
+): Promise<PlanChangePreviewResponse> => {
+  const res = await api.get<PlanChangePreviewResponse>(
+    ORGANIZATION_ENDPOINTS.BILLING_CHANGE_PLAN_PREVIEW,
+    { params: { tier } }
   );
   return res.data;
 };

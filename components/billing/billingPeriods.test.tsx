@@ -23,7 +23,8 @@ const api = vi.hoisted(() => ({
   purchaseSubscription: vi.fn(),
   changeSubscriptionPlan: vi.fn(),
   getBillingSummary: vi.fn(),
-  syncBillingSubscription: vi.fn()
+  syncBillingSubscription: vi.fn(),
+  previewPlanChange: vi.fn()
 }));
 const razorpay = vi.hoisted(() => ({
   options: [] as Array<Record<string, unknown>>
@@ -80,6 +81,7 @@ vi.mock("@/client-api/functions/organizations", () => ({
   changeSubscriptionPlan: api.changeSubscriptionPlan,
   getBillingSummary: api.getBillingSummary,
   syncBillingSubscription: api.syncBillingSubscription,
+  previewPlanChange: api.previewPlanChange,
   getTeam: vi.fn(async () => ({ data: { team: [] } })),
   startFreeTrial: vi.fn()
 }));
@@ -210,6 +212,7 @@ beforeEach(() => {
   api.changeSubscriptionPlan.mockReset();
   api.getBillingSummary.mockReset();
   api.syncBillingSubscription.mockReset();
+  api.previewPlanChange.mockReset();
   setOrganization();
 });
 afterEach(() => cleanup());
@@ -511,6 +514,51 @@ describe("Checkout", () => {
       period: "quarterly"
     });
     expect(razorpay.options).toHaveLength(0);
+  });
+});
+
+describe("upgrading from Basic to Pro (K)", () => {
+  it("shows today's amount from the server before approving", async () => {
+    billing.plans = monthlyOnly;
+    api.previewPlanChange.mockResolvedValue({
+      status: "success",
+      data: {
+        kind: "upgrade",
+        period: "monthly",
+        todayAmountPaise: 70800,
+        todayAmountText: "₹708",
+        renewalAt: "2027-01-05T10:00:00Z",
+        renewalAmountPaise: 471882,
+        renewalAmountText: "₹4,718.82"
+      }
+    });
+    router.query = { tier: "pro" };
+    renderPage(<CheckoutPage />);
+    expect(await screen.findByText(/^You pay ₹708 now for the/)).toBeTruthy();
+    expect(api.previewPlanChange).toHaveBeenCalledWith("pro");
+    expect(screen.getByText("₹708")).toBeTruthy();
+    expect(screen.getByText("₹4,718.82 a month")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Upgrade and pay ₹708" })
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "With an Indian card, you'll approve a new autopay for Pro as you pay."
+      )
+    ).toBeTruthy();
+  });
+
+  it("falls back to the old words when the preview fails", async () => {
+    billing.plans = monthlyOnly;
+    api.previewPlanChange.mockRejectedValue(new Error("down"));
+    router.query = { tier: "pro" };
+    renderPage(<CheckoutPage />);
+    expect(
+      await screen.findByText(
+        "The difference for the rest of this billing month."
+      )
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Upgrade to Pro" })).toBeTruthy();
   });
 });
 

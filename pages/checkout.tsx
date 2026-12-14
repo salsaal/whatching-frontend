@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import {
   changeSubscriptionPlan,
   getTeam,
+  previewPlanChange,
   purchaseSubscription,
   startFreeTrial
 } from "@/client-api/functions/organizations";
@@ -70,6 +71,7 @@ import {
   YEARLY_BY_CARD
 } from "@/lib/billingPeriods";
 import { downgradeContactsNote } from "@/lib/contactLimit";
+import { describeUpgradePrice } from "@/lib/planChangePreview";
 import { getPlanStatus } from "@/lib/planStatus";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
 import { isShopifyLinked } from "@/lib/shopifyBilling";
@@ -272,6 +274,18 @@ export default function CheckoutPage() {
           "Basic"
         )
       : "";
+
+  // What the upgrade costs today and after, before it's approved (K).
+  const upgradePreview = useQuery({
+    queryKey: ["plan-change-preview", activeOrganization?._id, paidPlan?.id],
+    queryFn: () => previewPlanChange(paidPlan?.id as PaidPlanTier),
+    enabled: Boolean(
+      activeOrganization?._id && isOwner && isUpgrade && !isGranted
+    ),
+    refetchOnMount: "always",
+    meta: { showToast: false }
+  });
+  const upgradePrice = describeUpgradePrice(upgradePreview.data?.data);
 
   // The invoice details are saved on their own (one line, or the form when
   // they're missing); paying waits for them.
@@ -644,11 +658,19 @@ export default function CheckoutPage() {
           ? [
               {
                 label: "Today",
-                value: `The difference for ${restOfPeriod}.`
+                value: upgradePrice
+                  ? upgradePrice.todayText || "Nothing extra"
+                  : upgradePreview.isLoading
+                    ? "Working it out…"
+                    : `The difference for ${restOfPeriod}.`
               },
               {
-                label: `From ${nextRenewal || "your next renewal"}`,
-                value: recurring,
+                label: `From ${
+                  upgradePrice?.renewalAt
+                    ? formatDate(upgradePrice.renewalAt)
+                    : nextRenewal || "your next renewal"
+                }`,
+                value: upgradePrice?.renewalText || recurring,
                 hint: gstHint
               }
             ]
@@ -693,7 +715,9 @@ export default function CheckoutPage() {
         : isPeriodChange || isDowngrade
           ? "Continue to approve"
           : isUpgrade
-            ? `Upgrade to ${paidPlan.name}`
+            ? upgradePrice?.todayText
+              ? `Upgrade and pay ${upgradePrice.todayText}`
+              : `Upgrade to ${paidPlan.name}`
             : isTrialSubscribe
               ? `Set up ${paidPlan.name}`
               : monthlyTotal
@@ -760,15 +784,24 @@ export default function CheckoutPage() {
               ))}
             </dl>
           )}
+          {isUpgrade && upgradePrice && (
+            <p className="mt-3 border-t pt-3 text-sm">
+              {upgradePrice.sentence}
+            </p>
+          )}
           {isUpgrade && period === "yearly" ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              You&apos;ll approve Pro with your card and see today&apos;s amount
-              before you pay.
+              {upgradePrice
+                ? "You'll approve Pro with your card when you pay."
+                : "You'll approve Pro with your card and see today's amount before you pay."}
             </p>
           ) : isUpgrade ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              You&apos;ll approve a new autopay for Pro and see today&apos;s
-              amount before you pay.
+              {!upgradePrice
+                ? "You'll approve a new autopay for Pro and see today's amount before you pay."
+                : upgradePrice.todayText
+                  ? "With an Indian card, you'll approve a new autopay for Pro as you pay."
+                  : "With an Indian card, you'll approve a new autopay for Pro (a refundable ₹5)."}
             </p>
           ) : null}
           {period === "yearly" && !isTrialAction && (

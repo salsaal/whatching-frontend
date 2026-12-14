@@ -593,6 +593,29 @@ export interface UpcomingPayment {
  * GET /billing/summary: only what Whatching charges, only future dates.
  * A scheduled downgrade or an approved upgrade already shows the new price.
  */
+/**
+ * What a plan change costs (GET /billing/change-plan/preview, owners). For an
+ * upgrade, today's amount is the difference for the days left, worked out
+ * the way Razorpay charges it. "new_plan": no subscription yet (or a trial).
+ */
+export interface PlanChangePreview {
+  kind: "upgrade" | "downgrade" | "same_plan" | "new_plan";
+  period?: "monthly" | "quarterly" | "yearly";
+  todayAmountPaise: number | null;
+  todayAmountText?: string | null;
+  renewalAt?: string | null;
+  renewalAmountPaise?: number | null;
+  renewalAmountText?: string | null;
+  /** Downgrade: when the new plan starts. */
+  startsAt?: string | null;
+  message?: string;
+}
+
+export interface PlanChangePreviewResponse {
+  status: string;
+  data: PlanChangePreview;
+}
+
 export interface BillingSummaryResponse {
   status: string;
   data: {

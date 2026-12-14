@@ -78,6 +78,7 @@ export const ORGANIZATION_ENDPOINTS = {
   BILLING_TRIAL_AVAILABILITY: `${ORGANIZATIONS_BASE}/billing/trial-availability`,
   BILLING_SUBSCRIBE: `${ORGANIZATIONS_BASE}/billing/subscribe`,
   BILLING_CHANGE_PLAN: `${ORGANIZATIONS_BASE}/billing/change-plan`,
+  BILLING_CHANGE_PLAN_PREVIEW: `${ORGANIZATIONS_BASE}/billing/change-plan/preview`,
   BILLING_PROFILE: `${ORGANIZATIONS_BASE}/billing/profile`,
   BILLING_SYNC: `${ORGANIZATIONS_BASE}/billing/sync`,
   BILLING_HISTORY: `${ORGANIZATIONS_BASE}/billing/history`,
