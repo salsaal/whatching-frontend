@@ -11,6 +11,7 @@ import {
   Trash2,
   UserRound,
   UsersRound,
+  Webhook,
   Zap
 } from "lucide-react";
 import Link from "next/link";
@@ -84,6 +85,15 @@ const settingsLinks: Array<{
     title: "API keys",
     description: "Send messages and login codes from your website or app.",
     icon: KeyRound,
+    ownerOnly: false,
+    ownerOrAdminOnly: true
+  },
+  {
+    href: "/settings/webhooks",
+    title: "Webhooks",
+    description:
+      "Tell your own server when messages, contacts or forms come in.",
+    icon: Webhook,
     ownerOnly: false,
     ownerOrAdminOnly: true
   },

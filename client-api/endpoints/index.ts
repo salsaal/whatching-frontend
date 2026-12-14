@@ -409,3 +409,14 @@ export const API_KEY_ENDPOINTS = {
   DELETE: (keyId: string) => `${ORGANIZATIONS_BASE}/api-keys/${keyId}`,
   LOGIN_CODE_TEMPLATE: `${ORGANIZATIONS_BASE}/api-keys/login-code-template`
 };
+
+/** Settings → Webhooks (owner/admin): events sent to the business's server. */
+export const DEVELOPER_WEBHOOK_ENDPOINTS = {
+  LIST: `${ORGANIZATIONS_BASE}/developer-webhooks`,
+  ONE: (id: string) => `${ORGANIZATIONS_BASE}/developer-webhooks/${id}`,
+  ROTATE_SECRET: (id: string) =>
+    `${ORGANIZATIONS_BASE}/developer-webhooks/${id}/rotate-secret`,
+  TEST: (id: string) => `${ORGANIZATIONS_BASE}/developer-webhooks/${id}/test`,
+  DELIVERIES: (id: string) =>
+    `${ORGANIZATIONS_BASE}/developer-webhooks/${id}/deliveries`
+};
