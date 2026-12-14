@@ -7,9 +7,12 @@ import type {
 import {
   InboxListData,
   flattenConversationPages,
+  isGoneChatError,
+  isGoneChatSocketMessage,
   isStaleListError,
   nextConversationPage,
-  updateConversationRows
+  updateConversationRows,
+  withoutConversations
 } from "@/lib/inboxList";
 
 const chat = (id: string, unreadCount = 0) =>
@@ -90,5 +93,37 @@ describe("the inbox chat list", () => {
     // Nothing changed: the same data back, so nothing re-renders.
     expect(updateConversationRows(data, (row) => row)).toBe(data);
     expect(updateConversationRows(undefined, (row) => row)).toBeUndefined();
+  });
+});
+
+describe("withoutConversations", () => {
+  const page = (ids: string[]) => ({
+    data: { conversations: ids.map((_id) => ({ _id })) }
+  });
+
+  it("drops the gone chats from paged and one-page lists", () => {
+    const gone = new Set(["b"]);
+    expect(
+      withoutConversations(
+        { pages: [page(["a", "b"]), page(["c"])], pageParams: [{}, {}] },
+        gone
+      )
+    ).toEqual({ pages: [page(["a"]), page(["c"])], pageParams: [{}, {}] });
+    expect(withoutConversations(page(["a", "b"]), gone)).toEqual(page(["a"]));
+  });
+
+  it("leaves other answers alone", () => {
+    const other = { data: { summary: { unread: 2 } } };
+    expect(withoutConversations(other, new Set(["a"]))).toBe(other);
+    const untouched = page(["a"]);
+    expect(withoutConversations(untouched, new Set(["z"]))).toBe(untouched);
+  });
+
+  it("knows a gone chat from its errors", () => {
+    expect(isGoneChatError({ response: { status: 404 } })).toBe(true);
+    expect(isGoneChatError({ response: { status: 500 } })).toBe(false);
+    expect(
+      isGoneChatSocketMessage("Conversation not found or inaccessible.")
+    ).toBe(true);
   });
 });

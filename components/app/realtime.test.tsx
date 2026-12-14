@@ -113,6 +113,47 @@ describe("live unread badge", () => {
     expect(screen.getByTestId("badge").textContent).toBe("1");
   });
 
+  it("drops chats closed on the server from the badge and cached lists", async () => {
+    getConversations.mockResolvedValue({
+      pagination: { total: 2 },
+      data: {
+        summary: { unread: 2 },
+        conversations: [{ _id: "c1" }, { _id: "c2" }]
+      }
+    });
+    const client = new QueryClient();
+    // Overview's inbox list, one page.
+    client.setQueryData(["conversations", "org-1", { unreadOnly: true }], {
+      data: { conversations: [{ _id: "c1" }, { _id: "c2" }] }
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <RealtimeProvider>
+          <Badge />
+        </RealtimeProvider>
+      </QueryClientProvider>
+    );
+    act(() => handlers.connect());
+    await waitFor(() =>
+      expect(screen.getByTestId("badge").textContent).toBe("2")
+    );
+
+    act(() =>
+      handlers["conversation.removed"]({
+        conversationIds: ["c1"],
+        reason: "contact_deleted"
+      })
+    );
+    expect(screen.getByTestId("badge").textContent).toBe("1");
+    expect(
+      client.getQueryData<{ data: { conversations: { _id: string }[] } }>([
+        "conversations",
+        "org-1",
+        { unreadOnly: true }
+      ])?.data.conversations
+    ).toEqual([{ _id: "c2" }]);
+  });
+
   it("loads again after a reconnect, when events may have been missed", async () => {
     getConversations.mockResolvedValue({
       pagination: { total: 1 },

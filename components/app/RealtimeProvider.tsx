@@ -5,11 +5,13 @@ import {
   useEffect,
   useState
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { io, Socket } from "socket.io-client";
 
 import { getConversations } from "@/client-api/functions/chat";
 import { Conversation } from "@/client-api/types/chat.type";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { withoutConversations } from "@/lib/inboxList";
 import { useAuthStore } from "@/stores/authStore";
 import { useInboxUnreadStore } from "@/stores/inboxUnreadStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -37,6 +39,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { can } = useCurrentMembership();
   const canViewChats = can("conversations:view");
   const [socket, setSocket] = useState<Socket | null>(null);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const authToken =
@@ -96,6 +99,22 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }
     });
 
+    // Chats closed on the server (their contact was deleted): out of the
+    // badge and every cached list (inbox, Overview) at once, then the
+    // counts again from the server. The inbox closes an open one itself.
+    next.on(
+      "conversation.removed",
+      (payload: { conversationIds?: string[] }) => {
+        const ids = new Set((payload.conversationIds || []).filter(Boolean));
+        if (!ids.size) return;
+        ids.forEach((id) => useInboxUnreadStore.getState().markRead(orgId, id));
+        queryClient.setQueriesData({ queryKey: ["conversations"] }, (data) =>
+          withoutConversations(data, ids)
+        );
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      }
+    );
+
     setSocket(next);
     return () => {
       active = false;
@@ -103,7 +122,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       useInboxUnreadStore.getState().clear();
       next.disconnect();
     };
-  }, [canViewChats, orgId, token]);
+  }, [canViewChats, orgId, queryClient, token]);
 
   return (
     <RealtimeContext.Provider value={socket}>

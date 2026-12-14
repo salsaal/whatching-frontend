@@ -157,10 +157,14 @@ import {
   INBOX_LIST_REFRESH_MS,
   ConversationPageParam,
   InboxListData,
+  REMOVED_CHAT_TEXT,
+  isGoneChatError,
+  isGoneChatSocketMessage,
   isStaleListError,
   flattenConversationPages,
   nextConversationPage,
-  updateConversationRows
+  updateConversationRows,
+  withoutConversations
 } from "@/lib/inboxList";
 import {
   MessageMediaPreview,
@@ -459,6 +463,39 @@ function ConversationsPageContent() {
     setIsSelectionDeliberate(false);
   }, [filterKey]);
 
+  // Chats closed on the server (their contact was deleted), from the live
+  // event or found missing on opening: out of every list and the badge,
+  // and an open one closes with a quiet note instead of red errors.
+  const closeGoneChats = useCallback(
+    (conversationIds: string[]) => {
+      const orgId = activeOrganization?._id;
+      const ids = new Set(conversationIds.filter(Boolean));
+      if (!orgId || !ids.size) return;
+      // Out of the lists first, so the next chat that opens on its own
+      // isn't the gone one again.
+      queryClient.setQueriesData({ queryKey: ["conversations"] }, (data) =>
+        withoutConversations(data, ids)
+      );
+      ids.forEach((id) => {
+        useInboxUnreadStore.getState().markRead(orgId, id);
+        queryClient.removeQueries({
+          queryKey: ["conversation-messages", orgId, id]
+        });
+        queryClient.removeQueries({
+          queryKey: ["conversation-context", orgId, id]
+        });
+      });
+      if (ids.has(selectedIdRef.current)) {
+        selectedIdRef.current = "";
+        setSelectedId("");
+        setIsSelectionDeliberate(false);
+        toast(REMOVED_CHAT_TEXT);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    [activeOrganization?._id, queryClient]
+  );
+
   // A later page's cursor the server no longer accepts ("This list is out
   // of date"): start the list again from the top, once per error.
   const resetErrorAtRef = useRef(0);
@@ -610,6 +647,7 @@ function ConversationsPageContent() {
     data: messagesData,
     isLoading: isMessagesLoading,
     isError: isMessagesError,
+    error: messagesError,
     isFetchingNextPage: isFetchingOlderMessages,
     hasNextPage: hasOlderMessages,
     fetchNextPage: fetchOlderMessages
@@ -631,6 +669,14 @@ function ConversationsPageContent() {
     staleTime: Infinity
   });
 
+  // A chat that's gone by the time it opens (its contact was deleted on
+  // another device, or the live event was missed).
+  useEffect(() => {
+    if (selectedId && isMessagesError && isGoneChatError(messagesError)) {
+      closeGoneChats([selectedId]);
+    }
+  }, [closeGoneChats, isMessagesError, messagesError, selectedId]);
+
   // The newest messages again, merged into the chat as loaded: one request,
   // and only changed messages redraw. A cached chat shows at once.
   const refreshLatestMessages = useCallback(
@@ -650,11 +696,13 @@ function ConversationsPageContent() {
         );
         if (merged) queryClient.setQueryData<ThreadData>(key, merged);
         else await queryClient.invalidateQueries({ queryKey: key });
-      } catch {
-        // The next update tries again.
+      } catch (error) {
+        // Gone (its contact was deleted): close it. Otherwise the next
+        // update tries again.
+        if (isGoneChatError(error)) closeGoneChats([conversationId]);
       }
     },
-    [queryClient]
+    [closeGoneChats, queryClient]
   );
 
   const invalidateConversations = async () => {
@@ -844,8 +892,16 @@ function ConversationsPageContent() {
     };
 
     const handleSocketError = (payload: { message?: string }) => {
+      // Opening a chat the server already closed: it's gone, not an error.
+      if (isGoneChatSocketMessage(payload.message)) {
+        if (selectedIdRef.current) closeGoneChats([selectedIdRef.current]);
+        return;
+      }
       if (payload.message) toast.error(payload.message);
     };
+    const handleConversationRemoved = (payload: {
+      conversationIds?: string[];
+    }) => closeGoneChats(payload.conversationIds || []);
 
     // The connection is shared with the rest of the app, so on the way out
     // only this page's listeners (and its open chat) are removed.
@@ -864,7 +920,8 @@ function ConversationsPageContent() {
       ["conversation.bot_resumed", refreshConversation({ context: true })],
       ["message.created", handleMessageCreated],
       ["message.updated", handleMessageUpdated],
-      ["socket.error", handleSocketError]
+      ["socket.error", handleSocketError],
+      ["conversation.removed", handleConversationRemoved]
     ];
     handlers.forEach(([event, handler]) => socket.on(event, handler));
 
@@ -883,6 +940,7 @@ function ConversationsPageContent() {
     };
   }, [
     activeOrganization?._id,
+    closeGoneChats,
     queryClient,
     refreshLatestMessages,
     sharedSocket,
@@ -1823,7 +1881,9 @@ function ConversationsPageContent() {
                   reactions={reactions}
                   replyContextCache={replyContextCacheRef.current}
                   isMessagesLoading={isMessagesLoading}
-                  isMessagesError={isMessagesError}
+                  isMessagesError={
+                    isMessagesError && !isGoneChatError(messagesError)
+                  }
                   isFetchingOlderMessages={isFetchingOlderMessages}
                   hasOlderMessages={Boolean(hasOlderMessages)}
                   chatIsAppNumber={chatIsAppNumber}

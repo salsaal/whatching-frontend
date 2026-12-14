@@ -82,3 +82,39 @@ export const updateConversationRows = (
   });
   return changed ? { ...data, pages } : data;
 };
+
+/** The "conversation.removed" live event's reason, in plain words. */
+export const REMOVED_CHAT_TEXT =
+  "This chat was closed because its contact was deleted.";
+
+/**
+ * Any cached conversations answer (the inbox's paged list or Overview's
+ * one-page lists) without these chats. Anything else is left as it is.
+ */
+export const withoutConversations = (data: unknown, ids: Set<string>) => {
+  if (!data || typeof data !== "object" || !ids.size) return data;
+  const dropFromPage = (page: ConversationListResponse) => {
+    const rows = page?.data?.conversations;
+    if (!Array.isArray(rows)) return page;
+    const kept = rows.filter((row) => !ids.has(row._id));
+    return kept.length === rows.length
+      ? page
+      : { ...page, data: { ...page.data, conversations: kept } };
+  };
+  if (Array.isArray((data as InboxListData).pages)) {
+    const paged = data as InboxListData;
+    const pages = paged.pages.map(dropFromPage);
+    return pages.every((page, index) => page === paged.pages[index])
+      ? data
+      : { ...paged, pages };
+  }
+  return dropFromPage(data as ConversationListResponse);
+};
+
+/** "Not found" from the messages request: the chat is gone. */
+export const isGoneChatError = (error: unknown) =>
+  (error as { response?: { status?: number } })?.response?.status === 404;
+
+/** The live connection's "Conversation not found or inaccessible." */
+export const isGoneChatSocketMessage = (message?: string) =>
+  /not found/i.test(message || "");
