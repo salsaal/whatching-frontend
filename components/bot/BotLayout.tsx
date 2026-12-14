@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
 export type BotTab = "settings" | "flows" | "ai";
 
 const tabs: Array<{ value: BotTab; label: string; href: string }> = [
-  { value: "settings", label: "Settings", href: "/bot/settings" },
   { value: "flows", label: "Flows", href: "/bot/flows" },
-  { value: "ai", label: "AI Assistant", href: "/bot/ai" }
+  { value: "ai", label: "AI Assistant", href: "/bot/ai" },
+  { value: "settings", label: "Settings", href: "/bot/settings" }
 ];
 
 // Shell for every /bot tab. Each tab is a real link with its own URL, so

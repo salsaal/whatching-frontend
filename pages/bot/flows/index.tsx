@@ -52,6 +52,7 @@ import { CardGridLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
 import { useBotSettings } from "@/hooks/useBotSettings";
 import { StartSteps, getStartSteps } from "@/components/bot/StartSteps";
+import { BotSwitchCard } from "@/components/bot/BotSwitches";
 import { isPublishedCanvas, useLiveFlows } from "@/hooks/useLiveFlows";
 import { NewFlowDialog } from "@/components/flows/NewFlowDialog";
 import { flowDisplayName, getListFlowPill } from "@/lib/flowBuilder";
@@ -190,6 +191,8 @@ function FlowsPageContent() {
   return (
     <>
       <div className="space-y-6">
+        <BotSwitchCard />
+
         <section className="rounded-lg bg-white p-5 shadow-xs">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <p className="text-sm text-muted-foreground">

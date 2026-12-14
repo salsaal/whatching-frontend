@@ -22,7 +22,7 @@ import {
   normalizeKeyword,
   toExtraKeywords
 } from "@/components/bot/KeywordsSection";
-import { MasterSwitchCard } from "@/components/bot/MasterSwitchCard";
+import { AiRepliesCard, BotSwitchCard } from "@/components/bot/BotSwitches";
 import { SimpleCard, SimpleRow } from "@/components/bot/SimpleRows";
 import {
   SpamProtectionPresets,
@@ -138,16 +138,8 @@ function BotSettingsTab() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <MasterSwitchCard
-        title="WhatsApp bot"
-        isOn={isBotOn}
-        onText="On. It replies to new messages."
-        offText="Off. Every message goes to your team."
-        confirmTitle="Turn off the bot?"
-        confirmDescription="Flows, AI replies and spam protection stop until you turn it back on. Stop words keep working."
-        disabled={controlsDisabled}
-        onChange={(next) => updateSettings({ isBotEnabled: next })}
-      />
+      <BotSwitchCard />
+      <AiRepliesCard />
 
       {!planAllowed && (
         <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">

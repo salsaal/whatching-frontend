@@ -37,8 +37,8 @@ const nextConfig: NextConfig = {
     .filter(Boolean),
   async redirects() {
     return [
-      // /bot has no page of its own; Settings is the default tab.
-      { source: "/bot", destination: "/bot/settings", permanent: false },
+      // /bot has no page of its own; Flows is the first tab.
+      { source: "/bot", destination: "/bot/flows", permanent: false },
       // Knowledge was merged into the AI tab.
       {
         source: "/bot/knowledge",
