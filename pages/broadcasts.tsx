@@ -143,8 +143,11 @@ function BroadcastsPageContent() {
   }, [searchInput]);
 
   // ---------- outbound readiness (unchanged rules) ----------
-  const paymentMethodUrl =
-    activeOrganization?.messagingBilling?.paymentSetupUrl || null;
+  // Meta's own page for message charges: only once a number is connected,
+  // so a new customer doesn't read it as paying before anything works.
+  const paymentMethodUrl = numbers.some(isUsableWhatsAppNumber)
+    ? activeOrganization?.messagingBilling?.paymentSetupUrl || null
+    : null;
   const senderRecordId = effectiveNumber?._id || effectiveNumber?.id || "";
   const {
     data: readinessData,
@@ -444,7 +447,21 @@ function BroadcastsPageContent() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {paymentMethodUrl ? (
-              <Button variant="outline" className="whitespace-nowrap" asChild>
+              <Button
+                variant="outline"
+                className="whitespace-nowrap"
+                tooltip={
+                  readiness?.status === "ready"
+                    ? undefined
+                    : "Meta charges for messages separately from your Whatching plan."
+                }
+                aria-label={
+                  readiness?.status === "ready"
+                    ? undefined
+                    : "Add a card in Meta for message charges"
+                }
+                asChild
+              >
                 <a
                   href={paymentMethodUrl}
                   target="_blank"
@@ -458,7 +475,7 @@ function BroadcastsPageContent() {
                   ) : (
                     <>
                       <CreditCard className="size-4" />
-                      Add payment method
+                      Add a card in Meta
                     </>
                   )}
                 </a>

@@ -39,6 +39,9 @@ const nextConfig: NextConfig = {
     return [
       // /bot has no page of its own; Flows is the first tab.
       { source: "/bot", destination: "/bot/flows", permanent: false },
+      // People type these, and the website may link them.
+      { source: "/signup", destination: "/auth/signup", permanent: false },
+      { source: "/register", destination: "/auth/signup", permanent: false },
       // Knowledge was merged into the AI tab.
       {
         source: "/bot/knowledge",

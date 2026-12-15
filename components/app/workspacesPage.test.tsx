@@ -125,6 +125,28 @@ describe("the Workspaces page", () => {
     expect(useOrganizationStore.getState().activeOrganization?._id).toBe("new");
   });
 
+  it("asks a new customer for their business name, then connects a number", async () => {
+    workspaces.list = [];
+    setupOrganization.mockResolvedValue({
+      status: "success",
+      data: {
+        organization: workspace({ _id: "first", name: "Emma's Linen House" })
+      }
+    });
+    renderPage();
+    const field = await screen.findByLabelText("Business name");
+    expect(screen.getByText("What's your business called?")).toBeTruthy();
+    expect(screen.queryByText("Workspaces")).toBeNull();
+    fireEvent.change(field, { target: { value: "Emma's Linen House" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith("/overview?connectMeta=1")
+    );
+    expect(setupOrganization).toHaveBeenCalledWith({
+      name: "Emma's Linen House"
+    });
+  });
+
   it("keeps the sort chosen last time in this browser", async () => {
     window.localStorage.setItem("whatching:workspaces-sort", "name");
     workspaces.list = ["Delta", "Alpha", "Charlie", "Bravo"].map((name) =>

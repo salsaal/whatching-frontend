@@ -122,6 +122,7 @@ import {
 } from "@/components/ui/select";
 import { useWhatsAppNumberContext } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { useFreeTrialOffer } from "@/hooks/useFreeTrialOffer";
 import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import AppLayout from "@/layouts/AppLayout";
 import {
@@ -143,6 +144,12 @@ import { SET_ASIDE_EXPLAINER } from "@/lib/contactLimit";
 import { formatCount } from "@/lib/displayFormat";
 import { describePermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import {
+  FREE_TRIAL_BUTTON,
+  FREE_TRIAL_HREF,
+  FREE_TRIAL_TEXT,
+  neverHadPlan
+} from "@/lib/freeTrial";
 import { hasWorkspacePlan } from "@/lib/workspaces";
 import { useAuthStore } from "@/stores/authStore";
 import { useAudienceHandoffStore } from "@/stores/audienceHandoffStore";
@@ -152,8 +159,9 @@ type Channel = "all" | "whatsapp" | "instagram";
 type BroadcastFilter = "all" | "eligible" | "retained_only";
 
 const PAGE_SIZE = 50;
-const NO_PLAN_TEXT =
-  "Choose a plan to add contacts. Your saved contacts and chats are safe.";
+const NO_PLAN_TEXT = "Choose a plan to add contacts.";
+// Only for a workspace that had a plan before.
+const SAFE_TEXT = "Your saved contacts and chats are safe.";
 const DELETE_NOTE =
   "Their chats go too. They're removed for good after 30 days.";
 
@@ -199,6 +207,20 @@ function ContactsPageContent() {
   const canManageTags = can("tags:manage");
   const planPrompt = usePlanPrompt();
   const hasPlan = organization ? hasWorkspacePlan(organization) : true;
+  const { offerTrial } = useFreeTrialOffer();
+  // The same reading as the top banner: while WhatsApp isn't connected,
+  // that banner says so and this page's plan box waits (one at a time).
+  const integration = useOrganizationStore((state) => state.integration);
+  const whatsappStatus =
+    (can("integrations:view") ? integration?.state : undefined) ||
+    organization?.metaConfig?.status ||
+    "pending";
+  const showPlanBox = !hasPlan && whatsappStatus === "ready";
+  const noPlanText = offerTrial
+    ? FREE_TRIAL_TEXT
+    : neverHadPlan(organization)
+      ? NO_PLAN_TEXT
+      : `${NO_PLAN_TEXT} ${SAFE_TEXT}`;
   const { numbers } = useWhatsAppNumberContext();
   const hasAppNumber = numbers.some((number) => number.coexistenceEnabled);
   // The app-contacts note: an × hides it for good, per person and device.
@@ -680,7 +702,9 @@ function ContactsPageContent() {
       reason={
         hasPlan
           ? lockedReason("contacts:manage")
-          : "Choose a plan to add contacts"
+          : offerTrial
+            ? "Start your free trial to add contacts"
+            : "Choose a plan to add contacts"
       }
     >
       <Plus className="size-4" />
@@ -758,13 +782,23 @@ function ContactsPageContent() {
           </div>
         </section>
 
-        {!hasPlan && (
+        {showPlanBox && (
           <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-            <p>{NO_PLAN_TEXT}</p>
-            {isOwner && (
-              <Button size="sm" className="shrink-0" onClick={planPrompt.open}>
-                {planPrompt.label("Choose a plan")}
+            <p>{noPlanText}</p>
+            {offerTrial ? (
+              <Button asChild size="sm" className="shrink-0">
+                <Link href={FREE_TRIAL_HREF}>{FREE_TRIAL_BUTTON}</Link>
               </Button>
+            ) : (
+              isOwner && (
+                <Button
+                  size="sm"
+                  className="shrink-0"
+                  onClick={planPrompt.open}
+                >
+                  {planPrompt.label("Choose a plan")}
+                </Button>
+              )
             )}
           </div>
         )}

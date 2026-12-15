@@ -127,8 +127,18 @@ export default function CheckoutPage() {
     (state) => state.upsertOrganization
   );
   const { isOwner, isLoading: isMembershipLoading } = useCurrentMembership();
-  const { hasUsedTrial } = useHasUsedFreeTrial();
+  const { hasUsedTrial, isLoading: isTrialCheckLoading } =
+    useHasUsedFreeTrial();
   const trialAvailability = useTrialAvailability();
+  // Trial or paid is only known once the workspace, the membership and both
+  // trial checks are in; until then a skeleton, so a new owner never sees
+  // the paid version (invoice details) flash before "Try Pro free".
+  const isDecidingTrial =
+    !router.isReady ||
+    !activeOrganization ||
+    isMembershipLoading ||
+    isTrialCheckLoading ||
+    trialAvailability.isLoading;
   const billingPlans = useBillingPlans();
   const plan = useMemo(() => getPlanByTier(router.query.tier), [router.query]);
   const paidPlan =
@@ -588,6 +598,23 @@ export default function CheckoutPage() {
               </a>
             </Button>
           )}
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (isDecidingTrial) {
+    return (
+      <AppLayout>
+        <div
+          className="mx-auto max-w-xl space-y-4"
+          aria-busy="true"
+          aria-label="Loading checkout"
+        >
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-8 w-72" />
+          <Skeleton className="h-44 rounded-lg" />
+          <Skeleton className="h-10 w-40" />
         </div>
       </AppLayout>
     );

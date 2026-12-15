@@ -16,6 +16,7 @@ import type { BillingPlan } from "@/client-api/types/organizations.type";
 // ₹5; so does an autopay that starts later (subscribing during a trial).
 
 const router = vi.hoisted(() => ({
+  isReady: true,
   query: {} as Record<string, string>,
   push: vi.fn()
 }));

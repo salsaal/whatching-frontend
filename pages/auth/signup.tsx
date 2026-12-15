@@ -135,7 +135,7 @@ export default function SignupPage() {
                 <AuthInput
                   id="signup-first-name"
                   autoComplete="given-name"
-                  placeholder="Aisha"
+                  placeholder="Emma"
                   aria-invalid={Boolean(errors.firstName)}
                   {...register("firstName")}
                 />
@@ -154,7 +154,7 @@ export default function SignupPage() {
                 <AuthInput
                   id="signup-last-name"
                   autoComplete="family-name"
-                  placeholder="Khan"
+                  placeholder="Wilson"
                   {...register("lastName")}
                 />
               </AuthField>

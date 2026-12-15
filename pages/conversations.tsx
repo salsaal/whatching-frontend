@@ -32,6 +32,7 @@ import {
   useQueryClient
 } from "@tanstack/react-query";
 import { Socket } from "socket.io-client";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { toast } from "sonner";
 
@@ -386,7 +387,12 @@ function ConversationsPageContent() {
 
   // Each inbox action has its own grant; a view-only agent can read but not
   // reply, assign, change status, or delete. All false while loading.
-  const { can } = useCurrentMembership();
+  const { can, isOwner } = useCurrentMembership();
+  // As the top banner reads it, for the empty inbox's words.
+  const integration = useOrganizationStore((state) => state.integration);
+  const isWhatsAppConnected =
+    ((can("integrations:view") ? integration?.state : undefined) ||
+      activeOrganization?.metaConfig?.status) === "ready";
   const hasReplyAccess = can("conversations:reply");
   // Paused by a Whatching admin: replies and templates would only get a 403.
   const isPaused = useWorkspacePaused();
@@ -1562,6 +1568,21 @@ function ConversationsPageContent() {
                     >
                       <Send className="size-4" />
                       Send a template
+                    </Button>
+                  )}
+                </div>
+              ) : activeFilterCount === 0 && !search.trim() ? (
+                // No chats at all yet: say what brings them in.
+                <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
+                  <p className="font-medium text-foreground">No chats yet.</p>
+                  <p>
+                    {isWhatsAppConnected
+                      ? "New messages show up here."
+                      : "Connect WhatsApp to start getting messages."}
+                  </p>
+                  {!isWhatsAppConnected && isOwner && (
+                    <Button asChild size="sm">
+                      <Link href="/overview?connectMeta=1">Connect</Link>
                     </Button>
                   )}
                 </div>

@@ -29,6 +29,11 @@ import {
 import { AppBannerKind, pickAppBanner } from "@/lib/appBanner";
 import { contactLimitBanner, MAKE_ROOM_HREF } from "@/lib/contactLimit";
 import { addContactsLabel } from "@/lib/contactPacks";
+import {
+  FREE_TRIAL_BUTTON,
+  FREE_TRIAL_HREF,
+  FREE_TRIAL_TEXT
+} from "@/lib/freeTrial";
 import { getTrialEndingNotice, planMenuLabel } from "@/lib/planStatus";
 import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { toggleSidebar, useSidebarCollapsed } from "@/lib/sidebarState";
@@ -36,6 +41,8 @@ import { cn } from "@/lib/utils";
 import { isWorkspacePaused } from "@/lib/workspacePause";
 import { useContactPacksPicker } from "@/hooks/useContactPacks";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { useBillingPlans } from "@/hooks/useBillingPlans";
+import { useFreeTrialOffer } from "@/hooks/useFreeTrialOffer";
 import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import { useStore } from "@/hooks/useStore";
 import { useAuthStore } from "@/stores/authStore";
@@ -96,6 +103,8 @@ export default function AppLayout({
   const { can, isOwner } = useCurrentMembership();
   // The Plans page, or Shopify admin for a workspace Shopify bills.
   const planPrompt = usePlanPrompt();
+  // A new owner who hasn't had a trial is offered one instead.
+  const { offerTrial } = useFreeTrialOffer();
   const canViewIntegration = can("integrations:view");
   const { data: integrationData, isLoading: isIntegrationLoading } = useQuery({
     queryKey: ["integration-status", activeOrgId],
@@ -114,6 +123,14 @@ export default function AppLayout({
   const isReady = status === "ready";
   const currentPlan = activeOrganization?.planTier || "none";
   const isNoPlan = currentPlan === "none";
+  // Owners who'll likely open Plans soon (no plan, or on a trial): ask for
+  // the prices now, so the cards are there when they do (cached 10 min).
+  useBillingPlans({
+    enabled:
+      isOwner &&
+      !isShopifyLinked(activeOrganization) &&
+      (isNoPlan || activeOrganization?.subscriptionStatus === "trialing")
+  });
   const paymentState = getPaymentState(activeOrganization);
   const complimentaryNotice = getComplimentaryNotice(activeOrganization);
   // Shown on every page, the full-screen ones (inbox, flow editors) too.
@@ -340,8 +357,13 @@ export default function AppLayout({
     canceledWithAccess &&
     shouldShowCancelledPlanBanner &&
     !cancelBannerDismissed;
+  // Contacts has its own plan box (after the WhatsApp banner), so only
+  // one shows there.
   const showNoPlanBanner =
-    isNoPlan && paymentState !== "ended" && !planBannerDismissed;
+    isNoPlan &&
+    paymentState !== "ended" &&
+    !planBannerDismissed &&
+    router.pathname !== "/contacts";
   const freeEnding =
     complimentaryNotice?.kind === "ending" ? complimentaryNotice : null;
   const bannerKind = pickAppBanner({
@@ -545,16 +567,24 @@ export default function AppLayout({
         <p className="min-w-0 flex-1">
           {complimentaryNotice?.kind === "ended"
             ? "Your free month from the Whatching team has ended. Choose a plan to continue."
-            : "Choose a plan to unlock broadcasts, automation, analytics, and team features."}
+            : offerTrial
+              ? FREE_TRIAL_TEXT
+              : "Choose a plan to unlock broadcasts, automation, analytics, and team features."}
         </p>
-        <Button
-          type="button"
-          size="sm"
-          className="h-8 shrink-0"
-          onClick={planPrompt.open}
-        >
-          {planPrompt.label("View plans")}
-        </Button>
+        {offerTrial && complimentaryNotice?.kind !== "ended" ? (
+          <Button asChild size="sm" className="h-8 shrink-0">
+            <Link href={FREE_TRIAL_HREF}>{FREE_TRIAL_BUTTON}</Link>
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 shrink-0"
+            onClick={planPrompt.open}
+          >
+            {planPrompt.label("View plans")}
+          </Button>
+        )}
         <Button
           type="button"
           size="icon"

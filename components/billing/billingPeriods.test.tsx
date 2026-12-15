@@ -15,6 +15,7 @@ import type { BillingPlan } from "@/client-api/types/organizations.type";
 // Paying quarterly or yearly (Phase 3) on Plans and Checkout.
 
 const router = vi.hoisted(() => ({
+  isReady: true,
   query: {} as Record<string, string>,
   push: vi.fn()
 }));

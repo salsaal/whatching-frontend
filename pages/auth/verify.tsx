@@ -125,9 +125,9 @@ export default function VerifyPage() {
 
             <Button
               className="auth-submit h-12 w-full rounded-[var(--radius)] text-[15px]"
-              onClick={() => router.push("/workspaces")}
+              onClick={() => router.push("/workspaces?from=login")}
             >
-              Go to dashboard
+              Go to Overview
               <ArrowRight className="size-4" />
             </Button>
           </>

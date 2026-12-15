@@ -442,8 +442,15 @@ describe("the Contacts page", () => {
   });
 
   it("asks for a plan before adding contacts", async () => {
+    // A plan that ended: the saved contacts are worth mentioning.
     useOrganizationStore.setState({
-      activeOrganization: { _id: "org", name: "Linen House", planTier: "none" }
+      activeOrganization: {
+        _id: "org",
+        name: "Linen House",
+        planTier: "none",
+        subscriptionStatus: "canceled",
+        metaConfig: { status: "ready" }
+      }
     } as never);
     api.getAllSubscribers.mockResolvedValue(listReply([person("1")]));
     renderPage();
@@ -458,6 +465,31 @@ describe("the Contacts page", () => {
         .getByRole("button", { name: "Choose a plan to add contacts" })
         .getAttribute("aria-disabled")
     ).toBe("true");
+  });
+
+  it("says nothing about saved contacts for a workspace that never had a plan", async () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org",
+        name: "Linen House",
+        planTier: "none",
+        metaConfig: { status: "ready" }
+      }
+    } as never);
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")]));
+    renderPage();
+    await screen.findAllByText(/447700900101|7700 900101/);
+    expect(screen.queryByText(/saved contacts and chats are safe/)).toBeNull();
+  });
+
+  it("leaves the plan box to the WhatsApp banner while not connected", async () => {
+    useOrganizationStore.setState({
+      activeOrganization: { _id: "org", name: "Linen House", planTier: "none" }
+    } as never);
+    api.getAllSubscribers.mockResolvedValue(listReply([person("1")]));
+    renderPage();
+    await screen.findAllByText(/447700900101|7700 900101/);
+    expect(screen.queryByText(/Choose a plan to add contacts\./)).toBeNull();
   });
 
   it("exports what the list shows, made on the server", async () => {

@@ -75,6 +75,10 @@ export default function CongratulationsPage() {
   const upsertOrganization = useOrganizationStore(
     (state) => state.upsertOrganization
   );
+  // A new trial with no number yet: connecting comes first.
+  const integration = useOrganizationStore((state) => state.integration);
+  const isWhatsAppConnected =
+    (integration?.state || activeOrganization?.metaConfig?.status) === "ready";
   const [lastCheckout, setLastCheckout] = useState<LastCheckout | null>(null);
   // Storage read once on landing (it holds nothing until then).
   const [hasReadStorage, setHasReadStorage] = useState(false);
@@ -215,8 +219,11 @@ export default function CongratulationsPage() {
     isBillingPeriod(lastCheckout?.period) && lastCheckout.period !== "monthly"
       ? PERIOD_WORD[lastCheckout.period]
       : null;
+  const trialEndsAt = activeOrganization?.trialEndsAt;
   const statusDescription = isTrial
-    ? `Your ${planName || "Whatching"} trial is active for this workspace.`
+    ? trialEndsAt
+      ? `Your ${planName || "Whatching"} trial is on for this workspace. Free until ${formatDate(trialEndsAt)}. No card needed.`
+      : `Your ${planName || "Whatching"} trial is active for this workspace.`
     : startsLater
       ? `Your ${planName || "Whatching"} plan${paidEvery ? `, paid ${paidEvery},` : ""} starts on ${formatDate(startsAt)}, with its first payment. The ₹5 taken to approve the autopay is refunded.`
       : isPrepaidUpgrade
@@ -421,10 +428,26 @@ export default function CongratulationsPage() {
                 Check status again
               </Button>
             )}
-            <Button onClick={() => router.push("/overview")}>
-              Go to dashboard
-              <ArrowRight className="size-4" />
-            </Button>
+            {isTrial && !isWhatsAppConnected ? (
+              <>
+                {/* Overview opens the same connect popup. */}
+                <Button onClick={() => router.push("/overview?connectMeta=1")}>
+                  Connect WhatsApp
+                  <ArrowRight className="size-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => router.push("/overview")}
+                >
+                  Go to Overview
+                </Button>
+              </>
+            ) : (
+              <Button onClick={() => router.push("/overview")}>
+                Go to Overview
+                <ArrowRight className="size-4" />
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={() => router.push("/settings/billing")}

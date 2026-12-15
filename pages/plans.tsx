@@ -629,7 +629,30 @@ export default function PlansPage() {
         )}
 
         {isLoading ? (
-          <Skeleton className="h-80" />
+          // The cards' outline while prices load (they come from Razorpay,
+          // which can take a few seconds when the server hasn't asked lately).
+          <div
+            aria-busy="true"
+            aria-label="Loading plans"
+            className="grid gap-3 md:grid-cols-3"
+          >
+            {["Basic", "Pro", "Enterprise"].map((name) => (
+              <div
+                key={name}
+                className="space-y-3 rounded-lg border bg-white p-5 shadow-xs"
+              >
+                <p className="font-heading font-semibold">{name}</p>
+                <Skeleton className="h-7 w-28" />
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-9 w-full" />
+                <div className="space-y-2 pt-2">
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-5/6" />
+                  <Skeleton className="h-3 w-4/6" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : isError || !plans.length ? (
           <div className="rounded-lg border bg-white p-5 text-sm shadow-xs">
             The plans couldn&apos;t be loaded.{" "}

@@ -203,7 +203,8 @@ function Workspaces() {
       setName("");
       setIsCreateOpen(false);
       queryClient.invalidateQueries({ queryKey: ["organizations", user?._id] });
-      toast.success("Workspace created");
+      // A first workspace goes straight on to connecting; no toast needed.
+      if (!isEmpty) toast.success("Workspace created");
       // Straight into it, on the connect-a-number step: the person who
       // adds a workspace is its owner.
       handleOpen(created, NEW_WORKSPACE_PATH);
@@ -213,7 +214,9 @@ function Workspaces() {
   const handleCreate = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!name.trim()) {
-      toast.error("Give the workspace a name.");
+      toast.error(
+        isEmpty ? "Add your business name." : "Give the workspace a name."
+      );
       return;
     }
     createOrganization({ name: name.trim() });
@@ -294,25 +297,51 @@ function Workspaces() {
           </Link>
         )}
 
-        <div>
-          <div className="flex items-center justify-between gap-4">
-            <h1 className="font-heading text-2xl font-semibold">Workspaces</h1>
-            {!isEmpty && addButton}
+        {!isEmpty && (
+          <div>
+            <div className="flex items-center justify-between gap-4">
+              <h1 className="font-heading text-2xl font-semibold">
+                Workspaces
+              </h1>
+              {addButton}
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Open a workspace, or add one for another business or client.
+            </p>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Open a workspace, or add one for another business or client.
-          </p>
-        </div>
+        )}
 
         {isLoading ? (
           <ListLoadingSkeleton rows={3} />
         ) : isEmpty ? (
-          <div className="flex flex-col items-center gap-4 rounded-lg bg-white px-6 py-12 text-center shadow-xs">
-            <p className="text-sm text-muted-foreground">
-              Add your first workspace to connect WhatsApp.
-            </p>
-            {addButton}
-          </div>
+          // A new customer: no "workspace" talk, just their business name;
+          // then the connect-a-number popup on Overview, as from Add.
+          <form
+            onSubmit={handleCreate}
+            className="mx-auto mt-6 max-w-md space-y-5 rounded-lg bg-white p-6 shadow-xs sm:mt-12 sm:p-8"
+          >
+            <h1 className="font-heading text-2xl font-semibold">
+              What&apos;s your business called?
+            </h1>
+            <div>
+              <label
+                htmlFor="business-name"
+                className="mb-2 block text-sm font-medium"
+              >
+                Business name
+              </label>
+              <Input
+                id="business-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Emma's Linen House"
+                autoFocus
+              />
+            </div>
+            <Button type="submit" className="w-full" isLoading={isCreating}>
+              Continue
+            </Button>
+          </form>
         ) : (
           <section className="overflow-hidden rounded-lg bg-white shadow-xs">
             <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
