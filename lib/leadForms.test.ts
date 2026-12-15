@@ -5,7 +5,7 @@ import {
   disconnectText,
   formStateNote,
   importText,
-  isLeadFormsEnabled,
+  leadFormsLoginId,
   leadDripRule,
   newLeadDripHref,
   pageChoiceProblem,
@@ -36,11 +36,13 @@ const form = (changes = {}) => ({
 afterEach(() => vi.unstubAllEnvs());
 
 describe("lead forms", () => {
-  it("stays hidden until the Facebook setup is there", () => {
+  it("takes the Facebook setup from the server first, then the app", () => {
     vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "");
-    expect(isLeadFormsEnabled()).toBe(false);
+    expect(leadFormsLoginId(null)).toBe("");
+    expect(leadFormsLoginId(" 999 ")).toBe("999");
     vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "123");
-    expect(isLeadFormsEnabled()).toBe(true);
+    expect(leadFormsLoginId(null)).toBe("123");
+    expect(leadFormsLoginId("999")).toBe("999");
   });
 
   it("says why a Page can't be chosen", () => {

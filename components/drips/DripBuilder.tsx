@@ -391,11 +391,9 @@ export function DripBuilder({
   const {
     data: leadFormsData,
     isLoading: isFormsLoading,
-    enabled: leadFormsAsked
+    available: leadFormsAvailable
   } = useLeadFormsOverview();
-  const leadFormsOn =
-    (leadFormsAsked && leadFormsData?.data.available === true) ||
-    triggerType === "lead_form";
+  const leadFormsOn = leadFormsAvailable || triggerType === "lead_form";
   const automaticChoices = AUTOMATIC_TRIGGERS.filter(
     (type) =>
       (type !== "order_placed" || hasStore || triggerType === "order_placed") &&

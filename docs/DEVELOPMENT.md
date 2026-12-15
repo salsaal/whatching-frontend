@@ -84,7 +84,7 @@ Frontend variable names currently referenced:
 - `NEXT_PUBLIC_META_GRAPH_VERSION`
 - `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_VERSION`
 - `NEXT_PUBLIC_DOMAIN`
-- `NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID`: the Facebook Login configuration for Meta lead forms (not secret). Empty hides the whole feature (Meta Ads' Lead forms tab, the drip start "Someone fills a lead form", the contact panels' "Lead form answers"). Fixed at build time, so Vercel needs a redeploy after setting it.
+- `NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID`: the Facebook Login configuration for Meta lead forms (not secret), the fallback for local dev. Live, `GET /organizations/lead-forms` sends `loginConfigId` and that wins, so Vercel doesn't need it. With neither (or `available: false`), the whole feature is hidden (Meta Ads' Lead forms tab, the drip start "Someone fills a lead form", the contact panels' "Lead form answers").
 - `NEXT_PUBLIC_SHOPIFY_API_KEY`: the Shopify app's Client ID (not secret, but kept out of docs and chat). Read by `_document` for `/shopify` pages only; fixed at build time, so Vercel needs a redeploy after adding it.
 - `DEV_ALLOWED_ORIGINS`: development only. Comma-separated hosts (such as a temporary HTTPS tunnel) allowed to load the dev server; read into `allowedDevOrigins` in `next.config.ts`. Put it, and a temporary `NEXT_PUBLIC_API_BASE_URL`, in a git-ignored `.env.development.local` for tunnel tests, and delete that file afterwards.
 - `NEXT_APP_BASE_URL`

@@ -49,6 +49,8 @@ export interface LeadCounts {
 export interface LeadFormsOverview {
   /** The launch switch: false hides lead forms everywhere. */
   available: boolean;
+  /** Facebook's login setup for lead forms; null when closed or unset. */
+  loginConfigId?: string | null;
   /** False without a paid plan (only matters when available). */
   allowed: boolean;
   pages: LeadPage[];

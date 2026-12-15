@@ -69,7 +69,8 @@ export function LeadFormsTab() {
   const { isOwnerOrAdmin } = useCurrentMembership();
   const connection = useConnectLeadPages();
 
-  const { data, isLoading, isError, refetch } = useLeadFormsOverview();
+  const { data, isLoading, isError, refetch, available } =
+    useLeadFormsOverview();
   const overview = data?.data;
 
   if (isLoading) {
@@ -96,7 +97,7 @@ export function LeadFormsTab() {
   }
 
   // Not open to this workspace yet: nothing at all.
-  if (!overview.available) return null;
+  if (!available) return null;
   if (!overview.allowed) {
     return (
       <section className="flex flex-col items-start gap-3 rounded-lg bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">

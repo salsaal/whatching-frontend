@@ -8,14 +8,14 @@ import type {
 } from "@/client-api/types/leadForms.type";
 
 /**
- * The Facebook login setup for lead forms. Empty until Meta approves the
- * app, and then the whole feature stays hidden (tab, drip start, contact
- * card). Read when called, so tests can set it.
+ * The Facebook login setup for lead forms: the server's `loginConfigId`
+ * first (live), else NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID (dev). Empty
+ * means the whole feature stays hidden (tab, drip start, contact card).
+ * The env is read when called, so tests can set it.
  */
-export const leadFormsConfigId = () =>
+export const leadFormsLoginId = (serverId?: string | null) =>
+  (serverId || "").trim() ||
   (process.env.NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID || "").trim();
-
-export const isLeadFormsEnabled = () => Boolean(leadFormsConfigId());
 
 export const LEAD_FORMS_TAB = "lead-forms";
 export const LEAD_FORMS_HREF = `/campaigns?tab=${LEAD_FORMS_TAB}`;

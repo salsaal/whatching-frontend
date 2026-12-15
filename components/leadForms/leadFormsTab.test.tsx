@@ -168,11 +168,22 @@ describe("whether the Meta Ads page shows its Lead forms tab", () => {
     expect(await screen.findByText("shown")).toBeTruthy();
   });
 
-  it("stays hidden without the app's config id, without asking", () => {
+  it("shows with only the server's login setup (live)", async () => {
     vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "");
+    api.getLeadFormsOverview.mockResolvedValue(
+      overview({ loginConfigId: "777" })
+    );
     renderProbe();
-    expect(screen.getByText("hidden")).toBeTruthy();
-    expect(api.getLeadFormsOverview).not.toHaveBeenCalled();
+    expect(await screen.findByText("shown")).toBeTruthy();
+  });
+
+  it("stays hidden when neither the server nor the app has a login setup", async () => {
+    vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "");
+    api.getLeadFormsOverview.mockResolvedValue(
+      overview({ loginConfigId: null })
+    );
+    renderProbe();
+    expect(await screen.findByText("hidden")).toBeTruthy();
   });
 });
 
@@ -207,6 +218,24 @@ describe("the Lead forms tab", () => {
     );
     expect(login).toHaveBeenCalledTimes(2);
     expect(api.connectLeadForms).toHaveBeenCalledTimes(1);
+    delete (window as unknown as { FB?: unknown }).FB;
+  });
+
+  it("uses the server's login setup when the app has none (live)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "");
+    const login = vi.fn<
+      (callback: (response: unknown) => void, options: unknown) => void
+    >((callback) => callback({}));
+    (window as unknown as { FB: unknown }).FB = { login };
+    api.getLeadFormsOverview.mockResolvedValue(
+      overview({ loginConfigId: "777", pages: [], forms: [] })
+    );
+    renderTab();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect Facebook Page" })
+    );
+    expect(login.mock.calls[0][1]).toEqual({ config_id: "777" });
+    expect(api.connectLeadForms).not.toHaveBeenCalled();
     delete (window as unknown as { FB?: unknown }).FB;
   });
 

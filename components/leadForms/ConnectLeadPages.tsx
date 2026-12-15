@@ -20,8 +20,9 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
+import { useLeadFormsOverview } from "@/hooks/useLeadFormsAccess";
 import { dripErrorMessage } from "@/lib/drips";
-import { leadFormsConfigId, pageChoiceProblem } from "@/lib/leadForms";
+import { pageChoiceProblem } from "@/lib/leadForms";
 import { cn } from "@/lib/utils";
 
 const errorText = (error: unknown) =>
@@ -35,6 +36,8 @@ export function useConnectLeadPages() {
   const queryClient = useQueryClient();
   const [choices, setChoices] = useState<LeadPageChoice[] | null>(null);
   const [isOpeningFacebook, setIsOpeningFacebook] = useState(false);
+  // The server's login setup (live), else the app's (dev).
+  const { loginId } = useLeadFormsOverview();
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["lead-forms"] });
@@ -54,7 +57,7 @@ export function useConnectLeadPages() {
   });
 
   const connect = () => {
-    const configId = leadFormsConfigId();
+    const configId = loginId;
     if (!window.FB || !configId) {
       toast.error("Facebook isn't ready yet. Try again in a moment.");
       return;

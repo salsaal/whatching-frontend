@@ -137,7 +137,7 @@ Do not document actual values. The frontend code references these names:
 - `NEXT_PUBLIC_META_GRAPH_VERSION`: optional, defaults to `v20.0` in `pages/overview.tsx`.
 - `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_VERSION`: optional, defaults to `v4` in `pages/overview.tsx`.
 - `NEXT_PUBLIC_DOMAIN`: used by `next-sitemap.config.js`.
-- `NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID`: Meta lead forms' Facebook Login configuration; empty hides the feature (`lib/leadForms.ts`).
+- `NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID`: Meta lead forms' Facebook Login configuration for local dev; live, the server's `loginConfigId` is used (`lib/leadForms.ts`, `hooks/useLeadFormsAccess.ts`).
 - `NEXT_APP_BASE_URL`, `NEXT_APP_ENCRYPTION_KEY`, `NEXT_APP_TOKEN_NAME`, `NEXT_APP_CLIENT_ID`, `NEXT_APP_CLIENT_SECRET`, `NEXTAUTH_URL`, `NEXTAUTH_SECRET`: exposed through `next.config.ts`; current frontend usage outside config needs verification.
 
 `.env.example` currently lists only `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID`, and `NEXT_PUBLIC_INSTAGRAM_APP_ID`. Needs verification: decide whether to add optional Graph/version/domain variables to the example.
