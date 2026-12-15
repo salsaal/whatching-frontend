@@ -436,6 +436,7 @@ export const isAutomaticDrip = (
 ) => Boolean(drip?.trigger?.type) && drip?.trigger?.type !== "manual";
 
 export const MAX_TRIGGER_ADS = 20;
+export const MAX_TRIGGER_FORMS = 20;
 
 /**
  * "Who gets it" in the builder's words. `label` stands alone; `short`
@@ -473,6 +474,13 @@ export const DRIP_TRIGGER_TEXT: Record<
     joins: "Someone messages you for the first time",
     list: "First message"
   },
+  lead_form: {
+    label: "Someone fills a lead form",
+    short: "fills a lead form",
+    help: "Follow up on leads from your Facebook and Instagram instant forms.",
+    joins: "Someone fills a lead form",
+    list: "From a lead form"
+  },
   order_placed: {
     label: "Someone places an order",
     short: "places an order",
@@ -497,6 +505,10 @@ export const dripJoinSentence = (trigger?: DripTrigger | null) => {
       return trigger.adSourceIds?.length
         ? `Starts when someone messages you from ${trigger.adSourceIds.length === 1 ? "the chosen ad" : `one of ${trigger.adSourceIds.length} ads`}`
         : "Starts when someone messages you from an ad";
+    case "lead_form":
+      return trigger.leadFormIds?.length
+        ? `Starts when someone fills ${trigger.leadFormIds.length === 1 ? "the chosen lead form" : `one of ${trigger.leadFormIds.length} lead forms`}`
+        : "Starts when someone fills one of your lead forms";
     case "first_message":
       return "Starts when someone messages you for the first time";
     case "order_placed":
@@ -513,6 +525,8 @@ export const waitingForPeopleText = (trigger?: DripTrigger | null) => {
       return `Nobody yet. Add the tag “${trigger.tag}” to a contact to test it.`;
     case "ad_lead":
       return "Nobody yet. People join when they message you from your ad.";
+    case "lead_form":
+      return "Nobody yet. People join when they fill your lead form.";
     case "first_message":
       return "Nobody yet. People join when they message you for the first time.";
     case "order_placed":
@@ -548,7 +562,8 @@ export const JOINED_BY_LABEL: Record<DripJoinedBy, string> = {
   tag: "By tag",
   ad: "From an ad",
   first_message: "First message",
-  order: "Ordered"
+  order: "Ordered",
+  lead_form: "Lead form"
 };
 
 /**

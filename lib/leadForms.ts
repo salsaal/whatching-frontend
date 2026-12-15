@@ -1,0 +1,76 @@
+// Meta lead forms: the launch switch and the words around them. Pure and
+// tested (the server's own sentences are shown as given).
+
+import type {
+  LeadForm,
+  LeadPageChoice,
+  LeadStatus
+} from "@/client-api/types/leadForms.type";
+
+/**
+ * The Facebook login setup for lead forms. Empty until Meta approves the
+ * app, and then the whole feature stays hidden (tab, drip start, contact
+ * card). Read when called, so tests can set it.
+ */
+export const leadFormsConfigId = () =>
+  (process.env.NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID || "").trim();
+
+export const isLeadFormsEnabled = () => Boolean(leadFormsConfigId());
+
+export const LEAD_FORMS_TAB = "lead-forms";
+export const LEAD_FORMS_HREF = `/campaigns?tab=${LEAD_FORMS_TAB}`;
+
+export const LOCKED_TEXT = "Lead forms are part of every paid plan.";
+
+/** The drip builder's rule, from the server's number of days. */
+export const leadDripRule = (days = 7) =>
+  `Only people who ticked every tick-box on your form, and only within ${days} ${days === 1 ? "day" : "days"} of filling it.`;
+
+export const importText = (max = 5000) =>
+  `Adds up to ${max.toLocaleString("en-IN")} past leads as contacts. They don't get automatic messages.`;
+
+/** Why a Page can't be chosen; null when it can. */
+export const pageChoiceProblem = (page: LeadPageChoice) => {
+  if (page.connected) return "Already connected";
+  if (page.connectedElsewhere)
+    return "Connected to another Whatching workspace";
+  if (!page.canReadLeads)
+    return "Your Facebook account can't see this Page's leads";
+  return null;
+};
+
+export const disconnectText = (pageName: string) =>
+  `Stop getting leads from ${pageName}? Contacts already added stay.`;
+
+/** The status filter, in the order a person looks for them. */
+export const LEAD_STATUS_FILTERS: Array<{
+  value: LeadStatus | "all";
+  label: string;
+}> = [
+  { value: "all", label: "All leads" },
+  { value: "added", label: "Added" },
+  { value: "waiting", label: "Waiting" },
+  { value: "check_phone", label: "Check the phone number" },
+  { value: "no_phone", label: "No phone number" },
+  { value: "failed", label: "Couldn't be read" },
+  { value: "received", label: "Being added" },
+  { value: "skipped", label: "Skipped" }
+];
+
+/** "Spring offer", or the form's state when it isn't taking leads. */
+export const formStateNote = (form: LeadForm) => {
+  if (form.missing) return "Deleted in Facebook";
+  if (form.metaStatus && form.metaStatus !== "ACTIVE") {
+    const word = form.metaStatus.toLowerCase().replace(/_/g, " ");
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  }
+  return null;
+};
+
+/** "Waiting for a plan: 12 leads", for the button beside it. */
+export const waitingLine = (waiting: number) =>
+  `${waiting.toLocaleString("en-IN")} ${waiting === 1 ? "lead is" : "leads are"} waiting to be added.`;
+
+/** A new drip that starts on this form. */
+export const newLeadDripHref = (formId: string) =>
+  `/drips/new?trigger=lead_form&form=${encodeURIComponent(formId)}`;

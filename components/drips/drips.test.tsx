@@ -145,6 +145,19 @@ vi.mock("@/client-api/functions/campaigns", () => ({
   listCampaigns: () =>
     Promise.resolve({ status: "success", data: { campaigns: ads.list } })
 }));
+const leadForms = vi.hoisted(() => ({
+  list: [] as Array<{ formId: string; name: string; missing: boolean }>
+}));
+vi.mock("@/client-api/functions/leadForms", () => ({
+  getLeadFormsOverview: () =>
+    Promise.resolve({
+      status: "success",
+      data: {
+        forms: leadForms.list,
+        rules: { autoMessageMaxAgeDays: 7, importMax: 5000 }
+      }
+    })
+}));
 vi.mock("@/stores/organizationStore", () => ({
   useOrganizationStore: (
     selector: (state: {
@@ -995,6 +1008,58 @@ describe("more ways to start (phase 2)", () => {
       screen.getAllByText("Choose at least one ad.").length
     ).toBeGreaterThan(0);
     expect(createDrip).not.toHaveBeenCalled();
+  });
+
+  it("offers lead forms only once they're switched on", async () => {
+    wrap(<DripBuilder onSaved={vi.fn()} />);
+    expect(
+      screen.queryByRole("radio", { name: /fills a lead form/ })
+    ).toBeNull();
+    cleanup();
+
+    vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "123");
+    leadForms.list = [{ formId: "9", name: "Spring offer", missing: false }];
+    createDrip.mockResolvedValue(savedDrip());
+    wrap(<DripBuilder onSaved={vi.fn()} />);
+    nameIt();
+    fireEvent.click(screen.getByRole("radio", { name: /fills a lead form/ }));
+    expect(
+      screen.getByText(
+        "Only people who ticked every tick-box on your form, and only within 7 days of filling it."
+      )
+    ).toBeTruthy();
+    saveDraft();
+    await waitFor(() => expect(createDrip).toHaveBeenCalledTimes(1));
+    expect(createDrip.mock.calls[0][0]).toMatchObject({
+      trigger: { type: "lead_form", leadFormIds: [] }
+    });
+    vi.unstubAllEnvs();
+    leadForms.list = [];
+  });
+
+  it("opens on a form chosen elsewhere", async () => {
+    vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "123");
+    leadForms.list = [{ formId: "9", name: "Spring offer", missing: false }];
+    createDrip.mockResolvedValue(savedDrip());
+    wrap(
+      <DripBuilder
+        onSaved={vi.fn()}
+        startWith={{ type: "lead_form", leadFormIds: ["9"] }}
+      />
+    );
+    nameIt();
+    expect(
+      screen
+        .getByRole("radio", { name: "These forms" })
+        .getAttribute("aria-checked")
+    ).toBe("true");
+    saveDraft();
+    await waitFor(() => expect(createDrip).toHaveBeenCalledTimes(1));
+    expect(createDrip.mock.calls[0][0]).toMatchObject({
+      trigger: { type: "lead_form", leadFormIds: ["9"] }
+    });
+    vi.unstubAllEnvs();
+    leadForms.list = [];
   });
 
   it("says there are no ads yet and keeps Any ad", async () => {

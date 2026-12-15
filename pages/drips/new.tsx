@@ -8,10 +8,17 @@ import { PermissionGate } from "@/components/common/NoAccess";
 import { DripBuilder } from "@/components/drips/DripBuilder";
 import { DripPlanNotice } from "@/components/drips/DripIntro";
 import AppLayout from "@/layouts/AppLayout";
+import { isLeadFormsEnabled } from "@/lib/leadForms";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 function NewDripContent() {
   const router = useRouter();
+  // From Lead forms' "No drip yet": that form already chosen.
+  const formId = typeof router.query.form === "string" ? router.query.form : "";
+  const startWith =
+    router.query.trigger === "lead_form" && isLeadFormsEnabled()
+      ? { type: "lead_form" as const, leadFormIds: formId ? [formId] : [] }
+      : null;
   const hasPlan = useOrganizationStore(
     (state) => (state.activeOrganization?.planTier || "none") !== "none"
   );
@@ -35,6 +42,9 @@ function NewDripContent() {
         </section>
         {hasPlan ? (
           <DripBuilder
+            // Re-read once the address is known (a link from Lead forms).
+            key={router.isReady ? "ready" : "loading"}
+            startWith={startWith}
             onSaved={(drip, intent) =>
               router.replace(
                 `/drips/${drip.id}${intent === "next" ? "?start=1" : ""}`

@@ -7,6 +7,7 @@ import { CardRow, ContactCard } from "@/components/contacts/ContactCard";
 import { ContactNoteBox } from "@/components/contacts/ContactNote";
 import { SetAsideControl } from "@/components/contacts/SetAsideControl";
 import { ContactDrips } from "@/components/drips/ContactDrips";
+import { LeadFormAnswersCard } from "@/components/leadForms/LeadFormAnswersCard";
 import { OffersStoppedControl } from "@/components/subscribers/OffersStoppedControl";
 import { broadcastStatusOf } from "@/lib/contacts";
 import { cn } from "@/lib/utils";
@@ -95,7 +96,8 @@ export function BroadcastsAndDrips({
 
 /**
  * The same contact cards in the chat details and on Contacts, in the same
- * order: Note, Tags, Broadcasts and drips, then anything the panel adds
+ * order: Note, Tags, Broadcasts and drips, Lead form answers (when they
+ * filled one), then anything the panel adds
  * (Contacts: Details). Each panel brings its own Tags card.
  */
 export function ContactSummary({
@@ -137,6 +139,7 @@ export function ContactSummary({
           canSeeDrips={canSeeDrips}
         />
       )}
+      {contact && <LeadFormAnswersCard subscriberId={contact._id} />}
       {children}
     </div>
   );

@@ -55,7 +55,9 @@ export interface CampaignSource {
   replySentCount?: number;
   lastReplySentAt?: string | null;
   /** People and chats in the chosen period, when the list was asked with a range. */
-  inRange?: { people: number; chats: number };
+  inRange?: { people: number; chats: number; leads?: number };
+  /** Lead form leads from this ad, all time (kept apart from chats). */
+  leadCount?: number;
 }
 
 export type AdsRange = "7d" | "30d" | "90d";

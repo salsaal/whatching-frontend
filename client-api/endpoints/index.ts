@@ -420,3 +420,19 @@ export const DEVELOPER_WEBHOOK_ENDPOINTS = {
   DELIVERIES: (id: string) =>
     `${ORGANIZATIONS_BASE}/developer-webhooks/${id}/deliveries`
 };
+
+// Meta lead forms: Pages, their forms and the leads they bring.
+export const LEAD_FORM_ENDPOINTS = {
+  OVERVIEW: `${ORGANIZATIONS_BASE}/lead-forms`,
+  LEADS: `${ORGANIZATIONS_BASE}/lead-forms/leads`,
+  CONTACT: (subscriberId: string) =>
+    `${ORGANIZATIONS_BASE}/lead-forms/contacts/${subscriberId}`,
+  CONNECT: `${ORGANIZATIONS_BASE}/lead-forms/connect`,
+  PAGES: `${ORGANIZATIONS_BASE}/lead-forms/pages`,
+  PAGE: (pageId: string) => `${ORGANIZATIONS_BASE}/lead-forms/pages/${pageId}`,
+  REFRESH_FORMS: (pageId: string) =>
+    `${ORGANIZATIONS_BASE}/lead-forms/pages/${pageId}/refresh-forms`,
+  IMPORT: (formId: string) =>
+    `${ORGANIZATIONS_BASE}/lead-forms/forms/${formId}/import`,
+  ADD_WAITING: `${ORGANIZATIONS_BASE}/lead-forms/leads/add-waiting`
+};

@@ -99,6 +99,22 @@ function People({ ad, range }: { ad: CampaignSource; range: AdsRange }) {
   );
 }
 
+/** Leads from lead forms on this ad: in the period, all-time under it. */
+function FormLeads({ ad }: { ad: CampaignSource }) {
+  const total = ad.leadCount ?? 0;
+  if (!total) return <span className="text-muted-foreground">–</span>;
+  return (
+    <div>
+      <p className="font-semibold tabular-nums">
+        {formatCount(ad.inRange?.leads ?? total)}
+      </p>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {ad.inRange ? `${formatCount(total)} all time` : "all time"}
+      </p>
+    </div>
+  );
+}
+
 function ReplyControl({
   ad,
   canManage,
@@ -254,7 +270,8 @@ export function AdsList({
   onReply,
   onRename,
   onResults,
-  onUseMetaName
+  onUseMetaName,
+  showFormLeads = false
 }: {
   data: CampaignsResponse["data"] | undefined;
   isLoading: boolean;
@@ -276,8 +293,12 @@ export function AdsList({
   onRename: (ad: CampaignSource) => void;
   onResults: (ad: CampaignSource) => void;
   onUseMetaName: (ad: CampaignSource) => void;
+  /** Lead forms are on: a "Form leads" number once an ad has brought one. */
+  showFormLeads?: boolean;
 }) {
   const ads = data?.campaigns || [];
+  const hasFormLeads =
+    showFormLeads && ads.some((ad) => (ad.leadCount ?? 0) > 0);
   const pagination = data?.pagination;
   const waitingCount = data?.waitingCount ?? 0;
   const isEmpty = !isLoading && !isError && ads.length === 0;
@@ -449,6 +470,18 @@ export function AdsList({
                     </>
                   )}
                 </p>
+                {hasFormLeads && (ad.leadCount ?? 0) > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {formatCount(ad.inRange?.leads ?? ad.leadCount)}
+                    </span>{" "}
+                    form{" "}
+                    {(ad.inRange?.leads ?? ad.leadCount) === 1
+                      ? "lead"
+                      : "leads"}
+                    {ad.inRange && ` in ${rangeWords[range]}`}
+                  </p>
+                )}
                 <ReplyControl
                   ad={ad}
                   canManage={canManageReplies}
@@ -463,10 +496,11 @@ export function AdsList({
           <div className="mt-4 hidden overflow-x-auto md:block">
             <table className="w-full table-fixed text-sm">
               <colgroup>
-                <col className="w-[38%]" />
+                <col className={hasFormLeads ? "w-[32%]" : "w-[38%]"} />
                 <col className="w-[14%]" />
-                <col className="w-[15%]" />
-                <col className="w-[27%]" />
+                {hasFormLeads && <col className="w-[11%]" />}
+                <col className={hasFormLeads ? "w-[13%]" : "w-[15%]"} />
+                <col className={hasFormLeads ? "w-[24%]" : "w-[27%]"} />
                 <col className="w-[6%]" />
               </colgroup>
               <thead className="text-left text-muted-foreground">
@@ -475,6 +509,9 @@ export function AdsList({
                   <th className="py-2.5 pr-3 font-medium">
                     People ({rangeWords[range]})
                   </th>
+                  {hasFormLeads && (
+                    <th className="py-2.5 pr-3 font-medium">Form leads</th>
+                  )}
                   <th className="py-2.5 pr-3 font-medium">Last message</th>
                   <th className="py-2.5 pr-3 font-medium">
                     {canManageReplies ? "Reply" : "Reply sent"}
@@ -504,6 +541,11 @@ export function AdsList({
                     <td className="py-3 pr-3">
                       <People ad={ad} range={range} />
                     </td>
+                    {hasFormLeads && (
+                      <td className="py-3 pr-3">
+                        <FormLeads ad={ad} />
+                      </td>
+                    )}
                     <td className="py-3 pr-3 text-muted-foreground">
                       {ad.lastTouchAt ? formatWhen(ad.lastTouchAt) : "–"}
                     </td>

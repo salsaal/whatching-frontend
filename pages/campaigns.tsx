@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import Script from "next/script";
+import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -24,8 +25,11 @@ import { AdsFilter, AdsList, AdsSort } from "@/components/campaigns/AdsList";
 import { AdsChecklist } from "@/components/campaigns/AdsChecklist";
 import { RenameAdDialog } from "@/components/campaigns/RenameAdDialog";
 import { PermissionGate } from "@/components/common/NoAccess";
+import { LeadFormsTab } from "@/components/leadForms/LeadFormsTab";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
+import { isLeadFormsEnabled, LEAD_FORMS_TAB } from "@/lib/leadForms";
+import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const facebookGraphVersion =
@@ -48,6 +52,12 @@ function AdsPageContent() {
     canManageReplies &&
     Boolean(metaConfig?.wabaId || metaConfig?.phoneNumberId);
 
+  // Ads, or Lead forms (/campaigns?tab=lead-forms, also from the owner's
+  // "Leads stopped coming in" email). Lead forms stay hidden until launch.
+  const showLeadForms = isLeadFormsEnabled();
+  const [tabParam, setTab] = useQueryState("tab", parseAsString);
+  const tab =
+    showLeadForms && tabParam === LEAD_FORMS_TAB ? "lead-forms" : "ads";
   const [range, setRange] = useState<AdsRange>("30d");
   const [sort, setSort] = useState<AdsSort>("recent");
   const [filter, setFilter] = useState<AdsFilter>("all");
@@ -147,55 +157,95 @@ function AdsPageContent() {
           </p>
         </section>
 
-        <AdAccountRow
-          connected={adAccountConnected}
-          accountName={metaConfig?.adAccountName}
-          lastCheckedAt={ads?.adAccount?.lastCheckedAt}
-          canManage={isOwnerOrAdmin}
-        />
-
-        {ads && (
-          <AdsChecklist
-            orgId={orgId || ""}
-            replyChosen={!showAdReply || Boolean(botSettings?.adReply)}
-            adAccountConnected={adAccountConnected}
-            hasAds={hasAds}
-          />
+        {showLeadForms && (
+          <div
+            role="tablist"
+            aria-label="Meta Ads"
+            className="flex gap-1 border-b text-sm font-medium"
+          >
+            {(
+              [
+                ["ads", "Ads"],
+                ["lead-forms", "Lead forms"]
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key === "ads" ? null : LEAD_FORMS_TAB)}
+                className={cn(
+                  "-mb-px cursor-pointer border-b-2 px-3 py-2",
+                  tab === key
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         )}
 
-        {showAdReply && <AdReplyCard adAccountConnected={adAccountConnected} />}
+        {tab === "lead-forms" ? (
+          <LeadFormsTab />
+        ) : (
+          <>
+            <AdAccountRow
+              connected={adAccountConnected}
+              accountName={metaConfig?.adAccountName}
+              lastCheckedAt={ads?.adAccount?.lastCheckedAt}
+              canManage={isOwnerOrAdmin}
+            />
 
-        <AdsList
-          data={ads}
-          isLoading={adsQuery.isLoading}
-          isError={adsQuery.isError && !ads}
-          range={range}
-          onRangeChange={(next) => {
-            setRange(next);
-            setPage(1);
-          }}
-          sort={sort}
-          onSortChange={(next) => {
-            setSort(next);
-            setPage(1);
-          }}
-          filter={filter}
-          onFilterChange={(next) => {
-            setFilter(next);
-            setPage(1);
-          }}
-          page={page}
-          onPageChange={setPage}
-          guessedCount={guessedData?.data.pagination.total ?? 0}
-          adAccountConnected={adAccountConnected}
-          canManageReplies={canManageReplies}
-          flows={flows}
-          allAds={botSettings?.adReply}
-          onReply={setReplyAd}
-          onRename={setRenameAd}
-          onResults={setResultsAd}
-          onUseMetaName={(ad) => restoreMetaName(ad)}
-        />
+            {ads && (
+              <AdsChecklist
+                orgId={orgId || ""}
+                replyChosen={!showAdReply || Boolean(botSettings?.adReply)}
+                adAccountConnected={adAccountConnected}
+                hasAds={hasAds}
+              />
+            )}
+
+            {showAdReply && (
+              <AdReplyCard adAccountConnected={adAccountConnected} />
+            )}
+
+            <AdsList
+              data={ads}
+              isLoading={adsQuery.isLoading}
+              isError={adsQuery.isError && !ads}
+              range={range}
+              onRangeChange={(next) => {
+                setRange(next);
+                setPage(1);
+              }}
+              sort={sort}
+              onSortChange={(next) => {
+                setSort(next);
+                setPage(1);
+              }}
+              filter={filter}
+              onFilterChange={(next) => {
+                setFilter(next);
+                setPage(1);
+              }}
+              page={page}
+              onPageChange={setPage}
+              guessedCount={guessedData?.data.pagination.total ?? 0}
+              adAccountConnected={adAccountConnected}
+              canManageReplies={canManageReplies}
+              flows={flows}
+              allAds={botSettings?.adReply}
+              onReply={setReplyAd}
+              onRename={setRenameAd}
+              onResults={setResultsAd}
+              onUseMetaName={(ad) => restoreMetaName(ad)}
+              showFormLeads={showLeadForms}
+            />
+          </>
+        )}
       </div>
 
       <RenameAdDialog

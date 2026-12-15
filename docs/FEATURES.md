@@ -210,6 +210,16 @@ Redesigned 7 Dec 2026 with backend 97508d5. "Meta Ads" in the sidebar, the page 
 - **Results** (`AdResultsDialog`): 7/30/90 days; "This ad" (scope `ad`, the ad's own numbers) or "Whole campaign: {name} ({n} ads)" (scope `campaign`, with a note that Meta hasn't sent this ad's own numbers yet); Spent, People who messaged, Cost per person ("–" without spend or people), Times shown, People reached, Taps; "People from this ad, all time". Without spend: the backend's "Connect your Meta ad account to see what you spent on this ad."
 - The Overview "Meta Ads" tile counts ads that brought in chats (total minus `waitingCount`).
 
+### Lead forms (`/campaigns?tab=lead-forms`, built 15 Dec 2026, hidden until launch)
+
+Meta instant forms (lead ads): people who fill one become WhatsApp contacts tagged "Lead: <form name>", with their answers as contact fields. Hidden everywhere while `NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID` is empty (`lib/leadForms.ts`). The owner email "Leads stopped coming in" links to the tab.
+
+- **Tab** (`components/leadForms/LeadFormsTab.tsx`): locked "Lead forms are part of every paid plan." without one. Facebook Pages (Connect / Connect again with the server's problem text, Check for new forms, Disconnect), waiting leads with "Add waiting leads now", Forms (leads, last lead, the tag, drips that start on it or "No drip yet. Make one" → `/drips/new?trigger=lead_form&form=<id>`, Import past leads), and the Leads list (status and form filters, Load more; the server's `statusText` / `messagingText` as given, the ad's name, answers on request).
+- **Connect** (`ConnectLeadPages.tsx`): `FB.login` with the lead forms config, then the Page chooser when the server asks (Pages connected elsewhere, or whose leads the person can't see, greyed out with the reason).
+- **Drips**: start option "Someone fills a lead form" (any form or chosen ones, up to 20), with the rule from `rules.autoMessageMaxAgeDays`; its own consent line when starting.
+- **Contact panels**: "Lead form answers" (newest 10) after Broadcasts and drips, only when they filled one.
+- **Ads table**: "Form leads" (in the period, all time under it) once an ad has brought a lead.
+
 ## Instagram
 
 - `/instagram` has four tabs: **Home · Comments · DMs · Settings** (`?tab=home|comments|dms|settings`). The older `?tab=profile|canvas|rules|media` links open Home, DMs, Comments and Comments.

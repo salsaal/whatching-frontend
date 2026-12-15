@@ -37,16 +37,25 @@ export type DripTriggerType =
   | "tag_added"
   | "ad_lead"
   | "first_message"
-  | "order_placed";
+  | "order_placed"
+  | "lead_form";
 
 export interface DripTrigger {
   type: DripTriggerType;
   tag?: string | null;
   /** ad_lead: the chosen ads; empty for any ad. */
   adSourceIds?: string[] | null;
+  /** lead_form: the chosen Meta forms; empty for any form. */
+  leadFormIds?: string[] | null;
 }
 
-export type DripJoinedBy = "hand" | "tag" | "ad" | "first_message" | "order";
+export type DripJoinedBy =
+  | "hand"
+  | "tag"
+  | "ad"
+  | "first_message"
+  | "order"
+  | "lead_form";
 
 /** What a reply does: stop the drip, pause while chatting, or carry on. */
 export type DripOnReply = "stop" | "pause" | "continue";

@@ -53,6 +53,8 @@ import {
   showsContactLimitNotice
 } from "@/lib/contactLimit";
 import { hasAudienceSelection, warningText } from "@/lib/broadcastAudience";
+import { getLeadFormsOverview } from "@/client-api/functions/leadForms";
+import { leadDripRule } from "@/lib/leadForms";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -440,7 +442,7 @@ function AudienceDialog({
  * scheduling. Optionally adds the contacts who already have the tag.
  */
 /** What happens once an automatic drip starts, in plain words. */
-const startsText = (drip: Drip) => {
+const startsText = (drip: Drip, leadDays?: number) => {
   switch (drip.trigger.type) {
     case "tag_added":
       return `From now on, anyone who gets the tag “${drip.trigger.tag}” joins on their own, whether you add it, an import does, a tagging rule or your store.`;
@@ -448,6 +450,8 @@ const startsText = (drip: Drip) => {
       return drip.trigger.adSourceIds?.length
         ? "From now on, anyone who messages you from one of the chosen ads joins on their own."
         : "From now on, anyone who messages you from one of your ads joins on their own.";
+    case "lead_form":
+      return `From now on, anyone who fills ${drip.trigger.leadFormIds?.length ? "one of the chosen lead forms" : "one of your lead forms"} joins on their own. ${leadDripRule(leadDays)}`;
     case "first_message":
       return "From now on, anyone who messages you for the first time joins on their own.";
     case "order_placed":
@@ -495,6 +499,14 @@ function StartAutomaticDripDialog({
     enabled: open && isTag
   });
   const existing = isTag ? (preview?.willJoin ?? 0) : 0;
+  // A lead form drip: the server's days for its rule.
+  const { data: leadFormsData } = useQuery({
+    queryKey: ["lead-forms", drip.id, "rules"],
+    queryFn: getLeadFormsOverview,
+    enabled: open && drip.trigger.type === "lead_form",
+    meta: { showToast: false }
+  });
+  const leadDays = leadFormsData?.data.rules.autoMessageMaxAgeDays;
 
   const { mutate: submit, isPending } = useMutation({
     mutationFn: () =>
@@ -534,7 +546,7 @@ function StartAutomaticDripDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Review and start</DialogTitle>
-          <DialogDescription>{startsText(drip)}</DialogDescription>
+          <DialogDescription>{startsText(drip, leadDays)}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <DripReviewSummary drip={drip} />
@@ -560,8 +572,9 @@ function StartAutomaticDripDialog({
               className="mt-0.5"
             />
             <span>
-              People who join this drip have agreed to get WhatsApp messages
-              from {business}.
+              {drip.trigger.type === "lead_form"
+                ? `My lead form asks people to agree to WhatsApp messages from ${business}.`
+                : `People who join this drip have agreed to get WhatsApp messages from ${business}.`}
             </span>
           </label>
           {/* Over the contact limit: say why, with Make room. */}

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   ChevronDown,
+  ClipboardList,
   Clock,
   FileText,
   Flag,
@@ -20,6 +21,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { listCampaigns } from "@/client-api/functions/campaigns";
+import { getLeadFormsOverview } from "@/client-api/functions/leadForms";
 import {
   createDrip,
   listDrips,
@@ -70,6 +72,11 @@ import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useStore } from "@/hooks/useStore";
 import { humanizeTemplateName } from "@/lib/displayFormat";
 import {
+  isLeadFormsEnabled,
+  LEAD_FORMS_HREF,
+  leadDripRule
+} from "@/lib/leadForms";
+import {
   DEFAULT_DRIP_TIMEZONE,
   DEFAULT_SEND_HOURS,
   defaultOnReply,
@@ -89,6 +96,7 @@ import {
   isOfferCategory,
   MAX_GOAL_TAGS,
   MAX_TRIGGER_ADS,
+  MAX_TRIGGER_FORMS,
   ON_REPLY_HELP,
   ON_REPLY_SHORT,
   offerNotes,
@@ -173,13 +181,15 @@ const TRIGGER_ICONS: Record<DripTriggerType, React.ElementType> = {
   tag_added: Tag,
   ad_lead: Megaphone,
   first_message: MessageSquareText,
-  order_placed: ShoppingBag
+  order_placed: ShoppingBag,
+  lead_form: ClipboardList
 };
 const AUTOMATIC_TRIGGERS: DripTriggerType[] = [
   "tag_added",
   "ad_lead",
   "first_message",
-  "order_placed"
+  "order_placed",
+  "lead_form"
 ];
 // These start on a message or an order, when a chat may be going on.
 const STARTS_IN_A_CHAT: DripTriggerType[] = [
@@ -204,11 +214,14 @@ export type DripSaveIntent = "save" | "next";
 export function DripBuilder({
   drip,
   onSaved,
-  focusStep
+  focusStep,
+  startWith
 }: {
   drip?: Drip | null;
   onSaved: (drip: Drip, intent: DripSaveIntent) => void;
   focusStep?: number | null;
+  /** A new drip opened from elsewhere: this "Who gets it" chosen. */
+  startWith?: DripTrigger | null;
 }) {
   const { can } = useCurrentMembership();
   const queryClient = useQueryClient();
@@ -235,7 +248,8 @@ export function DripBuilder({
   );
   // A new drip takes the server's defaults until the hours are touched.
   const [hoursTouched, setHoursTouched] = useState(Boolean(drip));
-  const savedTriggerType = drip?.trigger?.type || "manual";
+  const savedTrigger = drip?.trigger || startWith || null;
+  const savedTriggerType = savedTrigger?.type || "manual";
   const [triggerType, setTriggerType] =
     useState<DripTrigger["type"]>(savedTriggerType);
   const [triggerTag, setTriggerTag] = useState(drip?.trigger?.tag || "");
@@ -243,6 +257,11 @@ export function DripBuilder({
   const [onReply, setOnReply] = useState<DripOnReply>(
     drip?.onReply || defaultOnReply(savedTriggerType)
   );
+  const savedForms = savedTrigger?.leadFormIds || [];
+  const [formChoice, setFormChoice] = useState<"any" | "these">(
+    savedForms.length ? "these" : "any"
+  );
+  const [leadFormIds, setLeadFormIds] = useState<string[]>(savedForms);
   const savedAds = drip?.trigger?.adSourceIds || [];
   const [adChoice, setAdChoice] = useState<"any" | "these">(
     savedAds.length ? "these" : "any"
@@ -371,10 +390,25 @@ export function DripBuilder({
   const hasStore =
     storeStatus === "connected" || storeStatus === "needs_attention";
   const showOrderGoal = hasStore && triggerType !== "order_placed";
+  // Lead forms stay hidden until they launch (a saved one still shows).
+  const leadFormsOn = isLeadFormsEnabled() || triggerType === "lead_form";
   const automaticChoices = AUTOMATIC_TRIGGERS.filter(
     (type) =>
-      type !== "order_placed" || hasStore || triggerType === "order_placed"
+      (type !== "order_placed" || hasStore || triggerType === "order_placed") &&
+      (type !== "lead_form" || leadFormsOn)
   );
+  const { data: leadFormsData, isLoading: isFormsLoading } = useQuery({
+    queryKey: ["lead-forms", orgId],
+    queryFn: getLeadFormsOverview,
+    enabled: triggerType === "lead_form" && leadFormsOn && can("contacts:view")
+  });
+  const leadForms = (leadFormsData?.data.forms || []).filter(
+    (form) => !form.missing || leadFormIds.includes(form.formId)
+  );
+  const ruleDays = leadFormsData?.data.rules.autoMessageMaxAgeDays;
+  const formLabel = (formId: string) =>
+    leadFormsData?.data.forms.find((form) => form.formId === formId)?.name ||
+    "A lead form";
   const { data: adsData, isLoading: isAdsLoading } = useQuery({
     queryKey: ["campaigns", "broadcast-audience"],
     queryFn: () => listCampaigns({ sort: "recent", limit: 100 }),
@@ -477,6 +511,13 @@ export function DripBuilder({
       !adSourceIds.length
     )
       return "Choose at least one ad.";
+    if (
+      !hasStarted &&
+      triggerType === "lead_form" &&
+      formChoice === "these" &&
+      !leadFormIds.length
+    )
+      return "Choose at least one lead form.";
     if (!hasStarted && (!senderId || (sender && isPaymentBlocked(sender))))
       return "Choose a WhatsApp number.";
     if (stepsChanged) {
@@ -530,7 +571,12 @@ export function DripBuilder({
                       type: triggerType,
                       adSourceIds: adChoice === "these" ? adSourceIds : []
                     }
-                  : { type: triggerType }
+                  : triggerType === "lead_form"
+                    ? {
+                        type: triggerType,
+                        leadFormIds: formChoice === "these" ? leadFormIds : []
+                      }
+                    : { type: triggerType }
             }),
         stopTags,
         // Only while the choice is on screen (a store is connected).
@@ -642,9 +688,22 @@ export function DripBuilder({
                 {dripJoinSentence({
                   type: triggerType,
                   tag: triggerTag,
-                  adSourceIds
+                  adSourceIds,
+                  leadFormIds
                 })}
               </p>
+              {triggerType === "lead_form" && leadFormIds.length > 0 && (
+                <p className="flex flex-wrap gap-1.5 text-xs">
+                  {leadFormIds.map((formId) => (
+                    <span
+                      key={formId}
+                      className="rounded-full bg-muted px-2.5 py-0.5"
+                    >
+                      {formLabel(formId)}
+                    </span>
+                  ))}
+                </p>
+              )}
               {triggerType === "ad_lead" && adSourceIds.length > 0 && (
                 <p className="flex flex-wrap gap-1.5 text-xs">
                   {adSourceIds.map((sourceId) => (
@@ -718,6 +777,77 @@ export function DripBuilder({
                       Choose the tag that starts the drip.
                     </p>
                   )}
+                </div>
+              )}
+              {triggerType === "lead_form" && (
+                <div className="space-y-2">
+                  <div
+                    role="radiogroup"
+                    aria-label="Which forms"
+                    className="inline-grid grid-cols-2 gap-1 rounded-md bg-muted p-1"
+                  >
+                    {(
+                      [
+                        ["any", "Any form"],
+                        ["these", "These forms"]
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={formChoice === value}
+                        disabled={value === "these" && !leadForms.length}
+                        onClick={() => setFormChoice(value)}
+                        className={cn(
+                          "cursor-pointer rounded-sm px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+                          formChoice === value
+                            ? "bg-white text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {formChoice === "these" && leadForms.length > 0 && (
+                    <div className="sm:max-w-md">
+                      <MultiSelect
+                        options={leadForms.map((form) => ({
+                          label: form.name,
+                          value: form.formId
+                        }))}
+                        value={leadFormIds}
+                        onChange={(next) =>
+                          setLeadFormIds(next.slice(0, MAX_TRIGGER_FORMS))
+                        }
+                        placeholder="Choose forms"
+                      />
+                    </div>
+                  )}
+                  <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                    <Info className="mt-px size-3.5 shrink-0" />
+                    {leadDripRule(ruleDays)}
+                  </p>
+                  {!isFormsLoading && !leadForms.length && (
+                    <p className="text-xs text-muted-foreground">
+                      No lead forms yet.{" "}
+                      <Link
+                        href={LEAD_FORMS_HREF}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Connect your Facebook Page
+                      </Link>{" "}
+                      to see its forms here.
+                    </p>
+                  )}
+                  {showProblems &&
+                    formChoice === "these" &&
+                    !leadFormIds.length && (
+                      <p className="text-xs text-destructive">
+                        Choose at least one lead form.
+                      </p>
+                    )}
                 </div>
               )}
               {triggerType === "ad_lead" && (

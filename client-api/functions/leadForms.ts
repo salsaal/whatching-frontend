@@ -1,0 +1,78 @@
+import api from "../axiosInstance";
+import { LEAD_FORM_ENDPOINTS } from "../endpoints";
+import type {
+  LeadConnectResult,
+  LeadFormsOverview,
+  LeadFormsReply,
+  LeadPageResult,
+  LeadsPage,
+  LeadStatus
+} from "../types/leadForms.type";
+
+export const getLeadFormsOverview = async () =>
+  (
+    await api.get<LeadFormsReply<LeadFormsOverview>>(
+      LEAD_FORM_ENDPOINTS.OVERVIEW
+    )
+  ).data;
+
+export const listLeads = async (params: {
+  status?: LeadStatus;
+  formId?: string;
+  before?: string;
+  limit?: number;
+}) =>
+  (
+    await api.get<LeadFormsReply<LeadsPage>>(LEAD_FORM_ENDPOINTS.LEADS, {
+      params
+    })
+  ).data;
+
+export const getContactLeads = async (subscriberId: string) =>
+  (
+    await api.get<LeadFormsReply<{ leads: LeadsPage["leads"] }>>(
+      LEAD_FORM_ENDPOINTS.CONTACT(subscriberId)
+    )
+  ).data;
+
+/** The code from the Facebook login popup. */
+export const connectLeadForms = async (code: string) =>
+  (
+    await api.post<LeadFormsReply<LeadConnectResult>>(
+      LEAD_FORM_ENDPOINTS.CONNECT,
+      { code }
+    )
+  ).data;
+
+export const connectLeadPages = async (pageIds: string[]) =>
+  (
+    await api.post<LeadFormsReply<{ results: LeadPageResult[] }>>(
+      LEAD_FORM_ENDPOINTS.PAGES,
+      { pageIds }
+    )
+  ).data;
+
+export const disconnectLeadPage = async (pageId: string) =>
+  (await api.delete<LeadFormsReply<unknown>>(LEAD_FORM_ENDPOINTS.PAGE(pageId)))
+    .data;
+
+export const refreshLeadForms = async (pageId: string) =>
+  (
+    await api.post<LeadFormsReply<{ forms: number }>>(
+      LEAD_FORM_ENDPOINTS.REFRESH_FORMS(pageId)
+    )
+  ).data;
+
+export const importPastLeads = async (formId: string) =>
+  (
+    await api.post<LeadFormsReply<{ started: boolean; max: number }>>(
+      LEAD_FORM_ENDPOINTS.IMPORT(formId)
+    )
+  ).data;
+
+export const addWaitingLeads = async () =>
+  (
+    await api.post<LeadFormsReply<{ queued: number }>>(
+      LEAD_FORM_ENDPOINTS.ADD_WAITING
+    )
+  ).data;
