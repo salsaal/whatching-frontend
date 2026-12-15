@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ClipboardList,
@@ -15,7 +15,6 @@ import { toast } from "sonner";
 import {
   addWaitingLeads,
   disconnectLeadPage,
-  getLeadFormsOverview,
   importPastLeads,
   refreshLeadForms
 } from "@/client-api/functions/leadForms";
@@ -49,6 +48,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { useLeadFormsOverview } from "@/hooks/useLeadFormsAccess";
 import { formatCount, formatWhen } from "@/lib/displayFormat";
 import { dripErrorMessage } from "@/lib/drips";
 import {
@@ -60,22 +60,16 @@ import {
   waitingLine
 } from "@/lib/leadForms";
 import { cn } from "@/lib/utils";
-import { useOrganizationStore } from "@/stores/organizationStore";
 
 const errorText = (error: unknown) =>
   dripErrorMessage(error, "That didn't work. Please try again.");
 
 /** The Meta Ads page's Lead forms tab. */
 export function LeadFormsTab() {
-  const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   const { isOwnerOrAdmin } = useCurrentMembership();
   const connection = useConnectLeadPages();
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["lead-forms", orgId],
-    queryFn: getLeadFormsOverview,
-    enabled: Boolean(orgId)
-  });
+  const { data, isLoading, isError, refetch } = useLeadFormsOverview();
   const overview = data?.data;
 
   if (isLoading) {
@@ -101,6 +95,8 @@ export function LeadFormsTab() {
     );
   }
 
+  // Not open to this workspace yet: nothing at all.
+  if (!overview.available) return null;
   if (!overview.allowed) {
     return (
       <section className="flex flex-col items-start gap-3 rounded-lg bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">

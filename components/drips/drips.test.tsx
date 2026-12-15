@@ -146,6 +146,7 @@ vi.mock("@/client-api/functions/campaigns", () => ({
     Promise.resolve({ status: "success", data: { campaigns: ads.list } })
 }));
 const leadForms = vi.hoisted(() => ({
+  available: true,
   list: [] as Array<{ formId: string; name: string; missing: boolean }>
 }));
 vi.mock("@/client-api/functions/leadForms", () => ({
@@ -153,6 +154,7 @@ vi.mock("@/client-api/functions/leadForms", () => ({
     Promise.resolve({
       status: "success",
       data: {
+        available: leadForms.available,
         forms: leadForms.list,
         rules: { autoMessageMaxAgeDays: 7, importMax: 5000 }
       }
@@ -1017,12 +1019,27 @@ describe("more ways to start (phase 2)", () => {
     ).toBeNull();
     cleanup();
 
+    // The app has its config id, but the server hasn't opened them here.
     vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "123");
+    leadForms.available = false;
+    wrap(<DripBuilder onSaved={vi.fn()} />);
+    expect(
+      await screen.findByRole("radio", { name: /messages you from an ad/ })
+    ).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(
+      screen.queryByRole("radio", { name: /fills a lead form/ })
+    ).toBeNull();
+    cleanup();
+
+    leadForms.available = true;
     leadForms.list = [{ formId: "9", name: "Spring offer", missing: false }];
     createDrip.mockResolvedValue(savedDrip());
     wrap(<DripBuilder onSaved={vi.fn()} />);
     nameIt();
-    fireEvent.click(screen.getByRole("radio", { name: /fills a lead form/ }));
+    fireEvent.click(
+      await screen.findByRole("radio", { name: /fills a lead form/ })
+    );
     expect(
       screen.getByText(
         "Only leads from the last 7 days. Past leads you import don't join."

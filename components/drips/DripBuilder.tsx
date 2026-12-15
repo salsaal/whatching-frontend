@@ -21,7 +21,6 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { listCampaigns } from "@/client-api/functions/campaigns";
-import { getLeadFormsOverview } from "@/client-api/functions/leadForms";
 import {
   createDrip,
   listDrips,
@@ -69,13 +68,10 @@ import {
   useWhatsAppNumberContext
 } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
+import { useLeadFormsOverview } from "@/hooks/useLeadFormsAccess";
 import { useStore } from "@/hooks/useStore";
 import { humanizeTemplateName } from "@/lib/displayFormat";
-import {
-  isLeadFormsEnabled,
-  LEAD_FORMS_HREF,
-  leadDripRule
-} from "@/lib/leadForms";
+import { LEAD_FORMS_HREF, leadDripRule } from "@/lib/leadForms";
 import {
   DEFAULT_DRIP_TIMEZONE,
   DEFAULT_SEND_HOURS,
@@ -390,18 +386,21 @@ export function DripBuilder({
   const hasStore =
     storeStatus === "connected" || storeStatus === "needs_attention";
   const showOrderGoal = hasStore && triggerType !== "order_placed";
-  // Lead forms stay hidden until they launch (a saved one still shows).
-  const leadFormsOn = isLeadFormsEnabled() || triggerType === "lead_form";
+  // Lead forms show only where the server says they're available (a saved
+  // one still shows).
+  const {
+    data: leadFormsData,
+    isLoading: isFormsLoading,
+    enabled: leadFormsAsked
+  } = useLeadFormsOverview();
+  const leadFormsOn =
+    (leadFormsAsked && leadFormsData?.data.available === true) ||
+    triggerType === "lead_form";
   const automaticChoices = AUTOMATIC_TRIGGERS.filter(
     (type) =>
       (type !== "order_placed" || hasStore || triggerType === "order_placed") &&
       (type !== "lead_form" || leadFormsOn)
   );
-  const { data: leadFormsData, isLoading: isFormsLoading } = useQuery({
-    queryKey: ["lead-forms", orgId],
-    queryFn: getLeadFormsOverview,
-    enabled: triggerType === "lead_form" && leadFormsOn && can("contacts:view")
-  });
   const leadForms = (leadFormsData?.data.forms || []).filter(
     (form) => !form.missing || leadFormIds.includes(form.formId)
   );

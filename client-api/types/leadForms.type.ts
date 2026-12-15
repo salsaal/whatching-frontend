@@ -47,7 +47,9 @@ export interface LeadCounts {
 }
 
 export interface LeadFormsOverview {
-  /** False without a paid plan. */
+  /** The launch switch: false hides lead forms everywhere. */
+  available: boolean;
+  /** False without a paid plan (only matters when available). */
   allowed: boolean;
   pages: LeadPage[];
   forms: LeadForm[];

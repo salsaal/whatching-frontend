@@ -39,6 +39,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@/client-api/functions/leadForms", () => api);
 
 const { LeadFormsTab } = await import("@/components/leadForms/LeadFormsTab");
+const { useLeadFormsAvailable } = await import("@/hooks/useLeadFormsAccess");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
 
 globalThis.ResizeObserver ??= class {
@@ -51,6 +52,7 @@ Element.prototype.scrollIntoView ??= () => undefined;
 const overview = (changes: Record<string, unknown> = {}) => ({
   status: "success",
   data: {
+    available: true,
     allowed: true,
     pages: [
       {
@@ -123,6 +125,7 @@ const renderTab = () =>
   );
 
 beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "123");
   Object.values(api).forEach((fn) => fn.mockReset());
   member.isOwnerOrAdmin = true;
   api.listLeads.mockResolvedValue({
@@ -133,9 +136,59 @@ beforeEach(() => {
     activeOrganization: { _id: "org", name: "Emma's Linen House" }
   } as never);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
+
+describe("whether the Meta Ads page shows its Lead forms tab", () => {
+  const Probe = () => {
+    const { available, isChecking } = useLeadFormsAvailable();
+    return <p>{isChecking ? "checking" : available ? "shown" : "hidden"}</p>;
+  };
+  const renderProbe = () =>
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <Probe />
+      </QueryClientProvider>
+    );
+
+  it("follows the server's switch", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(overview({ available: false }));
+    renderProbe();
+    expect(await screen.findByText("hidden")).toBeTruthy();
+    cleanup();
+
+    api.getLeadFormsOverview.mockResolvedValue(overview());
+    renderProbe();
+    expect(await screen.findByText("shown")).toBeTruthy();
+  });
+
+  it("stays hidden without the app's config id, without asking", () => {
+    vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "");
+    renderProbe();
+    expect(screen.getByText("hidden")).toBeTruthy();
+    expect(api.getLeadFormsOverview).not.toHaveBeenCalled();
+  });
+});
 
 describe("the Lead forms tab", () => {
+  it("shows nothing at all while lead forms aren't available", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(
+      overview({ available: false, allowed: false, pages: [], forms: [] })
+    );
+    const { container } = renderTab();
+    await waitFor(() =>
+      expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    );
+    expect(container.textContent).toBe("");
+    expect(screen.queryByText("See plans")).toBeNull();
+  });
+
   it("is locked without a paid plan", async () => {
     api.getLeadFormsOverview.mockResolvedValue(
       overview({ allowed: false, pages: [], forms: [] })

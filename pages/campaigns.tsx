@@ -28,7 +28,8 @@ import { PermissionGate } from "@/components/common/NoAccess";
 import { LeadFormsTab } from "@/components/leadForms/LeadFormsTab";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
-import { isLeadFormsEnabled, LEAD_FORMS_TAB } from "@/lib/leadForms";
+import { useLeadFormsAvailable } from "@/hooks/useLeadFormsAccess";
+import { LEAD_FORMS_TAB } from "@/lib/leadForms";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -53,11 +54,15 @@ function AdsPageContent() {
     Boolean(metaConfig?.wabaId || metaConfig?.phoneNumberId);
 
   // Ads, or Lead forms (/campaigns?tab=lead-forms, also from the owner's
-  // "Leads stopped coming in" email). Lead forms stay hidden until launch.
-  const showLeadForms = isLeadFormsEnabled();
+  // "Leads stopped coming in" email). Hidden unless the server says they're
+  // available to this workspace.
+  const { available: showLeadForms, isChecking: isCheckingLeadForms } =
+    useLeadFormsAvailable();
   const [tabParam, setTab] = useQueryState("tab", parseAsString);
   const tab =
-    showLeadForms && tabParam === LEAD_FORMS_TAB ? "lead-forms" : "ads";
+    tabParam === LEAD_FORMS_TAB && (showLeadForms || isCheckingLeadForms)
+      ? "lead-forms"
+      : "ads";
   const [range, setRange] = useState<AdsRange>("30d");
   const [sort, setSort] = useState<AdsSort>("recent");
   const [filter, setFilter] = useState<AdsFilter>("all");

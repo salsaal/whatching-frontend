@@ -5,12 +5,12 @@ import { CardRow, ContactCard } from "@/components/contacts/ContactCard";
 import { LeadAnswers } from "@/components/leadForms/LeadsList";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { formatDateTime, formatWhen } from "@/lib/displayFormat";
-import { isLeadFormsEnabled } from "@/lib/leadForms";
+import { useLeadFormsAvailable } from "@/hooks/useLeadFormsAccess";
 
 /**
  * "Lead form answers" in the contact panels (inbox and Contacts): the
  * forms this person filled, newest first. Hidden when there are none, and
- * until lead forms launch.
+ * when lead forms aren't available to this workspace.
  */
 export function LeadFormAnswersCard({
   subscriberId
@@ -18,8 +18,8 @@ export function LeadFormAnswersCard({
   subscriberId: string;
 }) {
   const { can } = useCurrentMembership();
-  const enabled =
-    isLeadFormsEnabled() && Boolean(subscriberId) && can("contacts:view");
+  const { available } = useLeadFormsAvailable();
+  const enabled = available && Boolean(subscriberId) && can("contacts:view");
   const { data } = useQuery({
     queryKey: ["lead-forms", "contact", subscriberId],
     queryFn: () => getContactLeads(subscriberId),
