@@ -1025,7 +1025,7 @@ describe("more ways to start (phase 2)", () => {
     fireEvent.click(screen.getByRole("radio", { name: /fills a lead form/ }));
     expect(
       screen.getByText(
-        "Only people who ticked every tick-box on your form, and only within 7 days of filling it."
+        "Only leads from the last 7 days. Past leads you import don't join."
       )
     ).toBeTruthy();
     saveDraft();

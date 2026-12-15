@@ -216,7 +216,7 @@ Meta instant forms (lead ads): people who fill one become WhatsApp contacts tagg
 
 - **Tab** (`components/leadForms/LeadFormsTab.tsx`): locked "Lead forms are part of every paid plan." without one. Facebook Pages (Connect / Connect again with the server's problem text, Check for new forms, Disconnect), waiting leads with "Add waiting leads now", Forms (leads, last lead, the tag, drips that start on it or "No drip yet. Make one" → `/drips/new?trigger=lead_form&form=<id>`, Import past leads), and the Leads list (status and form filters, Load more; the server's `statusText` / `messagingText` as given, the ad's name, answers on request).
 - **Connect** (`ConnectLeadPages.tsx`): `FB.login` with the lead forms config, then the Page chooser when the server asks (Pages connected elsewhere, or whose leads the person can't see, greyed out with the reason).
-- **Drips**: start option "Someone fills a lead form" (any form or chosen ones, up to 20), with the rule from `rules.autoMessageMaxAgeDays`; its own consent line when starting.
+- **Drips**: start option "Someone fills a lead form" (any form or chosen ones, up to 20), with the rule from `rules.autoMessageMaxAgeDays` (only leads from the last N days; imported leads never join). Starting uses the same consent tick as every other automatic drip; nothing asks about the form's own tick-boxes.
 - **Contact panels**: "Lead form answers" (newest 10) after Broadcasts and drips, only when they filled one.
 - **Ads table**: "Form leads" (in the period, all time under it) once an ad has brought a lead.
 

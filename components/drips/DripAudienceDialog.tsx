@@ -572,9 +572,8 @@ function StartAutomaticDripDialog({
               className="mt-0.5"
             />
             <span>
-              {drip.trigger.type === "lead_form"
-                ? `My lead form asks people to agree to WhatsApp messages from ${business}.`
-                : `People who join this drip have agreed to get WhatsApp messages from ${business}.`}
+              People who join this drip have agreed to get WhatsApp messages
+              from {business}.
             </span>
           </label>
           {/* Over the contact limit: say why, with Make room. */}

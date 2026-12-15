@@ -58,9 +58,9 @@ describe("lead forms", () => {
 
   it("takes its numbers from the server's rules", () => {
     expect(leadDripRule(7)).toBe(
-      "Only people who ticked every tick-box on your form, and only within 7 days of filling it."
+      "Only leads from the last 7 days. Past leads you import don't join."
     );
-    expect(leadDripRule(1)).toMatch(/within 1 day of/);
+    expect(leadDripRule(1)).toMatch(/last 1 day\./);
     expect(importText(5000)).toBe(
       "Adds up to 5,000 past leads as contacts. They don't get automatic messages."
     );

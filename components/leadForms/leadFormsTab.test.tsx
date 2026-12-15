@@ -99,8 +99,8 @@ const lead = {
   answers: [{ key: "budget", label: "Your budget", value: "£500" }],
   status: "added",
   statusText: "Added to contacts",
-  messaging: "no_consent",
-  messagingText: "Not messaged: they left a tick-box on the form unticked",
+  messaging: "no_drip",
+  messagingText: "Not messaged: no drip starts on this form",
   source: "webhook",
   contactId: "c1",
   createdAt: "2026-12-14T10:00:00Z"
@@ -159,9 +159,7 @@ describe("the Lead forms tab", () => {
     // The server's own sentences, and the ad's name (never its number).
     expect(await screen.findByText("Added to contacts")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Not messaged: they left a tick-box on the form unticked"
-      )
+      screen.getByText("Not messaged: no drip starts on this form")
     ).toBeTruthy();
     expect(screen.getByText(/Winter sale ad/)).toBeTruthy();
     expect(screen.queryByText(/555/)).toBeNull();

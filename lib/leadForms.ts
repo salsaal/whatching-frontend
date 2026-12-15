@@ -24,7 +24,7 @@ export const LOCKED_TEXT = "Lead forms are part of every paid plan.";
 
 /** The drip builder's rule, from the server's number of days. */
 export const leadDripRule = (days = 7) =>
-  `Only people who ticked every tick-box on your form, and only within ${days} ${days === 1 ? "day" : "days"} of filling it.`;
+  `Only leads from the last ${days} ${days === 1 ? "day" : "days"}. Past leads you import don't join.`;
 
 export const importText = (max = 5000) =>
   `Adds up to ${max.toLocaleString("en-IN")} past leads as contacts. They don't get automatic messages.`;
