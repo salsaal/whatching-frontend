@@ -20,6 +20,11 @@ export const adCampaignLine = (
 export const isWaitingAd = (ad: Pick<CampaignSource, "touchCount">) =>
   ad.touchCount === 0;
 
+/** No chats from the ad: "Form leads only" when it brought form leads. */
+export const noMessagesText = (
+  ad: Pick<CampaignSource, "touchCount" | "leadCount">
+) => ((ad.leadCount ?? 0) > 0 ? "Form leads only" : "No messages yet");
+
 /** A name we guessed from the ad's headline, or none at all. */
 export const hasGuessedName = (ad: Pick<CampaignSource, "labelSource">) =>
   ad.labelSource === "headline" || ad.labelSource === "fallback";

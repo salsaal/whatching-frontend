@@ -92,3 +92,16 @@ describe("lead forms", () => {
     );
   });
 });
+
+describe("ads that only bring form leads", () => {
+  it("say so instead of 'No messages yet'", async () => {
+    const { noMessagesText } = await import("./ads");
+    expect(noMessagesText({ touchCount: 0, leadCount: 3 })).toBe(
+      "Form leads only"
+    );
+    expect(noMessagesText({ touchCount: 0, leadCount: 0 })).toBe(
+      "No messages yet"
+    );
+    expect(noMessagesText({ touchCount: 0 })).toBe("No messages yet");
+  });
+});

@@ -23,6 +23,7 @@ import {
   adDisplayName,
   canUseMetaName,
   isWaitingAd,
+  noMessagesText,
   metaStatusPresentation
 } from "@/lib/ads";
 import { formatCount, formatWhen } from "@/lib/displayFormat";
@@ -78,10 +79,10 @@ function AdTags({ ad }: { ad: CampaignSource }) {
   );
 }
 
-/** People in the period, all-time under it; or "No messages yet". */
+/** People in the period, all-time under it; or "No messages yet" ("Form leads only"). */
 function People({ ad, range }: { ad: CampaignSource; range: AdsRange }) {
   if (isWaitingAd(ad)) {
-    return <span className="text-muted-foreground">No messages yet</span>;
+    return <span className="text-muted-foreground">{noMessagesText(ad)}</span>;
   }
   return (
     <div>
@@ -456,7 +457,7 @@ export function AdsList({
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {isWaitingAd(ad) ? (
-                    "No messages yet"
+                    noMessagesText(ad)
                   ) : (
                     <>
                       <span className="font-semibold text-foreground tabular-nums">
