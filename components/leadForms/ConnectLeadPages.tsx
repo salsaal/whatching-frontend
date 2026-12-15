@@ -39,7 +39,7 @@ export function useConnectLeadPages() {
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["lead-forms"] });
 
-  const { mutate: sendCode, isPending: isSendingCode } = useMutation({
+  const { mutate: sendToken, isPending: isSendingToken } = useMutation({
     mutationFn: connectLeadForms,
     meta: { showToast: false },
     onSuccess: ({ data }) => {
@@ -63,23 +63,21 @@ export function useConnectLeadPages() {
     window.FB.login(
       (response) => {
         setIsOpeningFacebook(false);
-        const code = (
-          response as { authResponse?: { code?: string } }
-        ).authResponse?.code?.trim();
+        // A user-token login (Facebook Login for Business): the popup
+        // answers with the person's token, which the server checks.
+        const accessToken = (
+          response as { authResponse?: { accessToken?: string } }
+        ).authResponse?.accessToken?.trim();
         // Closed without finishing: nothing to say.
-        if (code) sendCode(code);
+        if (accessToken) sendToken(accessToken);
       },
-      {
-        config_id: configId,
-        response_type: "code",
-        override_default_response_type: true
-      }
+      { config_id: configId }
     );
   };
 
   return {
     connect,
-    isConnecting: isOpeningFacebook || isSendingCode,
+    isConnecting: isOpeningFacebook || isSendingToken,
     choices,
     closeChoices: () => setChoices(null),
     onConnected: refresh

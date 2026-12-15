@@ -177,6 +177,39 @@ describe("whether the Meta Ads page shows its Lead forms tab", () => {
 });
 
 describe("the Lead forms tab", () => {
+  it("sends the popup's token to connect, and nothing when it's closed", async () => {
+    let answer: { authResponse?: { accessToken?: string } } = {
+      authResponse: { accessToken: " fb-token " }
+    };
+    const login = vi.fn<
+      (callback: (response: unknown) => void, options: unknown) => void
+    >((callback) => callback(answer));
+    (window as unknown as { FB: unknown }).FB = { login };
+    api.getLeadFormsOverview.mockResolvedValue(
+      overview({ pages: [], forms: [] })
+    );
+    api.connectLeadForms.mockResolvedValue({
+      status: "success",
+      data: { needsChoice: false, pages: [] }
+    });
+    renderTab();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect Facebook Page" })
+    );
+    await waitFor(() =>
+      expect(api.connectLeadForms).toHaveBeenCalledWith("fb-token")
+    );
+    expect(login.mock.calls[0][1]).toEqual({ config_id: "123" });
+
+    answer = {};
+    fireEvent.click(
+      screen.getByRole("button", { name: "Connect Facebook Page" })
+    );
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(api.connectLeadForms).toHaveBeenCalledTimes(1);
+    delete (window as unknown as { FB?: unknown }).FB;
+  });
+
   it("shows nothing at all while lead forms aren't available", async () => {
     api.getLeadFormsOverview.mockResolvedValue(
       overview({ available: false, allowed: false, pages: [], forms: [] })

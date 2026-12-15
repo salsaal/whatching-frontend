@@ -36,11 +36,12 @@ export const getContactLeads = async (subscriberId: string) =>
   ).data;
 
 /** The code from the Facebook login popup. */
-export const connectLeadForms = async (code: string) =>
+/** The token from Facebook's login popup (a user-token configuration). */
+export const connectLeadForms = async (accessToken: string) =>
   (
     await api.post<LeadFormsReply<LeadConnectResult>>(
       LEAD_FORM_ENDPOINTS.CONNECT,
-      { code }
+      { accessToken }
     )
   ).data;
 
