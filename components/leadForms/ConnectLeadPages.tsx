@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { useLeadFormsOverview } from "@/hooks/useLeadFormsAccess";
 import { dripErrorMessage } from "@/lib/drips";
-import { pageChoiceProblem } from "@/lib/leadForms";
+import { pageChoiceProblem, pageResultsText } from "@/lib/leadForms";
 import { cn } from "@/lib/utils";
 
 const errorText = (error: unknown) =>
@@ -133,11 +133,11 @@ export function ChooseLeadPagesDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {results ? "Some Pages weren't connected" : "Choose your Pages"}
+            {results ? pageResultsText(results).title : "Choose your Pages"}
           </DialogTitle>
           <DialogDescription>
             {results
-              ? "The others are connected."
+              ? pageResultsText(results).description
               : "Leads from the Pages you choose become contacts here."}
           </DialogDescription>
         </DialogHeader>

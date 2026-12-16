@@ -6,6 +6,7 @@ import {
   formStateNote,
   importText,
   leadFormsLoginId,
+  pageResultsText,
   leadDripRule,
   newLeadDripHref,
   pageChoiceProblem,
@@ -43,6 +44,22 @@ describe("lead forms", () => {
     vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "123");
     expect(leadFormsLoginId(null)).toBe("123");
     expect(leadFormsLoginId("999")).toBe("999");
+  });
+
+  it("words the connect results without claiming others connected", () => {
+    expect(pageResultsText([{ connected: false }])).toEqual({
+      title: "Your Page wasn't connected",
+      description: "See why below."
+    });
+    expect(
+      pageResultsText([{ connected: false }, { connected: false }]).title
+    ).toBe("Your Pages weren't connected");
+    expect(
+      pageResultsText([{ connected: false }, { connected: true }])
+    ).toEqual({
+      title: "Some Pages weren't connected",
+      description: "The others are connected."
+    });
   });
 
   it("says why a Page can't be chosen", () => {

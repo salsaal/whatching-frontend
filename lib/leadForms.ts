@@ -29,6 +29,22 @@ export const leadDripRule = (days = 7) =>
 export const importText = (max = 5000) =>
   `Adds up to ${max.toLocaleString("en-IN")} past leads as contacts. They don't get automatic messages.`;
 
+/** The dialog after connecting, shown when at least one Page failed. */
+export const pageResultsText = (results: { connected: boolean }[]) => {
+  if (results.some((result) => result.connected))
+    return {
+      title: "Some Pages weren't connected",
+      description: "The others are connected."
+    };
+  return {
+    title:
+      results.length === 1
+        ? "Your Page wasn't connected"
+        : "Your Pages weren't connected",
+    description: "See why below."
+  };
+};
+
 /** Why a Page can't be chosen; null when it can. */
 export const pageChoiceProblem = (page: LeadPageChoice) => {
   if (page.connected) return "Already connected";
