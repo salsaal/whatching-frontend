@@ -430,6 +430,82 @@ describe("Link screen", () => {
     );
   });
 
+  it("asks before moving a workspace from another Shopify store", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    const switchAnswer = {
+      status: "success",
+      data: {
+        needsStoreSwitch: true,
+        workspace: { id: "w1", name: "Emma's Linen House" },
+        currentStore: { name: "Emma's First Shop", billedThere: true }
+      }
+    };
+    api.linkShopify
+      .mockResolvedValueOnce(switchAnswer)
+      .mockResolvedValueOnce(switchAnswer)
+      .mockResolvedValueOnce(session(true));
+    renderApp();
+
+    await screen.findByText("Connect your Whatching account");
+    fillLinkForm();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+
+    expect(await screen.findByText("Connect this store instead?")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Emma's Linen House is connected to Emma's First Shop. If you continue, Emma's First Shop stops getting order updates and this store is connected instead."
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Your Whatching plan on Emma's First Shop's Shopify bill is cancelled. You'll choose a plan for this store next."
+      )
+    ).toBeTruthy();
+
+    // Cancel goes back to the form, with nothing sent.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Connect this store instead?")).toBe(null);
+    expect(api.linkShopify).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await screen.findByText("Connect this store instead?");
+
+    fireEvent.click(screen.getByRole("button", { name: "Connect this store" }));
+    await waitFor(() =>
+      expect(api.linkShopify).toHaveBeenLastCalledWith({
+        email: "owner@example.com",
+        password: "secret-password",
+        optInConfirmed: true,
+        workspaceId: "w1",
+        replaceStore: true
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Connect this store instead?")).toBe(null)
+    );
+  });
+
+  it("leaves out the plan line when the old store didn't bill the plan", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    api.linkShopify.mockResolvedValueOnce({
+      status: "success",
+      data: {
+        needsStoreSwitch: true,
+        workspace: { id: "w1", name: "Acme" },
+        currentStore: { name: "Old Shop", billedThere: false }
+      }
+    });
+    renderApp();
+
+    await screen.findByText("Connect your Whatching account");
+    fillLinkForm();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+
+    expect(await screen.findByText("Connect this store instead?")).toBeTruthy();
+    expect(screen.queryByText(/Shopify bill is cancelled/)).toBe(null);
+  });
+
   it("shows the reason a link was refused", async () => {
     api.openShopifySession.mockResolvedValue(session(false));
     api.linkShopify.mockRejectedValue({
@@ -671,6 +747,7 @@ describe("Billing screen", () => {
     expect(screen.getByText("Pro + Store")).toBeTruthy();
     expect(screen.getByText("₹2,998/month")).toBeTruthy();
     expect(screen.getByText("₹4,498/month")).toBeTruthy();
+    expect(screen.getByText("₹69")).toBeTruthy();
     expect(screen.getAllByText("No charge for the first 7 days")).toHaveLength(
       2
     );
@@ -690,6 +767,28 @@ describe("Billing screen", () => {
         "_top"
       )
     );
+  });
+
+  it("shows prices in the currency Shopify bills the store in", async () => {
+    const usd = bundle();
+    usd.data.products = usd.data.products.map((product, index) => ({
+      ...product,
+      priceMonthly: index ? 48.33 : 32.21,
+      currency: "USD"
+    }));
+    usd.data.aiTokenPacks = [
+      { ...usd.data.aiTokenPacks[0], price: 0.74, currency: "USD" }
+    ];
+    api.syncShopifyBilling.mockResolvedValue(usd);
+    await openBilling();
+
+    expect(await screen.findByText("$32.21/month")).toBeTruthy();
+    expect(screen.getByText("$48.33/month")).toBeTruthy();
+    expect(screen.getByText("$0.74")).toBeTruthy();
+    expect(screen.queryByText(/₹/)).toBe(null);
+    expect(
+      screen.getByText("Shopify adds any applicable taxes to its bill.")
+    ).toBeTruthy();
   });
 
   it("marks the current bundle, offers Switch, and cancels after a confirmation", async () => {

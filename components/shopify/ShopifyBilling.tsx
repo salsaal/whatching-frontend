@@ -14,7 +14,7 @@ import type {
 } from "@/client-api/types/shopify.type";
 import { SHOPIFY_BILLING_KEY } from "@/components/shopify/shopifyStoreApi";
 import { Button } from "@/components/ui/button";
-import { formatCurrency, formatDate } from "@/lib/billing";
+import { formatDate } from "@/lib/billing";
 import {
   SHOPIFY_FROZEN_TEXT,
   SHOPIFY_TAXES_TEXT,
@@ -24,6 +24,7 @@ import {
   shopifyCancelledLine,
   shopifyCurrentLine,
   shopifyNoChargeLine,
+  shopifyPrice,
   shopifyPriceLabel,
   shopifyProductFeatures,
   shopifyProductName,
@@ -179,7 +180,7 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
           )}
         </div>
         <p className="mt-3 font-heading text-2xl font-semibold">
-          {shopifyPriceLabel(product.priceMonthly)}
+          {shopifyPriceLabel(product.priceMonthly, product.currency)}
         </p>
         {product.key === "store_addon" && (
           <p className="mt-1 text-sm text-muted-foreground">
@@ -290,7 +291,7 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{tokenPack.label}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatCurrency(tokenPack.price)}
+                    {shopifyPrice(tokenPack.price, tokenPack.currency)}
                   </p>
                 </div>
                 <Button

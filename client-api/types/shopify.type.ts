@@ -46,6 +46,8 @@ export interface ShopifyLinkPayload {
   password: string;
   optInConfirmed: true;
   workspaceId?: string;
+  /** After "Connect this store instead?": move the workspace to this store. */
+  replaceStore?: true;
 }
 
 export interface ShopifyWorkspaceChoice {
@@ -60,8 +62,19 @@ export interface ShopifyLinkResponse {
    * to choose from; the same request then goes again with `workspaceId`.
    */
   data:
-    | (ShopifySession & { needsWorkspace?: false })
-    | { needsWorkspace: true; workspaces: ShopifyWorkspaceChoice[] };
+    | (ShopifySession & { needsWorkspace?: false; needsStoreSwitch?: false })
+    | {
+        needsWorkspace: true;
+        needsStoreSwitch?: false;
+        workspaces: ShopifyWorkspaceChoice[];
+      }
+    | {
+        /** The workspace already has another Shopify store. */
+        needsStoreSwitch: true;
+        needsWorkspace?: false;
+        workspace: ShopifyWorkspaceChoice;
+        currentStore: { name: string; billedThere: boolean };
+      };
 }
 
 /** The Store page's data, plus what the setup checklist needs. */
@@ -105,7 +118,8 @@ export interface ShopifyBillingProduct {
   key: ShopifyProductKey;
   name: string;
   priceMonthly: number;
-  currency: "INR";
+  /** What Shopify charges the store in: INR, or USD for everyone else. */
+  currency: string;
   trialDays: number;
 }
 
@@ -114,7 +128,7 @@ export interface ShopifyAiTokenPack {
   label: string;
   tokens: number;
   price: number;
-  currency: "INR";
+  currency: string;
 }
 
 /** GET /shopify/billing and POST /shopify/billing/sync. */

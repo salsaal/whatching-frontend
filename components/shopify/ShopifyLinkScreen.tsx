@@ -109,6 +109,11 @@ function ShopifySignInForm({
     null
   );
   const [workspaceId, setWorkspaceId] = useState("");
+  // The chosen workspace already has another Shopify store: ask first.
+  const [storeSwitch, setStoreSwitch] = useState<{
+    workspace: ShopifyWorkspaceChoice;
+    currentStore: { name: string; billedThere: boolean };
+  } | null>(null);
   const [error, setError] = useState("");
 
   const { mutate, isPending } = useMutation({
@@ -121,6 +126,14 @@ function ShopifySignInForm({
         setWorkspaceId("");
         return;
       }
+      if (data.needsStoreSwitch) {
+        setStoreSwitch({
+          workspace: data.workspace,
+          currentStore: data.currentStore
+        });
+        return;
+      }
+      setStoreSwitch(null);
       setPassword("");
       queryClient.setQueryData<ShopifySessionResponse>(SHOPIFY_SESSION_KEY, {
         status: response.status,
@@ -148,12 +161,78 @@ function ShopifySignInForm({
     });
   };
 
+  const switchStore = () => {
+    if (!storeSwitch) return;
+    setError("");
+    mutate({
+      email: email.trim(),
+      password,
+      optInConfirmed: true,
+      workspaceId: storeSwitch.workspace.id,
+      replaceStore: true
+    });
+  };
+
   const startOver = () => {
+    setStoreSwitch(null);
     setWorkspaces(null);
     setWorkspaceId("");
     setPassword("");
     setError("");
   };
+
+  if (storeSwitch) {
+    const { workspace, currentStore } = storeSwitch;
+    const workspaceName = workspace.name || "This workspace";
+    return (
+      <div className="space-y-4">
+        <div className="rounded-lg border bg-muted/40 p-4">
+          <h2 className="font-heading text-base font-semibold">
+            Connect this store instead?
+          </h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {workspaceName} is connected to {currentStore.name}. If you
+            continue, {currentStore.name} stops getting order updates and this
+            store is connected instead.
+          </p>
+          {currentStore.billedThere && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Your Whatching plan on {currentStore.name}&apos;s Shopify bill is
+              cancelled. You&apos;ll choose a plan for this store next.
+            </p>
+          )}
+        </div>
+        {error && (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row-reverse">
+          <Button
+            type="button"
+            className="sm:flex-1"
+            disabled={isPending}
+            onClick={switchStore}
+          >
+            {isPending && <Loader2 className="size-4 animate-spin" />}
+            Connect this store
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="sm:flex-1"
+            disabled={isPending}
+            onClick={() => {
+              setStoreSwitch(null);
+              setError("");
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="space-y-4">

@@ -133,9 +133,30 @@ const PRODUCT_NAMES: Record<ShopifyProductKey, string> = {
 export const shopifyProductName = (key: ShopifyProductKey) =>
   PRODUCT_NAMES[key];
 
-/** "₹2,998/month": Shopify's price, from GET /shopify/billing. */
-export const shopifyPriceLabel = (priceMonthly: number) =>
-  `${formatCurrency(priceMonthly)}/month`;
+/**
+ * A Shopify price in the currency the store is charged in: rupees as on
+ * the website ("₹2,998"), anything else with cents ("$32.21").
+ */
+export const shopifyPrice = (amount: number, currency?: string | null) => {
+  const code = (currency || "INR").toUpperCase();
+  if (code === "INR") return formatCurrency(amount);
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${code}`;
+  }
+};
+
+/** "₹2,998/month" or "$32.21/month": Shopify's price, from GET /shopify/billing. */
+export const shopifyPriceLabel = (
+  priceMonthly: number,
+  currency?: string | null
+) => `${shopifyPrice(priceMonthly, currency)}/month`;
 
 /** Under Shopify's prices: its approval page adds "plus any applicable taxes". */
 export const SHOPIFY_TAXES_TEXT =
