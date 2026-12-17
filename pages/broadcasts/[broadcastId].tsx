@@ -72,7 +72,11 @@ import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
 import { describeAudience } from "@/lib/broadcastAudience";
-import { computeBroadcastFunnel } from "@/lib/broadcastFunnel";
+import {
+  computeBroadcastFunnel,
+  RECIPIENTS_CLEARED_TEXT,
+  recipientsCleared
+} from "@/lib/broadcastFunnel";
 import {
   formatCount,
   formatCountdown,
@@ -337,6 +341,16 @@ function BroadcastDetailsPageContent() {
   }, [data?.pages, search]);
   const recipientsTotal =
     data?.pages[data.pages.length - 1]?.data.recipientsPagination?.total || 0;
+  // Unfiltered and still empty on an old broadcast: the list was cleared.
+  const isRecipientListCleared =
+    Boolean(data) &&
+    !search &&
+    !recipientStatus &&
+    recipientsCleared({
+      startedAt: broadcast?.startedAt || broadcast?.createdAt,
+      statsTotal: funnel.total,
+      listTotal: recipientsTotal
+    });
 
   useEffect(() => {
     const sentinel = loadMoreRef.current;
@@ -790,9 +804,11 @@ function BroadcastDetailsPageContent() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <h2 className="font-heading text-lg font-semibold">
                     Recipients{" "}
-                    <span className="text-sm font-normal text-muted-foreground">
-                      {formatCount(recipientsTotal)}
-                    </span>
+                    {!isRecipientListCleared && (
+                      <span className="text-sm font-normal text-muted-foreground">
+                        {formatCount(recipientsTotal)}
+                      </span>
+                    )}
                   </h2>
                   <div className="relative sm:w-64">
                     <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -978,9 +994,11 @@ function BroadcastDetailsPageContent() {
                   {broadcast.status === "draft" ||
                   broadcast.status === "scheduled"
                     ? "Recipients appear here once the broadcast starts."
-                    : search || recipientStatus
-                      ? "No recipients match these filters."
-                      : "No recipients yet."}
+                    : isRecipientListCleared
+                      ? RECIPIENTS_CLEARED_TEXT
+                      : search || recipientStatus
+                        ? "No recipients match these filters."
+                        : "No recipients yet."}
                 </div>
               )}
               <div ref={loadMoreRef} className="h-px" />

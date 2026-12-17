@@ -42,3 +42,29 @@ export const computeBroadcastFunnel = (
     sentOnly: n(stats?.sentRecipients)
   };
 };
+
+/** Who-got-it rows are kept this long; the totals stay for good. */
+export const RECIPIENT_ROWS_KEPT_DAYS = 180;
+
+export const RECIPIENTS_CLEARED_TEXT =
+  "The list of who got this broadcast is kept for 180 days. The totals above stay.";
+
+/**
+ * An old broadcast whose per-person list has been cleared, so the list
+ * shouldn't read "0 recipients" next to totals that say otherwise.
+ */
+export const recipientsCleared = ({
+  startedAt,
+  statsTotal,
+  listTotal,
+  now = Date.now()
+}: {
+  startedAt?: string | null;
+  statsTotal: number;
+  listTotal: number;
+  now?: number;
+}) => {
+  if (!startedAt || statsTotal <= 0 || listTotal > 0) return false;
+  const age = now - new Date(startedAt).getTime();
+  return age > RECIPIENT_ROWS_KEPT_DAYS * 24 * 60 * 60 * 1000;
+};
