@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
@@ -36,26 +36,81 @@ function OptInBox({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2 text-sm">
-      <Checkbox
-        checked={checked}
-        onCheckedChange={(value) => onChange(value === true)}
-        className="mt-0.5"
-      />
-      {OPT_IN_TEXT}
-    </label>
+    <div>
+      <label className="flex cursor-pointer items-start gap-2 text-sm">
+        <Checkbox
+          checked={checked}
+          onCheckedChange={(value) => onChange(value === true)}
+          className="mt-0.5"
+        />
+        {OPT_IN_TEXT}
+      </label>
+      <p className="mt-1 ml-6 text-xs text-muted-foreground">
+        For example, a line near the checkout button: &ldquo;We&apos;ll send
+        your order updates on WhatsApp.&rdquo;
+      </p>
+    </div>
   );
 }
+
+/** A password field with a show/hide button. */
+function PasswordField({
+  id,
+  value,
+  onChange,
+  autoComplete
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+}) {
+  const [isVisible, setIsVisible] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={isVisible ? "text" : "password"}
+        autoComplete={autoComplete}
+        className="pr-10"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        required
+      />
+      <button
+        type="button"
+        onClick={() => setIsVisible((current) => !current)}
+        aria-label={isVisible ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
+      >
+        {isVisible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      </button>
+    </div>
+  );
+}
+
+const HOW_IT_WORKS = [
+  "Connect your WhatsApp number",
+  "Turn on order messages",
+  "Buyers get their order updates on WhatsApp"
+];
 
 /**
  * The first screen for a store that isn't linked yet: sign in to an
  * existing Whatching account, or create one here ("I'm new"). Nothing on
  * it leads to the Whatching website, so no Razorpay checkout either.
  */
-export function ShopifyLinkScreen({ shop }: { shop: ShopifyShopInfo }) {
+export function ShopifyLinkScreen({
+  shop,
+  prefill
+}: {
+  shop: ShopifyShopInfo;
+  /** The shop owner's email and name from Shopify; editable. */
+  prefill?: { email: string | null; name: string | null } | null;
+}) {
   // Most merchants who install from the App Store are new to Whatching.
   const [mode, setMode] = useState("new");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(prefill?.email || "");
 
   return (
     <section className="mx-auto max-w-md rounded-lg border bg-white p-6 shadow-xs sm:p-8">
@@ -63,9 +118,19 @@ export function ShopifyLinkScreen({ shop }: { shop: ShopifyShopInfo }) {
         Connect your Whatching account
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Link {shop.name} to a Whatching workspace to send order updates on
+        Connect {shop.name} to your Whatching account to send order updates on
         WhatsApp.
       </p>
+      <ol className="mt-4 grid gap-2 rounded-md bg-muted/50 p-3 text-sm sm:grid-cols-3">
+        {HOW_IT_WORKS.map((step, index) => (
+          <li key={step} className="flex gap-2">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+              {index + 1}
+            </span>
+            <span className="text-muted-foreground">{step}</span>
+          </li>
+        ))}
+      </ol>
 
       <Tabs value={mode} onValueChange={setMode} className="mt-6 gap-5">
         <TabsList className="grid h-auto w-full grid-cols-2">
@@ -82,6 +147,7 @@ export function ShopifyLinkScreen({ shop }: { shop: ShopifyShopInfo }) {
         <TabsContent value="new">
           <ShopifySignupForm
             shop={shop}
+            prefill={prefill}
             onExistingAccount={(existingEmail) => {
               setEmail(existingEmail);
               setMode("existing");
@@ -251,7 +317,7 @@ function ShopifySignInForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Only workspace owners and admins can connect.
+        Only the account&apos;s owner or an admin can connect.
       </p>
       {workspaces ? (
         <div className="space-y-3">
@@ -312,13 +378,11 @@ function ShopifySignInForm({
                 Forgot password?
               </button>
             </div>
-            <Input
+            <PasswordField
               id="shopify-link-password"
-              type="password"
               autoComplete="current-password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
+              onChange={setPassword}
             />
           </div>
           <OptInBox checked={optIn} onChange={setOptIn} />
@@ -450,14 +514,16 @@ const isExistingAccountError = (error: unknown) => {
  */
 function ShopifySignupForm({
   shop,
+  prefill,
   onExistingAccount
 }: {
   shop: ShopifyShopInfo;
+  prefill?: { email: string | null; name: string | null } | null;
   onExistingAccount: (email: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState(prefill?.name || "");
+  const [email, setEmail] = useState(prefill?.email || "");
   // The store's own country first; India when Shopify doesn't say.
   const startCountry = phoneCountryFor(shop.country);
   const [countryCode, setCountryCode] = useState(
@@ -469,7 +535,6 @@ function ShopifySignupForm({
   const [phone, setPhone] = useState("");
   const [businessName, setBusinessName] = useState(shop.name || "");
   const [password, setPassword] = useState("");
-  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [optIn, setOptIn] = useState(false);
   const [error, setError] = useState("");
 
@@ -478,7 +543,6 @@ function ShopifySignupForm({
     meta: { showToast: false },
     onSuccess: (response) => {
       setPassword("");
-      setPasswordConfirm("");
       toast.success(
         response.message ||
           "Your Whatching account is ready. We've emailed you a link to confirm your address."
@@ -503,7 +567,6 @@ function ShopifySignupForm({
     }
   });
 
-  const passwordsMatch = password === passwordConfirm;
   const canSubmit =
     !isPending &&
     name.trim().length >= 2 &&
@@ -511,7 +574,6 @@ function ShopifySignupForm({
     phone.trim().length >= 6 &&
     businessName.trim().length >= 2 &&
     password.length >= 8 &&
-    passwordsMatch &&
     optIn;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -524,7 +586,6 @@ function ShopifySignupForm({
       phoneNumber: buildInternationalPhoneNumber(countryCode, phone),
       countryIso,
       password,
-      passwordConfirm,
       businessName: businessName.trim(),
       optInConfirmed: true
     });
@@ -581,31 +642,13 @@ function ShopifySignupForm({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="shopify-signup-password">Password</Label>
-        <Input
+        <PasswordField
           id="shopify-signup-password"
-          type="password"
           autoComplete="new-password"
           value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
+          onChange={setPassword}
         />
         <p className="text-xs text-muted-foreground">At least 8 characters.</p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="shopify-signup-password-confirm">
-          Confirm password
-        </Label>
-        <Input
-          id="shopify-signup-password-confirm"
-          type="password"
-          autoComplete="new-password"
-          value={passwordConfirm}
-          onChange={(event) => setPasswordConfirm(event.target.value)}
-          required
-        />
-        {passwordConfirm && !passwordsMatch && (
-          <p className="text-xs text-destructive">Passwords do not match.</p>
-        )}
       </div>
       <OptInBox checked={optIn} onChange={setOptIn} />
 

@@ -11,8 +11,7 @@ import {
   formatCurrency,
   formatDate,
   getPlanByTier,
-  isAdminGrantedPlan,
-  plans
+  isAdminGrantedPlan
 } from "@/lib/billing";
 import type { Organization } from "@/stores/organizationStore";
 
@@ -104,11 +103,20 @@ export const shopifyBilledSummary = (organization?: BillingFields | null) => {
   const billing = organization?.shopifyBilling;
   const status = String(billing?.status || "").toUpperCase();
   const periodEnd = billing?.currentPeriodEnd;
+  const trialEnd = billing?.trialEndsAt;
   let line: string | null = null;
   if (status === "FROZEN") {
     line = organization?.paymentGraceUntil
       ? `Your Shopify bill is unpaid, so Shopify has paused this subscription. Whatching keeps working until ${formatDate(organization.paymentGraceUntil)}.`
       : SHOPIFY_FROZEN_TEXT;
+  } else if (
+    status === "ACTIVE" &&
+    trialEnd &&
+    new Date(trialEnd).getTime() > Date.now()
+  ) {
+    // In the trial Shopify's period end is a month after it: the first
+    // charge is at the trial's end.
+    line = `First charge on ${formatDate(trialEnd)}`;
   } else if (status === "ACTIVE" && periodEnd) {
     line = `Renews ${formatDate(periodEnd)}`;
   } else if (periodEnd && new Date(periodEnd).getTime() > Date.now()) {
@@ -235,18 +243,30 @@ export const shopifyCancelledOnDelete = (
   );
 
 /** The plan features a bundle card lists. */
-export const shopifyProductFeatures = (key: ShopifyProductKey) => {
-  const plan = plans.find(
-    (item) => item.id === (key === "pro_store" ? "pro" : "basic")
-  );
-  if (!plan || key === "store_addon") return [];
-  return [
-    // Cart reminders are WooCommerce-only (App Store rule 1.1.4).
-    "Store included: order updates and cash-on-delivery checks",
-    ...plan.features,
-    ...(plan.bonusFeatures?.items || [])
-  ];
+// What each plan card lists inside Shopify, in a merchant's words. Cart
+// reminders are WooCommerce-only (App Store rule 1.1.4).
+const SHOPIFY_PRODUCT_FEATURES: Record<ShopifyProductKey, string[]> = {
+  basic_store: [
+    "Order updates on WhatsApp: confirmed, shipped, cancelled",
+    "Cash-on-delivery orders: the buyer confirms or cancels with one tap",
+    "Up to 10,000 people in your sending list",
+    "A shared inbox for you and 2 team members",
+    "Chatbot and AI replies to common questions",
+    "Keep using the WhatsApp Business app on your phone"
+  ],
+  pro_store: [
+    "Everything in Basic + Store",
+    "Up to 25,000 people in your sending list",
+    "Up to 2 WhatsApp numbers",
+    "You and 5 team members",
+    "WhatsApp forms and bookings",
+    "Instagram replies and automations"
+  ],
+  store_addon: []
 };
+
+export const shopifyProductFeatures = (key: ShopifyProductKey) =>
+  SHOPIFY_PRODUCT_FEATURES[key] || [];
 
 /** Is this product the one Shopify is billing now? And its date line. */
 export const shopifyCurrentLine = (

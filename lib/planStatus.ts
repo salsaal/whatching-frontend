@@ -519,6 +519,16 @@ export const getBillingHeadline = (
       action: null
     };
   }
+  // Billed by Shopify: the server's headline has the date, so only where
+  // the invoices are.
+  if (plan.key === "shopify") {
+    return {
+      headline,
+      headlineTone,
+      nextStep: "Your invoices are in Shopify.",
+      nextStepTone: "neutral"
+    };
+  }
   if (!SAID_BY_HEADLINE[state.state].includes(plan.key)) {
     const saidAlready =
       plan.key === "cancelled" ||

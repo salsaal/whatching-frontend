@@ -88,6 +88,33 @@ describe("getBillingHeadline (L)", () => {
     expect(status.headlineTone).toBe("neutral");
   });
 
+  it("doesn't repeat Shopify's date under the server's headline", () => {
+    const status = getBillingHeadline(
+      org({
+        billingProvider: "shopify",
+        razorpaySubscriptionId: undefined,
+        subscriptionStatus: undefined,
+        shopifyBilling: {
+          status: "ACTIVE",
+          product: "pro_store",
+          trialEndsAt: "2026-12-24T10:00:00Z",
+          currentPeriodEnd: "2027-01-23T10:00:00Z"
+        },
+        billingState: {
+          state: "trial",
+          headline: "Free trial of Pro. First charge on 24 Dec 2026.",
+          date: "2026-12-24T10:00:00Z"
+        }
+      }),
+      undefined,
+      NOW
+    );
+    expect(status.headline).toBe(
+      "Free trial of Pro. First charge on 24 Dec 2026."
+    );
+    expect(status.nextStep).toBe("Your invoices are in Shopify.");
+  });
+
   it("puts a failed payment in red with one next step", () => {
     const status = getBillingHeadline(
       org({

@@ -196,6 +196,12 @@ const renderApp = () =>
     </QueryClientProvider>
   );
 
+/** Links other than the help line's email address. */
+const websiteLinks = () =>
+  screen
+    .queryAllByRole("link")
+    .filter((link) => !link.getAttribute("href")?.startsWith("mailto:"));
+
 const openTab = (name: string) =>
   fireEvent.mouseDown(screen.getByRole("tab", { name }));
 
@@ -276,7 +282,7 @@ describe("Link screen", () => {
     renderApp();
     await screen.findByText("Connect your Whatching account");
     openTab("I already use Whatching");
-    expect(screen.queryByRole("link")).toBe(null);
+    expect(websiteLinks()).toEqual([]);
   });
 
   it("opens on I'm new, with the phone field on the store's country", async () => {
@@ -296,6 +302,92 @@ describe("Link screen", () => {
     ).toBeTruthy();
     expect(screen.getByText("+1")).toBeTruthy();
     expect(screen.getByDisplayValue("US")).toBeTruthy();
+  });
+
+  it("fills in the shop owner's details, with no Confirm password", async () => {
+    api.openShopifySession.mockResolvedValue({
+      status: "success",
+      data: {
+        shop,
+        link: null,
+        signupPrefill: { email: "emma@example.com", name: "Emma Stone" }
+      }
+    });
+    api.signupShopify.mockResolvedValue(session(true));
+    renderApp();
+    await screen.findByText("Connect your Whatching account");
+    // How it works, and the checkout example.
+    expect(screen.getByText("Connect your WhatsApp number")).toBeTruthy();
+    expect(screen.getByText("Turn on order messages")).toBeTruthy();
+    expect(
+      screen.getByText("Buyers get their order updates on WhatsApp")
+    ).toBeTruthy();
+    expect(screen.getByText(/a line near the checkout button/)).toBeTruthy();
+    // Everything stays editable.
+    expect((screen.getByLabelText("Your name") as HTMLInputElement).value).toBe(
+      "Emma Stone"
+    );
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe(
+      "emma@example.com"
+    );
+    expect(
+      (screen.getByLabelText("Business name") as HTMLInputElement).value
+    ).toBe("Whatching Test");
+    expect(screen.queryByLabelText("Confirm password")).toBe(null);
+    const password = screen.getByLabelText("Password") as HTMLInputElement;
+    expect(password.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password.type).toBe("text");
+
+    fireEvent.change(screen.getByPlaceholderText("9876543210"), {
+      target: { value: "9876543210" }
+    });
+    fireEvent.change(password, { target: { value: "secret-pass" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(api.signupShopify).toHaveBeenCalled());
+    expect(api.signupShopify.mock.calls[0][0]).not.toHaveProperty(
+      "passwordConfirm"
+    );
+    expect(api.signupShopify.mock.calls[0][0]).toMatchObject({
+      name: "Emma Stone",
+      email: "emma@example.com"
+    });
+  });
+
+  it("fills the shop owner's email into the sign-in form too", async () => {
+    api.openShopifySession.mockResolvedValue({
+      status: "success",
+      data: {
+        shop,
+        link: null,
+        signupPrefill: { email: "emma@example.com", name: null }
+      }
+    });
+    renderApp();
+    await screen.findByText("Connect your Whatching account");
+    expect((screen.getByLabelText("Your name") as HTMLInputElement).value).toBe(
+      ""
+    );
+    openTab("I already use Whatching");
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe(
+      "emma@example.com"
+    );
+    expect(
+      screen.getByText("Only the account's owner or an admin can connect.")
+    ).toBeTruthy();
+  });
+
+  it("offers an email for help on every screen", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    renderApp();
+    await screen.findByText("Connect your Whatching account");
+    expect(
+      screen
+        .getByRole("link", { name: "hello@whatching.com" })
+        .getAttribute("href")
+    ).toBe("mailto:hello@whatching.com");
+    expect(screen.getByText(/Need help\? Write to us at/)).toBeTruthy();
   });
 
   it("keeps India for the phone when Shopify sends no country", async () => {
@@ -326,7 +418,7 @@ describe("Link screen", () => {
       email: "owner@example.com",
       from: "shopify"
     });
-    expect(screen.queryByRole("link")).toBe(null);
+    expect(websiteLinks()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
     expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
   });
@@ -339,7 +431,7 @@ describe("Link screen", () => {
     expect(
       screen.getByText(/By creating an account you agree to our/)
     ).toBeTruthy();
-    const links = screen.getAllByRole("link");
+    const links = websiteLinks();
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "https://www.whatching.com/terms",
       "https://www.whatching.com/privacy-policy"
@@ -383,9 +475,6 @@ describe("Link screen", () => {
     fireEvent.change(screen.getByLabelText("Password"), {
       target: { value: "secret-pass" }
     });
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
-      target: { value: "secret-pass" }
-    });
     const create = screen.getByRole("button", { name: "Create account" });
     expect((create as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox"));
@@ -398,7 +487,6 @@ describe("Link screen", () => {
           email: "asha@example.com",
           countryIso: "IN",
           password: "secret-pass",
-          passwordConfirm: "secret-pass",
           businessName: "Whatching Test",
           optInConfirmed: true
         })
@@ -439,9 +527,6 @@ describe("Link screen", () => {
       target: { value: "9876543210" }
     });
     fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "secret-pass" }
-    });
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
       target: { value: "secret-pass" }
     });
     fireEvent.click(screen.getByRole("checkbox"));
@@ -604,7 +689,9 @@ describe("Store screens", () => {
     expect(await screen.findByText("Setup")).toBeTruthy();
     expect(screen.getByText("Connected")).toBeTruthy();
     expect(screen.getByText("Whatching account connected")).toBeTruthy();
-    expect(screen.getByText("Linked to the Acme workspace.")).toBeTruthy();
+    expect(
+      screen.getByText("Linked to your Whatching account (Acme).")
+    ).toBeTruthy();
     expect(
       screen
         .getByRole("link", { name: /Connect WhatsApp on Whatching/ })
@@ -655,6 +742,93 @@ describe("Store screens", () => {
     expect(
       screen.queryByText(/plan doesn’t include|plan doesn't include/)
     ).toBe(null);
+  });
+
+  it("waits with the test order until the steps above are done", async () => {
+    renderApp();
+    expect(
+      await screen.findByText("Place a test order to yourself")
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Do this once the steps above are done.")
+    ).toBeTruthy();
+    expect(screen.queryByText(/Didn.t get it\?/)).toBe(null);
+    expect(screen.queryByText(/All set/)).toBe(null);
+    // One name line in the header: no "linked to" there.
+    expect(screen.queryByText(/linked to the/)).toBe(null);
+    // Unlink is a small link at the bottom now.
+    expect(
+      screen.getByRole("button", { name: "Unlink this store" })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "hello@whatching.com" })
+    ).toBeTruthy();
+  });
+
+  it("points to Orders when the test order is due, then says All set", async () => {
+    api.getShopifyStore.mockResolvedValue(
+      storeData({
+        whatsappConnected: true,
+        connection: connection({
+          settings: {
+            ...connection().settings,
+            messages: {
+              order_confirmed: {
+                enabled: true,
+                templateName: "store_order_confirmed",
+                templateLanguage: "en"
+              },
+              cod_confirmation: { enabled: false },
+              order_shipped: { enabled: false },
+              order_cancelled: { enabled: false }
+            }
+          }
+        })
+      })
+    );
+    renderApp();
+    expect(
+      await screen.findByText(
+        /Place an order in your store with your own WhatsApp number/
+      )
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "See Orders." }));
+    expect(
+      screen.getByRole("tab", { name: "Orders" }).getAttribute("data-state")
+    ).toBe("active");
+    cleanup();
+
+    api.getShopifyStore.mockResolvedValue(
+      storeData({
+        whatsappConnected: true,
+        orderMessageSent: true,
+        connection: connection({
+          settings: {
+            ...connection().settings,
+            messages: {
+              order_confirmed: {
+                enabled: true,
+                templateName: "store_order_confirmed",
+                templateLanguage: "en"
+              },
+              cod_confirmation: { enabled: false },
+              order_shipped: { enabled: false },
+              order_cancelled: { enabled: false }
+            }
+          }
+        })
+      })
+    );
+    renderApp();
+    expect(
+      await screen.findByText(
+        "All set. Order messages now go out by themselves."
+      )
+    ).toBeTruthy();
+    // The steps fold up under it.
+    expect(screen.queryByText("Plan chosen")).toBe(null);
+    fireEvent.click(screen.getByRole("button", { name: "Show setup steps" }));
+    expect(screen.getByText("Your first order message went out.")).toBeTruthy();
   });
 
   it("opens the ready-made templates inline, not in a pop-up", async () => {
@@ -910,7 +1084,7 @@ describe("Store screens", () => {
     api.unlinkShopify.mockResolvedValue(session(false));
     renderApp();
     await screen.findByText("Setup");
-    fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unlink this store" }));
     expect(
       screen.getByText(
         "Order messages will stop. Your order history is kept for 30 days in case you link the store again."
@@ -943,7 +1117,7 @@ describe("Store screens", () => {
     renderApp();
     await screen.findByText("Setup");
     await waitFor(() => expect(api.syncShopifyBilling).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unlink this store" }));
     expect(
       await screen.findByText(
         `This also cancels your Shopify subscription. Everything keeps working until ${formatDate(paidUntil)}.`
@@ -969,7 +1143,7 @@ describe("Store screens", () => {
     });
     renderApp();
     await screen.findByText("Setup");
-    fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unlink this store" }));
     // No Shopify subscription: no cancel line.
     expect(screen.queryByText(/This also cancels/)).toBe(null);
     const buttons = screen.getAllByRole("button", { name: "Unlink" });

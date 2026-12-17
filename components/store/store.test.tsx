@@ -991,9 +991,14 @@ describe("a connected Shopify store", () => {
         }
       })
     );
+    // Needing attention: only the banner's fix, not the setup line too.
     expect(
       screen.getByRole("link", { name: /Open in Shopify/ }).getAttribute("href")
     ).toMatch(/^https:\/\/admin\.shopify\.com/);
+    expect(
+      screen.queryByText(/This store.s plan and setup are in the Whatching app/)
+    ).toBe(null);
+
     expect(screen.queryByRole("button", { name: "Reconnect" })).toBe(null);
     fireEvent.keyDown(
       screen.getByRole("button", { name: "More store options" }),
@@ -1001,6 +1006,18 @@ describe("a connected Shopify store", () => {
     );
     await screen.findByRole("menuitem", { name: "Disconnect store" });
     expect(screen.queryByRole("menuitem", { name: "Reconnect" })).toBe(null);
+  });
+
+  it("says a connected Shopify store's setup is inside Shopify admin", () => {
+    renderStore(shopify());
+    expect(
+      screen.getByText(
+        /This store.s plan and setup are in the Whatching app inside your Shopify admin\./
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Open in Shopify/ }).getAttribute("href")
+    ).toMatch(/^https:\/\/admin\.shopify\.com/);
   });
 
   it("says the app stays in Shopify after disconnecting", async () => {

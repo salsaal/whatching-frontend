@@ -11,10 +11,24 @@ import { Button } from "@/components/ui/button";
 import { DetailLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { storeErrorMessage } from "@/lib/store";
 
+export const SUPPORT_EMAIL = "hello@whatching.com";
+
+/** Every screen inside Shopify: a contact for "contact support" errors. */
 function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-muted/40 px-4 py-6 sm:px-6">
-      <div className="mx-auto max-w-5xl">{children}</div>
+      <div className="mx-auto max-w-5xl">
+        {children}
+        <p className="mt-8 text-center text-xs text-muted-foreground">
+          Need help? Write to us at{" "}
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="font-medium text-primary underline-offset-2 hover:underline"
+          >
+            {SUPPORT_EMAIL}
+          </a>
+        </p>
+      </div>
     </div>
   );
 }
@@ -69,13 +83,13 @@ export function ShopifyApp() {
     );
   }
 
-  const { shop, link } = session.data.data;
+  const { shop, link, signupPrefill } = session.data.data;
   return (
     <Shell>
       {link ? (
-        <ShopifyStore shop={shop} link={link} />
+        <ShopifyStore shop={shop} />
       ) : (
-        <ShopifyLinkScreen shop={shop} />
+        <ShopifyLinkScreen shop={shop} prefill={signupPrefill} />
       )}
     </Shell>
   );

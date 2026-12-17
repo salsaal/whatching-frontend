@@ -187,6 +187,21 @@ describe("contact packs on Plan & billing", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("hides contact packs for a workspace linked to Shopify", async () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Linen House",
+        planTier: "basic",
+        billingProvider: "shopify"
+      }
+    } as never);
+    offerReply({}, { 1: "₹249.50 today…" });
+    renderBilling();
+    await waitFor(() => expect(getContactPackOffer).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Add contacts" })).toBe(null);
+  });
+
   it("asks for invoice details first when they're missing", async () => {
     offerReply({ needsBillingProfile: true }, { 1: "₹249.50 today…" });
     renderBilling();

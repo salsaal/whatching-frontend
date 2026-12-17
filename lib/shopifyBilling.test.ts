@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { isAdminGrantedPlan } from "@/lib/billing";
+import { formatDate, isAdminGrantedPlan } from "@/lib/billing";
 import {
   canCancelShopifyBilling,
   hasLiveShopifyBilling,
@@ -80,6 +80,20 @@ describe("Shopify billing in the web app", () => {
       shopifyBilledSummary({ billingProvider: "shopify", planTier: "none" })
         .planName
     ).toBe("No plan");
+    // In Shopify's trial the period end is a month after it: one date,
+    // the first charge.
+    const trialEnd = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    expect(
+      shopifyBilledSummary({
+        billingProvider: "shopify",
+        planTier: "pro",
+        shopifyBilling: {
+          status: "ACTIVE",
+          trialEndsAt: trialEnd,
+          currentPeriodEnd: new Date(Date.now() + 37 * 86_400_000).toISOString()
+        }
+      }).line
+    ).toBe(`First charge on ${formatDate(trialEnd)}`);
   });
 
   it("never treats a Shopify-billed plan as one the Whatching team granted", () => {
@@ -175,15 +189,28 @@ describe("the billing screen inside Shopify", () => {
   it("prices and lists the bundles", () => {
     expect(shopifyPriceLabel(2998)).toBe("₹2,998/month");
     // Cart reminders are WooCommerce-only: never on a Shopify card.
-    expect(shopifyProductFeatures("basic_store")[0]).toBe(
-      "Store included: order updates and cash-on-delivery checks"
-    );
-    expect(shopifyProductFeatures("pro_store").join(" ")).not.toMatch(
-      /cart reminder/i
-    );
-    expect(shopifyProductFeatures("pro_store")).toContain(
-      "Includes all Basic features"
-    );
+    expect(shopifyProductFeatures("basic_store")).toEqual([
+      "Order updates on WhatsApp: confirmed, shipped, cancelled",
+      "Cash-on-delivery orders: the buyer confirms or cancels with one tap",
+      "Up to 10,000 people in your sending list",
+      "A shared inbox for you and 2 team members",
+      "Chatbot and AI replies to common questions",
+      "Keep using the WhatsApp Business app on your phone"
+    ]);
+    expect(shopifyProductFeatures("pro_store")).toEqual([
+      "Everything in Basic + Store",
+      "Up to 25,000 people in your sending list",
+      "Up to 2 WhatsApp numbers",
+      "You and 5 team members",
+      "WhatsApp forms and bookings",
+      "Instagram replies and automations"
+    ]);
+    expect(
+      [
+        ...shopifyProductFeatures("basic_store"),
+        ...shopifyProductFeatures("pro_store")
+      ].join(" ")
+    ).not.toMatch(/cart reminder/i);
     expect(shopifyProductFeatures("store_addon")).toEqual([]);
   });
 

@@ -3,10 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { getShopifyStore } from "@/client-api/functions/shopify";
-import type {
-  ShopifyLinkInfo,
-  ShopifyShopInfo
-} from "@/client-api/types/shopify.type";
+import type { ShopifyShopInfo } from "@/client-api/types/shopify.type";
 import { ShopifyBillingScreen } from "@/components/shopify/ShopifyBilling";
 import {
   CONNECT_WHATSAPP_FIRST,
@@ -41,13 +38,7 @@ const SETTING_UP_POLL_MS = 5_000;
  * checks the store is linked on every call. No pop-ups here: ready-made
  * templates open inline.
  */
-export function ShopifyStore({
-  shop,
-  link
-}: {
-  shop: ShopifyShopInfo;
-  link: ShopifyLinkInfo;
-}) {
+export function ShopifyStore({ shop }: { shop: ShopifyShopInfo }) {
   const queryClient = useQueryClient();
   const store = useQuery({
     queryKey: SHOPIFY_STORE_KEY,
@@ -149,10 +140,7 @@ export function ShopifyStore({
           <h1 className="font-heading text-2xl font-semibold">
             Order updates on WhatsApp
           </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {shop.name} · linked to the {link.workspaceName || "Whatching"}{" "}
-            workspace
-          </p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{shop.name}</p>
         </header>
 
         <Tabs value={activeTab} onValueChange={setTab} className="gap-5">
@@ -169,6 +157,7 @@ export function ShopifyStore({
               shop={shop}
               billing={billing.data?.data}
               onOpenBilling={() => setTab("billing")}
+              onOpenOrders={() => setTab("orders")}
             />
           </TabsContent>
           <TabsContent value="messages">

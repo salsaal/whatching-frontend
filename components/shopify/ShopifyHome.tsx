@@ -53,17 +53,20 @@ import { cn } from "@/lib/utils";
 function Step({
   done,
   note,
+  muted,
   title,
   children
 }: {
   done?: boolean;
   /** Advice only: an info icon instead of a tick. */
   note?: boolean;
+  /** Not yet: the steps above come first. */
+  muted?: boolean;
   title: string;
   children?: ReactNode;
 }) {
   return (
-    <li className="flex gap-3">
+    <li className={cn("flex gap-3", muted && "opacity-60")}>
       {note ? (
         <Info className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
       ) : done ? (
@@ -186,7 +189,8 @@ export function ShopifyHome({
   connection,
   shop,
   billing,
-  onOpenBilling
+  onOpenBilling,
+  onOpenOrders
 }: {
   data: ShopifyStoreData;
   connection: StoreConnection;
@@ -195,6 +199,8 @@ export function ShopifyHome({
   billing?: Pick<ShopifyBilling, "current"> | null;
   /** The Billing tab, where a plan is chosen. */
   onOpenBilling: () => void;
+  /** The Orders tab, to see what happened to a test order. */
+  onOpenOrders: () => void;
 }) {
   const queryClient = useQueryClient();
   const api = useStoreApi();
@@ -204,6 +210,7 @@ export function ShopifyHome({
   const [isConfirmingUnlink, setIsConfirmingUnlink] = useState(false);
   const [unlinkError, setUnlinkError] = useState("");
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
+  const [isSetupOpen, setIsSetupOpen] = useState(false);
 
   const { mutate: check, isPending: isChecking } = useMutation({
     mutationFn: () => api.checkConnection(connection.id),
@@ -256,6 +263,11 @@ export function ShopifyHome({
     connection.settings?.messages,
     data.templates
   );
+  const orderMessageSent = data.orderMessageSent === true;
+  const readyForTestOrder =
+    data.enabledForPlan && data.whatsappConnected && templates.ready;
+  // Everything done: one line, with the steps folded under it.
+  const allSet = readyForTestOrder && orderMessageSent;
 
   return (
     <div className="space-y-5">
@@ -326,169 +338,170 @@ export function ShopifyHome({
       </section>
 
       <section className="rounded-lg border bg-white p-5 shadow-xs">
-        <h2 className="font-heading text-xl font-semibold">Setup</h2>
-        <ol className="mt-4 space-y-5">
-          <Step done title="Whatching account connected">
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Linked to the {data.workspace.name || "Whatching"} workspace.
+        {allSet ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex items-center gap-2 font-medium">
+              <CheckCircle2 className="size-5 shrink-0 text-primary" />
+              All set. Order messages now go out by themselves.
             </p>
-            {isConfirmingUnlink ? (
-              <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <p>
-                  Order messages will stop. Your order history is kept for 30
-                  days in case you link the store again.
+            <button
+              type="button"
+              aria-expanded={isSetupOpen}
+              onClick={() => setIsSetupOpen((open) => !open)}
+              className="cursor-pointer self-start text-sm font-medium text-primary hover:underline sm:self-auto"
+            >
+              {isSetupOpen ? "Hide setup steps" : "Show setup steps"}
+            </button>
+          </div>
+        ) : (
+          <h2 className="font-heading text-xl font-semibold">Setup</h2>
+        )}
+        {(!allSet || isSetupOpen) && (
+          <ol className="mt-4 space-y-5">
+            <Step done title="Whatching account connected">
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Linked to your Whatching account
+                {data.workspace.name ? ` (${data.workspace.name})` : ""}.
+              </p>
+            </Step>
+
+            <Step done={data.enabledForPlan} title="Plan chosen">
+              {data.enabledForPlan ? (
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Your plan is on, so order messages can go out.
                 </p>
-                {unlinkWarning && <p className="mt-2">{unlinkWarning}</p>}
-                {unlinkError && (
-                  <p className="mt-2 text-destructive" role="alert">
-                    {unlinkError}
+              ) : (
+                <>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    Order messages are paused until you choose a plan.
                   </p>
-                )}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={isUnlinking}
-                    onClick={() => {
-                      setUnlinkError("");
-                      unlink();
-                    }}
-                  >
-                    {isUnlinking && <Loader2 className="size-4 animate-spin" />}
-                    Unlink
+                  <Button className="mt-3" onClick={onOpenBilling}>
+                    Choose a plan
                   </Button>
+                </>
+              )}
+            </Step>
+
+            <Step done={data.whatsappConnected} title="WhatsApp connected">
+              {data.whatsappConnected ? (
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Order messages go out from your WhatsApp number on Whatching.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    Connect a WhatsApp number on Whatching to send order
+                    messages.
+                  </p>
+                  <Button asChild variant="outline" className="mt-3">
+                    <a
+                      href={whatsAppConnectUrl(
+                        data.whatchingUrl,
+                        data.workspace.id
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Connect WhatsApp on Whatching
+                      <ExternalLink className="size-4" />
+                    </a>
+                  </Button>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    You&apos;ll sign in with the same email and password.
+                  </p>
+                </>
+              )}
+            </Step>
+
+            <Step done={templates.ready} title="Message templates ready">
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Every message that&apos;s turned on needs a WhatsApp template
+                that&apos;s been approved. The quickest way is to use ours.
+              </p>
+              {!templates.ready && templates.chosen && !isTemplatesOpen && (
+                <p className="mt-2 text-sm text-amber-800">
+                  Waiting for WhatsApp to approve your templates. This usually
+                  takes a few minutes.
+                </p>
+              )}
+              {!templates.ready && !templates.chosen && !isTemplatesOpen && (
+                <>
                   <Button
                     variant="outline"
-                    size="sm"
-                    className="bg-white"
-                    disabled={isUnlinking}
-                    onClick={() => {
-                      setIsConfirmingUnlink(false);
-                      setUnlinkError("");
-                    }}
+                    className="mt-3"
+                    disabled={!data.whatsappConnected}
+                    onClick={() => setIsTemplatesOpen(true)}
                   >
-                    Cancel
+                    Create ready-made templates
                   </Button>
+                  {!data.whatsappConnected && (
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      {CONNECT_WHATSAPP_FIRST}
+                    </p>
+                  )}
+                </>
+              )}
+              {isTemplatesOpen && data.whatsappConnected && (
+                <div className="mt-3">
+                  <StoreReadyMadeInline
+                    connection={connection}
+                    readyMadeTemplates={data.readyMadeTemplates}
+                    templateVariables={data.templateVariables}
+                    templates={data.templates}
+                    onClose={() => setIsTemplatesOpen(false)}
+                  />
                 </div>
-              </div>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                onClick={() => setIsConfirmingUnlink(true)}
-              >
-                Unlink
-              </Button>
-            )}
-          </Step>
+              )}
+            </Step>
 
-          <Step done={data.enabledForPlan} title="Plan chosen">
-            {data.enabledForPlan ? (
+            <Step note title="Phone number at checkout">
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Your plan is on, so order messages can go out.
-              </p>
-            ) : (
-              <>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  Order messages are paused until you choose a plan.
-                </p>
-                <Button className="mt-3" onClick={onOpenBilling}>
-                  Choose a plan
-                </Button>
-              </>
-            )}
-          </Step>
-
-          <Step done={data.whatsappConnected} title="WhatsApp connected">
-            {data.whatsappConnected ? (
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                Order messages go out from your WhatsApp number on Whatching.
-              </p>
-            ) : (
-              <>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  Connect a WhatsApp number on Whatching to send order messages.
-                </p>
-                <Button asChild variant="outline" className="mt-3">
-                  <a
-                    href={whatsAppConnectUrl(
-                      data.whatchingUrl,
-                      data.workspace.id
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Connect WhatsApp on Whatching
-                    <ExternalLink className="size-4" />
-                  </a>
-                </Button>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  You&apos;ll sign in with the same email and password.
-                </p>
-              </>
-            )}
-          </Step>
-
-          <Step done={templates.ready} title="Message templates ready">
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Every message that&apos;s turned on needs a WhatsApp template
-              that&apos;s been approved. The quickest way is to use ours.
-            </p>
-            {!templates.ready && templates.chosen && !isTemplatesOpen && (
-              <p className="mt-2 text-sm text-amber-800">
-                Waiting for WhatsApp to approve your templates. This usually
-                takes a few minutes.
-              </p>
-            )}
-            {!templates.ready && !templates.chosen && !isTemplatesOpen && (
-              <>
-                <Button
-                  variant="outline"
-                  className="mt-3"
-                  disabled={!data.whatsappConnected}
-                  onClick={() => setIsTemplatesOpen(true)}
+                Order updates go to the phone number customers enter at
+                checkout. In Shopify, go to Settings › Checkout and set Shipping
+                address phone number to Required, or set the customer contact
+                method to Phone number or email.{" "}
+                <a
+                  href={SHOPIFY_CHECKOUT_CONTACT_HELP_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn(outsideLink, "font-medium text-primary")}
                 >
-                  Create ready-made templates
-                </Button>
-                {!data.whatsappConnected && (
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    {CONNECT_WHATSAPP_FIRST}
-                  </p>
-                )}
-              </>
-            )}
-            {isTemplatesOpen && data.whatsappConnected && (
-              <div className="mt-3">
-                <StoreReadyMadeInline
-                  connection={connection}
-                  readyMadeTemplates={data.readyMadeTemplates}
-                  templateVariables={data.templateVariables}
-                  templates={data.templates}
-                  onClose={() => setIsTemplatesOpen(false)}
-                />
-              </div>
-            )}
-          </Step>
+                  Editing the checkout form options
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </p>
+            </Step>
 
-          <Step note title="Phone number at checkout">
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Order updates go to the phone number customers enter at checkout.
-              In Shopify, go to Settings › Checkout and set Shipping address
-              phone number to Required, or set the customer contact method to
-              Phone number or email.{" "}
-              <a
-                href={SHOPIFY_CHECKOUT_CONTACT_HELP_URL}
-                target="_blank"
-                rel="noreferrer"
-                className={cn(outsideLink, "font-medium text-primary")}
-              >
-                Editing the checkout form options
-                <ExternalLink className="size-3.5" />
-              </a>
-            </p>
-          </Step>
-        </ol>
+            <Step
+              done={orderMessageSent}
+              muted={!orderMessageSent && !readyForTestOrder}
+              title="Place a test order to yourself"
+            >
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {orderMessageSent
+                  ? "Your first order message went out."
+                  : "Place an order in your store with your own WhatsApp number at checkout. You'll get the order message on WhatsApp."}
+              </p>
+              {!orderMessageSent &&
+                (readyForTestOrder ? (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Didn&apos;t get it?{" "}
+                    <button
+                      type="button"
+                      onClick={onOpenOrders}
+                      className="cursor-pointer font-medium text-primary hover:underline"
+                    >
+                      See Orders.
+                    </button>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Do this once the steps above are done.
+                  </p>
+                ))}
+            </Step>
+          </ol>
+        )}
       </section>
 
       {data.account && (
@@ -498,6 +511,57 @@ export function ShopifyHome({
           workspaceId={data.workspace.id}
         />
       )}
+
+      <div className="px-1">
+        {isConfirmingUnlink ? (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <p>
+              Order messages will stop. Your order history is kept for 30 days
+              in case you link the store again.
+            </p>
+            {unlinkWarning && <p className="mt-2">{unlinkWarning}</p>}
+            {unlinkError && (
+              <p className="mt-2 text-destructive" role="alert">
+                {unlinkError}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={isUnlinking}
+                onClick={() => {
+                  setUnlinkError("");
+                  unlink();
+                }}
+              >
+                {isUnlinking && <Loader2 className="size-4 animate-spin" />}
+                Unlink
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-white"
+                disabled={isUnlinking}
+                onClick={() => {
+                  setIsConfirmingUnlink(false);
+                  setUnlinkError("");
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="cursor-pointer text-xs text-muted-foreground underline-offset-2 hover:text-destructive hover:underline"
+            onClick={() => setIsConfirmingUnlink(true)}
+          >
+            Unlink this store
+          </button>
+        )}
+      </div>
     </div>
   );
 }

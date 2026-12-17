@@ -481,6 +481,23 @@ export function ConnectedStore({
           </p>
         )}
 
+        {/* Needing attention, the banner's Open in Shopify says it. */}
+        {isShopify && !(needsAttention && enabledForPlan) && (
+          <p className="flex flex-wrap items-center gap-x-2 border-t px-4 py-3 text-sm text-muted-foreground sm:px-5">
+            This store&apos;s plan and setup are in the Whatching app inside
+            your Shopify admin.
+            <a
+              href={shopifyAppUrl(connection)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              Open in Shopify
+              <ExternalLink className="size-3.5" />
+            </a>
+          </p>
+        )}
+
         {needsAttention && enabledForPlan && (
           <div className="flex flex-col gap-3 border-t border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <p className="flex gap-2">

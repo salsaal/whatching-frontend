@@ -26,6 +26,8 @@ export interface ShopifySession {
   shop: ShopifyShopInfo;
   /** null until the store is linked to a Whatching workspace. */
   link: ShopifyLinkInfo | null;
+  /** The shop owner's email and name from Shopify, while not linked. */
+  signupPrefill?: { email: string | null; name: string | null } | null;
 }
 
 /**
@@ -88,6 +90,8 @@ export type ShopifyStoreData = StoreResponse["data"] & {
    */
   account?: { email: string; emailConfirmed: boolean } | null;
   whatsappConnected: boolean;
+  /** A message for one of this store's orders has gone out on WhatsApp. */
+  orderMessageSent?: boolean;
   /** The Whatching website, for things that happen there. */
   whatchingUrl: string;
   /** Approved and in-review templates, for the message pickers. */
@@ -108,7 +112,8 @@ export interface ShopifySignupPayload {
   phoneNumber: string;
   countryIso?: string;
   password: string;
-  passwordConfirm: string;
+  /** Optional; if sent, it must match. */
+  passwordConfirm?: string;
   businessName: string;
   optInConfirmed: true;
 }

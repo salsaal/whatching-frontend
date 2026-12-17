@@ -40,7 +40,9 @@ import {
   packWord
 } from "@/lib/contactPacks";
 import { formatCount } from "@/lib/displayFormat";
+import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { cn } from "@/lib/utils";
+import { useOrganizationStore } from "@/stores/organizationStore";
 
 const Warning = ({ text }: { text: string }) => (
   <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
@@ -301,8 +303,12 @@ export function ContactPacksRow({ className }: { className?: string }) {
   const openPicker = useContactPacksPicker((state) => state.open);
   const purchase = useContactPacksPurchase();
   const [isConfirmingRemove, setIsConfirmingRemove] = useState(false);
+  // Shopify billing has no contact packs (the server answers 409).
+  const shopifyLinked = useOrganizationStore((state) =>
+    isShopifyLinked(state.activeOrganization)
+  );
 
-  if (!isOwner || !offer || !offer.max) return null;
+  if (!isOwner || !offer || !offer.max || shopifyLinked) return null;
 
   const line = contactPacksLine(offer);
   const endText = contactPacksEndText(offer);
