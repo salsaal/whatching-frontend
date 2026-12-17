@@ -63,7 +63,9 @@ const settingsLinks: Array<{
     title: "Agents & permissions",
     description: "Invite staff, manage roles, and assign inbox access.",
     icon: UsersRound,
-    ownerOnly: false
+    ownerOnly: false,
+    // The page itself needs Team access; don't list it without.
+    permission: "team:view"
   },
   {
     href: "/settings/quick-replies",
