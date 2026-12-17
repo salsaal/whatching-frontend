@@ -34,6 +34,23 @@ export const getDefaultUsableWhatsAppNumber = (
   numbers.find(isUsableWhatsAppNumber) ||
   null;
 
+/**
+ * The number a new chat is sent from: the one picked at the top of the page
+ * when it can send, else the default (also for "All numbers").
+ */
+export const newChatSenderId = (
+  numbers: WhatsAppPhoneNumber[],
+  selectedPhoneNumberId: string
+) =>
+  (selectedPhoneNumberId !== ALL_WHATSAPP_NUMBERS &&
+  numbers.some(
+    (number) =>
+      number.phoneNumberId === selectedPhoneNumberId &&
+      isUsableWhatsAppNumber(number)
+  )
+    ? selectedPhoneNumberId
+    : getDefaultUsableWhatsAppNumber(numbers)?.phoneNumberId) || undefined;
+
 export function useWhatsAppNumberContext() {
   const activeOrganization = useOrganizationStore(
     (state) => state.activeOrganization

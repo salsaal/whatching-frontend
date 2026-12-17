@@ -47,8 +47,10 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  ALL_WHATSAPP_NUMBERS,
-  useWhatsAppNumberContext
+  isUsableWhatsAppNumber,
+  newChatSenderId,
+  useWhatsAppNumberContext,
+  WhatsAppNumberSwitcher
 } from "@/components/whatsapp/WhatsAppNumberSwitcher";
 import { WhatsAppPreview } from "@/components/whatsapp/WhatsAppPreview";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
@@ -133,12 +135,17 @@ export function SendTemplateDialog({
   >({});
   const [templateHeaderMedia, setTemplateHeaderMedia] =
     useState<MediaAsset | null>(null);
+  // A new chat's number: the one picked at the top of the page, else the
+  // default. "All numbers" (and phones, where the picker is hidden) used to
+  // leave it empty, so the send failed; several numbers get a picker here.
+  const [sendFromId, setSendFromId] = useState("");
 
   useImperativeHandle(
     ref,
     () => ({
       open: ({ mode, contact, fresh }) => {
         setTemplateMode(mode);
+        setSendFromId("");
         if (contact) {
           // The picker searches; this makes sure the contact is in its list.
           setContactSearch(contact.search);
@@ -296,11 +303,11 @@ export function SendTemplateDialog({
   });
   const effectiveTemplateHeaderMedia =
     templateHeaderMedia || linkedTemplateMediaData?.data.media || null;
+  const usableNumbers = numbers.filter(isUsableWhatsAppNumber);
+  const pageNumberId = newChatSenderId(numbers, selectedPhoneNumberId);
   const templateSenderPhoneNumberId =
     templateMode === "contact"
-      ? selectedPhoneNumberId !== ALL_WHATSAPP_NUMBERS
-        ? selectedPhoneNumberId
-        : undefined
+      ? sendFromId || pageNumberId || undefined
       : conversationSenderPhoneNumberId;
   // A number sends only its own WhatsApp account's templates.
   const templateSenderWabaId =
@@ -410,7 +417,7 @@ export function SendTemplateDialog({
     if (!templateSenderPhoneNumberId) {
       toast.error(
         templateMode === "contact"
-          ? "Choose which of your WhatsApp numbers to send from (at the top of the page)."
+          ? "Connect a WhatsApp number first. Then you can start a chat from it."
           : "This chat isn't linked to one of your WhatsApp numbers, so a template can't be sent from here."
       );
       return;
@@ -526,6 +533,22 @@ export function SendTemplateDialog({
           </DialogHeader>
 
           <div className="max-h-[68vh] space-y-5 overflow-y-auto pr-1">
+            {templateMode === "contact" && usableNumbers.length > 1 && (
+              <div className="space-y-2">
+                <Label>Send from</Label>
+                <WhatsAppNumberSwitcher
+                  includeAll={false}
+                  className="w-full"
+                  value={templateSenderPhoneNumberId}
+                  onValueChange={(next) => {
+                    if (next === templateSenderPhoneNumberId) return;
+                    // Each number sends its own account's templates.
+                    setSendFromId(next);
+                    setSelectedTemplateId("");
+                  }}
+                />
+              </div>
+            )}
             {templateMode === "contact" && (
               <div className="space-y-2">
                 <Label>Contact</Label>
