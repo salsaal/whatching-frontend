@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import MultiSelect from "@/components/ui/multi-select";
 import {
   Select,
@@ -88,6 +89,8 @@ import {
   hasStopPromotionsButton,
   hourLabel,
   isDripTemplate,
+  ANY_TIME_HOURS,
+  isAnyTime,
   isNightTime,
   isOfferCategory,
   MAX_GOAL_TAGS,
@@ -224,11 +227,19 @@ export function DripBuilder({
   const [senderId, setSenderId] = useState(drip?.phoneNumberId || "");
   const [steps, setSteps] = useState<StepDraft[]>(() => stepsFromDrip(drip));
   const [stepsChanged, setStepsChanged] = useState(!drip);
+  // Sending hours are optional: off means any time (0–24 on the server).
+  // A new drip starts off unless the server's defaults have hours.
+  const savedHasHours = Boolean(drip) && !isAnyTime(drip?.sendWindow);
+  const [hoursOn, setHoursOn] = useState(savedHasHours);
   const [startHour, setStartHour] = useState(
-    drip?.sendWindow?.startHour ?? DEFAULT_SEND_HOURS.startHour
+    savedHasHours
+      ? (drip?.sendWindow?.startHour ?? DEFAULT_SEND_HOURS.startHour)
+      : DEFAULT_SEND_HOURS.startHour
   );
   const [endHour, setEndHour] = useState(
-    drip?.sendWindow?.endHour ?? DEFAULT_SEND_HOURS.endHour
+    savedHasHours
+      ? (drip?.sendWindow?.endHour ?? DEFAULT_SEND_HOURS.endHour)
+      : DEFAULT_SEND_HOURS.endHour
   );
   const [timezone, setTimezone] = useState(
     drip?.sendWindow?.timezone || DEFAULT_DRIP_TIMEZONE
@@ -277,8 +288,12 @@ export function DripBuilder({
   const defaults = listData?.defaults;
   useEffect(() => {
     if (hoursTouched || !defaults?.sendWindow) return;
-    setStartHour(defaults.sendWindow.startHour);
-    setEndHour(defaults.sendWindow.endHour);
+    const hasHours = !isAnyTime(defaults.sendWindow);
+    setHoursOn(hasHours);
+    if (hasHours) {
+      setStartHour(defaults.sendWindow.startHour);
+      setEndHour(defaults.sendWindow.endHour);
+    }
     setTimezone(defaults.sendWindow.timezone || DEFAULT_DRIP_TIMEZONE);
   }, [defaults, hoursTouched]);
   const touchHours =
@@ -486,7 +501,7 @@ export function DripBuilder({
     };
   });
   const filledSteps = steps.filter((step) => step.templateId);
-  const hoursProblem = sendHoursProblem(startHour, endHour);
+  const hoursProblem = hoursOn ? sendHoursProblem(startHour, endHour) : "";
 
   const problemFor = (intent: DripSaveIntent) => {
     if (!name.trim()) return "Give the drip a name.";
@@ -551,7 +566,7 @@ export function DripBuilder({
         name: name.trim(),
         ...(hasStarted ? {} : { phoneNumberId: senderId }),
         ...(stepsChanged ? { steps: buildSteps() } : {}),
-        sendWindow: { startHour, endHour, timezone },
+        sendWindow,
         // Who gets it can't change once the drip has started.
         ...(hasStarted
           ? {}
@@ -617,7 +632,9 @@ export function DripBuilder({
     delayMinutes: waitToMinutes(step.wait) ?? 0,
     isOffer: Boolean(step.templateId) && isOfferCategory(categoryOf(step))
   }));
-  const sendWindow = { startHour, endHour, timezone };
+  const sendWindow = hoursOn
+    ? { startHour, endHour, timezone }
+    : { ...ANY_TIME_HOURS, timezone };
   const notes = offerNotes(timelineInput);
   const [joinAt] = useState(() => new Date());
   const timeline = steps.every(
@@ -1282,83 +1299,102 @@ export function DripBuilder({
           {showMore && (
             <div className="space-y-6 border-t p-5">
               <div className="space-y-3">
-                <div>
-                  <h3 className="font-medium">Sending hours</h3>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
-                    Messages only go out between these hours. Anything due
-                    outside them waits for the next start.
-                  </p>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="font-medium">Sending hours</h3>
+                    <p className="mt-0.5 text-sm text-muted-foreground">
+                      {hoursOn
+                        ? "Messages only go out between these hours. Anything due outside them waits for the next start."
+                        : "Messages go out as soon as they're due, any time of day."}
+                    </p>
+                  </div>
+                  <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm">
+                    Only send during these hours
+                    <Switch
+                      checked={hoursOn}
+                      aria-label="Only send during these hours"
+                      onCheckedChange={(on) => {
+                        setHoursOn(on);
+                        setHoursTouched(true);
+                      }}
+                    />
+                  </label>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span>From</span>
-                  <Select
-                    value={String(startHour)}
-                    onValueChange={(value) =>
-                      touchHours(setStartHour)(Number(value))
-                    }
-                  >
-                    <SelectTrigger
-                      className="h-10 w-28 bg-white"
-                      aria-label="Start of sending hours"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-72">
-                      {START_HOURS.map((hour) => (
-                        <SelectItem key={hour} value={String(hour)}>
-                          {hourLabel(hour)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <span>to</span>
-                  <Select
-                    value={String(endHour)}
-                    onValueChange={(value) =>
-                      touchHours(setEndHour)(Number(value))
-                    }
-                  >
-                    <SelectTrigger
-                      className="h-10 w-28 bg-white"
-                      aria-label="End of sending hours"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-72">
-                      {END_HOURS.map((hour) => (
-                        <SelectItem key={hour} value={String(hour)}>
-                          {hourLabel(hour)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {hoursProblem ? (
-                  <p className="text-xs text-destructive">{hoursProblem}</p>
-                ) : (
-                  <p className="text-sm font-medium">
-                    {sendHoursWords(sendWindow)}
-                  </p>
+                {hoursOn && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span>From</span>
+                      <Select
+                        value={String(startHour)}
+                        onValueChange={(value) =>
+                          touchHours(setStartHour)(Number(value))
+                        }
+                      >
+                        <SelectTrigger
+                          className="h-10 w-28 bg-white"
+                          aria-label="Start of sending hours"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-72">
+                          {START_HOURS.map((hour) => (
+                            <SelectItem key={hour} value={String(hour)}>
+                              {hourLabel(hour)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <span>to</span>
+                      <Select
+                        value={String(endHour)}
+                        onValueChange={(value) =>
+                          touchHours(setEndHour)(Number(value))
+                        }
+                      >
+                        <SelectTrigger
+                          className="h-10 w-28 bg-white"
+                          aria-label="End of sending hours"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-72">
+                          {END_HOURS.map((hour) => (
+                            <SelectItem key={hour} value={String(hour)}>
+                              {hourLabel(hour)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {hoursProblem ? (
+                      <p className="text-xs text-destructive">{hoursProblem}</p>
+                    ) : (
+                      <p className="text-sm font-medium">
+                        {sendHoursWords(sendWindow)}
+                      </p>
+                    )}
+                    {!hoursProblem && isNightTime(startHour, endHour) && (
+                      <p className="flex gap-1.5 text-xs text-amber-800">
+                        <Clock className="mt-0.5 size-3.5 shrink-0" />
+                        Messages could arrive at night (
+                        {sendHoursWords(sendWindow)}
+                        ).
+                      </p>
+                    )}
+                    <div className="space-y-2 sm:max-w-sm">
+                      <Label>Time zone</Label>
+                      <Combobox
+                        value={timezone}
+                        onChange={(value) =>
+                          value && touchHours(setTimezone)(value)
+                        }
+                        options={timezones}
+                        placeholder="Choose a time zone"
+                        disabled={isEnded}
+                      />
+                    </div>
+                  </>
                 )}
-                {!hoursProblem && isNightTime(startHour, endHour) && (
-                  <p className="flex gap-1.5 text-xs text-amber-800">
-                    <Clock className="mt-0.5 size-3.5 shrink-0" />
-                    Messages could arrive at night ({sendHoursWords(sendWindow)}
-                    ).
-                  </p>
-                )}
-                <div className="space-y-2 sm:max-w-sm">
-                  <Label>Time zone</Label>
-                  <Combobox
-                    value={timezone}
-                    onChange={(value) =>
-                      value && touchHours(setTimezone)(value)
-                    }
-                    options={timezones}
-                    placeholder="Choose a time zone"
-                    disabled={isEnded}
-                  />
-                </div>
               </div>
 
               <div className="space-y-2 border-t pt-5 sm:max-w-md">

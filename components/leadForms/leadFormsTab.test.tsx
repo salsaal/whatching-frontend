@@ -447,7 +447,7 @@ describe("a form's Welcome message", () => {
     const dialog = await screen.findByRole("dialog");
     expect(
       within(dialog).getByText(
-        "Every new lead from this form gets this message right away, during your sending hours (10 am – 8 pm)."
+        "Every new lead from this form gets this message right away."
       )
     ).toBeTruthy();
     // Approved templates, never login codes.
@@ -558,7 +558,7 @@ describe("a form's Welcome message", () => {
     const confirm = await screen.findByRole("alertdialog");
     expect(
       within(confirm).getByText(
-        "New leads from this form won't get the welcome message. Messages waiting for sending hours won't go out."
+        "New leads from this form won't get the welcome message, and messages not sent yet won't go out."
       )
     ).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "Turn off" }));

@@ -240,8 +240,12 @@ describe("times in words, in the drip's time zone", () => {
 
   it("says sending hours and zones in words", () => {
     expect(sendHoursWords(india)).toBe("10 am – 8 pm, India time");
+    // 0–24 is "no sending hours".
     expect(sendHoursWords({ startHour: 0, endHour: 24, timezone: "UTC" })).toBe(
-      "12 am – midnight, UTC"
+      "Any time"
+    );
+    expect(sendHoursWords({ startHour: 0, endHour: 23, timezone: "UTC" })).toBe(
+      "12 am – 11 pm, UTC"
     );
     expect(timeZoneWords("Asia/Dubai")).toBe("Dubai time");
     expect(timeZoneWords("America/New_York")).toBe("New York time");

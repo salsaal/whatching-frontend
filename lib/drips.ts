@@ -168,8 +168,19 @@ export const timeZoneWords = (timezone?: string | null) => {
   return city ? `${city} time` : timezone;
 };
 
-/** "10 am – 8 pm, India time". */
+/**
+ * 0–24 is the server's "no sending hours": messages go out any time
+ * (18 Dec 2026, "configurable but not forced").
+ */
+export const ANY_TIME_HOURS = { startHour: 0, endHour: 24 };
+
+export const isAnyTime = (window?: Partial<DripSendWindow> | null) =>
+  window?.startHour === ANY_TIME_HOURS.startHour &&
+  window?.endHour === ANY_TIME_HOURS.endHour;
+
+/** "10 am – 8 pm, India time", or "Any time" without sending hours. */
 export const sendHoursWords = (window?: Partial<DripSendWindow> | null) => {
+  if (isAnyTime(window)) return "Any time";
   const start = window?.startHour ?? DEFAULT_SEND_HOURS.startHour;
   const end = window?.endHour ?? DEFAULT_SEND_HOURS.endHour;
   const zone = timeZoneWords(window?.timezone);

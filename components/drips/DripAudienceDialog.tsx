@@ -89,8 +89,10 @@ export function DripReviewSummary({ drip }: { drip: Drip }) {
   return (
     <div className="space-y-2 rounded-lg border bg-white p-4 text-sm">
       <p className="font-medium">
-        {steps.length} messages {spanWords(total)} ·{" "}
-        {sendHoursWords(drip.sendWindow)}
+        {steps.length === 1
+          ? "1 message"
+          : `${steps.length} messages ${spanWords(total)}`}{" "}
+        · {sendHoursWords(drip.sendWindow)}
       </p>
       <ol className="space-y-0.5 text-muted-foreground">
         {steps.map((step, index) => (

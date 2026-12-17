@@ -136,6 +136,13 @@ describe("a form's Welcome message words", () => {
     ).toBe(
       "Every new lead from this form gets this message right away, during your sending hours (9 am – 9 pm, India time)."
     );
+    // Welcome messages go out any time (18 Dec).
+    expect(
+      welcomeHelpLine({ startHour: 0, endHour: 24, timezone: "Asia/Kolkata" })
+    ).toBe("Every new lead from this form gets this message right away.");
+    expect(welcomeHelpLine(null)).toBe(
+      "Every new lead from this form gets this message right away."
+    );
     expect(welcomeFollowUpsText(0)).toBe("");
     expect(welcomeFollowUpsText(1)).toBe("+ 1 follow-up");
     expect(welcomeFollowUpsText(3)).toBe("+ 3 follow-ups");

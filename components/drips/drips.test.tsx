@@ -31,6 +31,10 @@ const removeDripContact = vi.fn();
 const addDripContacts = vi.fn();
 const updateSubscriber = vi.fn();
 
+// The server's defaults for a new drip (0–24 since 18 Dec: no hours).
+const serverDefaults = vi.hoisted(() => ({
+  sendWindow: { startHour: 10, endHour: 20, timezone: "Asia/Kolkata" }
+}));
 vi.mock("@/client-api/functions/drips", () => ({
   createDrip: (payload: unknown) => createDrip(payload),
   updateDrip: (args: unknown) => updateDrip(args),
@@ -40,7 +44,7 @@ vi.mock("@/client-api/functions/drips", () => ({
     Promise.resolve({
       drips: [],
       defaults: {
-        sendWindow: { startHour: 10, endHour: 20, timezone: "Asia/Kolkata" },
+        sendWindow: serverDefaults.sendWindow,
         rejoinAfterDays: 30
       }
     }),
@@ -231,6 +235,11 @@ const openMore = () =>
 
 afterEach(cleanup);
 beforeEach(() => {
+  serverDefaults.sendWindow = {
+    startHour: 10,
+    endHour: 20,
+    timezone: "Asia/Kolkata"
+  };
   createDrip.mockReset();
   updateDrip.mockReset();
   startDrip.mockReset();
@@ -1533,6 +1542,73 @@ describe("drips page redesign (8 Dec)", () => {
     expect(screen.getByText("Offer")).toBeTruthy();
     // The message is shown as people read it.
     expect(screen.getAllByText(/10% off today/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("optional sending hours (18 Dec)", () => {
+  const hoursSwitch = () =>
+    screen.getByRole("switch", { name: "Only send during these hours" });
+
+  it("starts a new drip with no hours when the server says any time, and suggests 10 am – 8 pm when turned on", async () => {
+    serverDefaults.sendWindow = {
+      startHour: 0,
+      endHour: 24,
+      timezone: "Asia/Kolkata"
+    };
+    wrap(<DripBuilder onSaved={vi.fn()} />);
+    expect(
+      await screen.findByText("Any time · stops when they reply · no goal")
+    ).toBeTruthy();
+    openMore();
+    expect(hoursSwitch().getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByLabelText("Start of sending hours")).toBeNull();
+    expect(screen.queryByText("Time zone")).toBeNull();
+    expect(screen.queryByText(/could arrive at night/)).toBeNull();
+
+    fireEvent.click(hoursSwitch());
+    expect(
+      screen.getByLabelText("Start of sending hours").textContent
+    ).toContain("10:00");
+    expect(screen.getByLabelText("End of sending hours").textContent).toContain(
+      "20:00"
+    );
+    expect(screen.getByText("Time zone")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "10 am – 8 pm, India time · stops when they reply · no goal"
+      )
+    ).toBeTruthy();
+  });
+
+  it("shows a saved drip's hours, and sends 0–24 when they're turned off", async () => {
+    const draft = savedDrip();
+    updateDrip.mockResolvedValue(draft);
+    wrap(<DripBuilder drip={draft} onSaved={vi.fn()} />);
+    openMore();
+    expect(hoursSwitch().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(hoursSwitch());
+    expect(screen.queryByLabelText("Start of sending hours")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(updateDrip).toHaveBeenCalledTimes(1));
+    expect(updateDrip.mock.calls[0][0].payload.sendWindow).toEqual({
+      startHour: 0,
+      endHour: 24,
+      timezone: "Asia/Kolkata"
+    });
+  });
+
+  it("keeps a saved any-time drip off", () => {
+    wrap(
+      <DripBuilder
+        drip={savedDrip({
+          sendWindow: { startHour: 0, endHour: 24, timezone: "Asia/Kolkata" }
+        })}
+        onSaved={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/^Any time · /)).toBeTruthy();
+    openMore();
+    expect(hoursSwitch().getAttribute("aria-checked")).toBe("false");
   });
 });
 
