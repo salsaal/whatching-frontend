@@ -66,3 +66,17 @@ describe("who sees a live entry", () => {
     ).toBe(false);
   });
 });
+
+describe("the webhook-off entry", () => {
+  it("leads to Settings → Webhooks", () => {
+    expect(
+      notificationHref(
+        { page: "settings", conversationId: null },
+        "developer_webhook_off"
+      )
+    ).toBe("/settings/webhooks");
+    expect(notificationHref({ page: "settings", conversationId: null })).toBe(
+      "/settings"
+    );
+  });
+});

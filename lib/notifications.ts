@@ -12,13 +12,19 @@ const PAGE_PATHS: Record<string, string> = {
   store: "/store",
   overview: "/overview",
   analytics: "/analytics",
-  help: "/settings/help"
+  help: "/settings/help",
+  // Only the "A webhook was turned off" entry sends this today.
+  settings: "/settings",
+  webhooks: "/settings/webhooks"
 };
 
 /** Where an entry leads, or null when it leads nowhere we know. */
 export const notificationHref = (
-  link: AppNotification["link"]
+  link: AppNotification["link"],
+  kind?: string
 ): string | null => {
+  // The server sends page "settings"; the place to fix it is Webhooks.
+  if (kind === "developer_webhook_off") return "/settings/webhooks";
   if (!link?.page) return null;
   const path = PAGE_PATHS[link.page];
   if (!path) return null;

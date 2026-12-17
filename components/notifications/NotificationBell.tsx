@@ -179,7 +179,7 @@ export function NotificationBell() {
 
   const openNotification = (notification: AppNotification) => {
     if (!notification.read) markRead([notification.id]);
-    const href = notificationHref(notification.link);
+    const href = notificationHref(notification.link, notification.kind);
     if (href) {
       setOpen(false);
       void router.push(href);
