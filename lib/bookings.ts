@@ -248,6 +248,15 @@ export const hoursLine = (settings: BookingSettings) => {
 
 // ---- The Bookings page ------------------------------------------------------
 
+/**
+ * The zone a new booking form should use: the workspace's, unless it has
+ * none or is still on UTC (the server starts forms on India time).
+ */
+export const workspaceBookingZone = (timezone?: string | null) =>
+  timezone && !["UTC", "Etc/UTC", "GMT", "Etc/GMT"].includes(timezone)
+    ? timezone
+    : null;
+
 /** Until the server says which zone (GET /bookings timezone). */
 export const BOOKING_ZONE = "Asia/Kolkata";
 

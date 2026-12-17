@@ -11,12 +11,17 @@ import {
 import { useRouter } from "next/router";
 import { toast } from "sonner";
 
-import { createForm, listReadyMadeForms } from "@/client-api/functions/forms";
+import {
+  createForm,
+  listReadyMadeForms,
+  updateForm
+} from "@/client-api/functions/forms";
 import { getWhatsAppPhoneNumbers } from "@/client-api/functions/organizations";
 import { PlansLink } from "@/components/billing/PlansLink";
 import { Button } from "@/components/ui/button";
 import type { FormKind, WhatsAppForm } from "@/client-api/types/forms.type";
 import { Skeleton } from "@/components/ui/skeleton";
+import { workspaceBookingZone } from "@/lib/bookings";
 import { formStatusChips, numbersOnAccount } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -108,6 +113,9 @@ const KIND_LINE: Record<FormKind, string> = {
 export function ReadyMadePicker({ className }: { className?: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const workspaceZone = useOrganizationStore(
+    (state) => state.activeOrganization?.timezone
+  );
   const { data, isLoading } = useQuery({
     queryKey: ["forms-ready-made"],
     queryFn: () => listReadyMadeForms(),
@@ -118,7 +126,18 @@ export function ReadyMadePicker({ className }: { className?: string }) {
     isPending,
     variables
   } = useMutation({
-    mutationFn: (kind: FormKind) => createForm({ kind }),
+    mutationFn: async (kind: FormKind) => {
+      const response = await createForm({ kind });
+      // Booking forms start on India time; use the business's zone instead.
+      const zone = workspaceBookingZone(workspaceZone);
+      const booking = response.data.form.booking;
+      if (booking && zone && booking.timezone !== zone) {
+        await updateForm(response.data.form.id, {
+          booking: { ...booking, timezone: zone }
+        }).catch(() => undefined);
+      }
+      return response;
+    },
     meta: { showToast: false },
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: ["forms"] });

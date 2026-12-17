@@ -16,7 +16,8 @@ import {
   dayHeading,
   newServiceId,
   nextRange,
-  timeText
+  timeText,
+  workspaceBookingZone
 } from "@/lib/bookings";
 
 const appointment = (
@@ -169,5 +170,13 @@ describe("the Bookings page", () => {
       "/conversations?conversation=v1"
     );
     expect(bookingChatHref(booking({ contactId: null }))).toBeNull();
+  });
+});
+
+describe("a new booking form's time zone", () => {
+  it("uses the business's zone, not UTC", () => {
+    expect(workspaceBookingZone("Europe/London")).toBe("Europe/London");
+    expect(workspaceBookingZone("UTC")).toBeNull();
+    expect(workspaceBookingZone(null)).toBeNull();
   });
 });

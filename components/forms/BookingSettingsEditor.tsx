@@ -1,5 +1,5 @@
 import { ChevronDown, Plus, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import type {
   BookingSettings,
@@ -27,6 +27,7 @@ import {
   REMINDER_CHOICES,
   WEEKDAYS
 } from "@/lib/bookings";
+import { timezoneOptions } from "@/lib/timezones";
 import { cn } from "@/lib/utils";
 
 function Panel({
@@ -218,6 +219,10 @@ export function BookingSettingsEditor({
   const isTable = settings.mode === "table";
   const update = (patch: Partial<BookingSettings>) =>
     onChange({ ...settings, ...patch });
+  const zoneOptions = useMemo(
+    () => timezoneOptions(settings.timezone),
+    [settings.timezone]
+  );
   const setDay = (day: Weekday, ranges: OpeningRange[]) =>
     update({ hours: { ...settings.hours, [day]: ranges } });
 
@@ -249,6 +254,28 @@ export function BookingSettingsEditor({
               onChange={(ranges) => setDay(day, ranges)}
             />
           ))}
+        </div>
+        <div className="mt-4 space-y-1.5 border-t pt-4">
+          <Label>Time zone</Label>
+          <Select
+            value={settings.timezone}
+            disabled={disabled}
+            onValueChange={(timezone) => update({ timezone })}
+          >
+            <SelectTrigger className="w-full sm:w-72" aria-label="Time zone">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {zoneOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            The hours above, and the times customers see, are in this zone.
+          </p>
         </div>
       </Panel>
 
