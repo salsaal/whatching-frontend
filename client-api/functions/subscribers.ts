@@ -43,6 +43,18 @@ export interface ContactListParams {
   sort?: ContactSort;
 }
 
+/**
+ * A tag list for the query string. The server splits a single value on
+ * commas, so "Red, large" would become two tags; repeated keys arrive as a
+ * list and aren't split. One tag is sent twice (the server drops repeats)
+ * so it arrives as a list too.
+ */
+export const tagListParam = (tags: string[]) =>
+  tags.length === 1 ? [tags[0], tags[0]] : tags;
+
+/** Repeated keys (tags=A&tags=B), not tags[]=A, for the list params. */
+const REPEATED_KEYS = { indexes: null } as const;
+
 /** The list's query, shared by the list and the export. */
 const contactListQuery = (params: ContactListParams) => ({
   ...(params.channel && params.channel !== "all"
@@ -52,9 +64,11 @@ const contactListQuery = (params: ContactListParams) => ({
   ...(params.limit ? { limit: params.limit } : {}),
   ...(params.q?.trim() ? { q: params.q.trim() } : {}),
   ...(params.tag?.trim() ? { tag: params.tag.trim() } : {}),
-  ...(params.tags?.length ? { tags: params.tags.join(",") } : {}),
-  ...(params.tagsAny?.length ? { tagsAny: params.tagsAny.join(",") } : {}),
-  ...(params.tagsNone?.length ? { tagsNone: params.tagsNone.join(",") } : {}),
+  ...(params.tags?.length ? { tags: tagListParam(params.tags) } : {}),
+  ...(params.tagsAny?.length ? { tagsAny: tagListParam(params.tagsAny) } : {}),
+  ...(params.tagsNone?.length
+    ? { tagsNone: tagListParam(params.tagsNone) }
+    : {}),
   ...(params.adSourceIds?.length
     ? { adSourceIds: params.adSourceIds.join(",") }
     : {}),
@@ -79,7 +93,8 @@ export const getAllSubscribers = async (
   params: ContactListParams = {}
 ): Promise<SubscribersResponse> => {
   const res = await api.get<SubscribersResponse>(SUBSCRIBER_ENDPOINTS.GET_ALL, {
-    params: contactListQuery(params)
+    params: contactListQuery(params),
+    paramsSerializer: REPEATED_KEYS
   });
   return res.data;
 };
@@ -93,6 +108,7 @@ export const exportContacts = async (
 ): Promise<{ blob: Blob; filename: string; total: number | null }> => {
   const res = await api.get<Blob>(SUBSCRIBER_ENDPOINTS.EXPORT, {
     params: contactListQuery(params),
+    paramsSerializer: REPEATED_KEYS,
     responseType: "blob"
   });
   const disposition = String(res.headers["content-disposition"] || "");
