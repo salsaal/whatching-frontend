@@ -116,6 +116,7 @@ import {
   isReactionMessage,
   subscriberName,
   subscriberSubtitle,
+  teammateHandlingChat,
   whatsappContactName
 } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
@@ -388,7 +389,7 @@ function ConversationsPageContent() {
 
   // Each inbox action has its own grant; a view-only agent can read but not
   // reply, assign, change status, or delete. All false while loading.
-  const { can, isOwner } = useCurrentMembership();
+  const { can, isOwner, role } = useCurrentMembership();
   // As the top banner reads it, for the empty inbox's words.
   const integration = useOrganizationStore((state) => state.integration);
   const isWhatsAppConnected =
@@ -1196,8 +1197,18 @@ function ConversationsPageContent() {
   // Closes on screen when expiresAt passes, not only on the next reload.
   const replyWindow = useLiveReplyWindow(contextConversation?.replyWindow);
   const isReplyWindowClosed = Boolean(replyWindow && !replyWindow.isOpen);
+  // Agents can't reply on a teammate's chat; say so before they type.
+  const handlingTeammate = teammateHandlingChat({
+    role,
+    currentUserId,
+    assignedTo: contextConversation?.assignedTo
+  });
   const canReply = Boolean(
-    hasReplyAccess && replyWindow?.isOpen && selectedId && !isPaused
+    hasReplyAccess &&
+      replyWindow?.isOpen &&
+      selectedId &&
+      !isPaused &&
+      !handlingTeammate
   );
   const isInstagramConversation = contextConversation?.channel === "instagram";
   const canSendTemplate =
@@ -1924,6 +1935,7 @@ function ConversationsPageContent() {
                   replyTarget={replyTarget}
                   onReplyTargetChange={setReplyTarget}
                   hasReplyAccess={hasReplyAccess}
+                  handlingTeammate={handlingTeammate}
                   canReply={canReply}
                   isPaused={isPaused}
                   isReplyWindowClosed={isReplyWindowClosed}

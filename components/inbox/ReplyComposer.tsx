@@ -6,6 +6,7 @@ import {
   Send,
   X
 } from "lucide-react";
+import { teammateChatText } from "@/lib/inbox";
 import {
   ChangeEvent,
   DragEvent,
@@ -88,6 +89,7 @@ export function ReplyComposer({
   onReplyTargetChange,
   hasReplyAccess,
   canReply,
+  handlingTeammate,
   isPaused,
   isReplyWindowClosed,
   isInstagramConversation,
@@ -104,6 +106,8 @@ export function ReplyComposer({
   onReplyTargetChange: (message: ChatMessage | null) => void;
   hasReplyAccess: boolean;
   canReply: boolean;
+  /** An agent on a teammate's chat: who has it. */
+  handlingTeammate?: string | null;
   isPaused: boolean;
   isReplyWindowClosed: boolean;
   isInstagramConversation: boolean;
@@ -514,7 +518,12 @@ export function ReplyComposer({
             )}
           </div>
         )}
-        {isReplyWindowClosed && (
+        {handlingTeammate && (
+          <div className="mb-3 rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+            {teammateChatText(handlingTeammate)}
+          </div>
+        )}
+        {isReplyWindowClosed && !handlingTeammate && (
           <div className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
             {isInstagramConversation
               ? INSTAGRAM_WINDOW_CLOSED_TEXT
@@ -648,17 +657,19 @@ export function ReplyComposer({
             placeholder={
               !hasReplyAccess
                 ? "You need Conversations → View and reply access to reply."
-                : isPaused
-                  ? "Your workspace is paused, so replies can't be sent."
-                  : isReplyWindowClosed
-                    ? canSendTemplate
-                      ? "You can only send a template until the customer replies."
-                      : "You can reply once the customer messages again."
-                    : attachment
-                      ? "Add a caption..."
-                      : quickReplies?.length
-                        ? "Type a reply, or / for a quick reply"
-                        : "Type a reply..."
+                : handlingTeammate
+                  ? "Only the person handling this chat can reply."
+                  : isPaused
+                    ? "Your workspace is paused, so replies can't be sent."
+                    : isReplyWindowClosed
+                      ? canSendTemplate
+                        ? "You can only send a template until the customer replies."
+                        : "You can reply once the customer messages again."
+                      : attachment
+                        ? "Add a caption..."
+                        : quickReplies?.length
+                          ? "Type a reply, or / for a quick reply"
+                          : "Type a reply..."
             }
             aria-expanded={isSlashOpen}
             aria-controls={isSlashOpen ? "quick-reply-list" : undefined}

@@ -643,3 +643,23 @@ export const isChatOnScreen = () =>
   typeof document !== "undefined" &&
   document.visibilityState === "visible" &&
   document.hasFocus();
+
+/**
+ * An agent can't reply to a chat assigned to a teammate (the server refuses
+ * it); owners and admins can. The teammate's name, or null when they can.
+ */
+export const teammateHandlingChat = ({
+  role,
+  currentUserId,
+  assignedTo
+}: {
+  role?: string;
+  currentUserId?: string;
+  assignedTo?: { _id?: string; name?: string } | null;
+}) =>
+  role === "agent" && assignedTo?._id && assignedTo._id !== currentUserId
+    ? assignedTo.name || "A teammate"
+    : null;
+
+export const teammateChatText = (name: string) =>
+  `${name} is handling this chat. Ask an owner or admin to reassign it to you.`;

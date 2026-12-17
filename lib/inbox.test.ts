@@ -487,3 +487,26 @@ describe("isChatOnScreen", () => {
     document.hasFocus = hasFocus;
   });
 });
+
+describe("an agent on a teammate's chat", () => {
+  it("can't reply when someone else has it; owners, admins and the assignee can", async () => {
+    const { teammateHandlingChat } = await import("@/lib/inbox");
+    const assignedTo = { _id: "u2", name: "James" };
+    expect(
+      teammateHandlingChat({ role: "agent", currentUserId: "u1", assignedTo })
+    ).toBe("James");
+    expect(
+      teammateHandlingChat({ role: "agent", currentUserId: "u2", assignedTo })
+    ).toBeNull();
+    expect(
+      teammateHandlingChat({ role: "admin", currentUserId: "u1", assignedTo })
+    ).toBeNull();
+    expect(
+      teammateHandlingChat({
+        role: "agent",
+        currentUserId: "u1",
+        assignedTo: null
+      })
+    ).toBeNull();
+  });
+});
