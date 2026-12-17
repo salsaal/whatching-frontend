@@ -38,6 +38,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { SettingsBackLink } from "@/components/settings/SettingsBackLink";
+import {
+  supportRepliesLine,
+  SupportRequestThread
+} from "@/components/settings/SupportRequestThread";
 import { ImageWithFallback } from "@/components/shared/ImageWithFallback";
 import AppLayout from "@/layouts/AppLayout";
 import { useOrganizationStore } from "@/stores/organizationStore";
@@ -78,6 +82,7 @@ export default function HelpPage() {
     (state) => state.activeOrganization
   );
   const [category, setCategory] = useState<SupportRequestCategory>("technical");
+  const [openRequestId, setOpenRequestId] = useState<string | null>(null);
   const [priority, setPriority] = useState<SupportRequestPriority>("normal");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
@@ -352,18 +357,30 @@ export default function HelpPage() {
               ) : requests.length ? (
                 requests.map((request) => (
                   <div key={request._id} className="rounded-md border p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="line-clamp-2 text-sm font-medium">
-                        {request.subject}
+                    <button
+                      type="button"
+                      className="block w-full cursor-pointer text-left"
+                      onClick={() => setOpenRequestId(request._id)}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="line-clamp-2 text-sm font-medium">
+                          {request.subject}
+                        </p>
+                        <Badge variant="outline" className="shrink-0">
+                          {statusLabels[request.status] ||
+                            request.status.replace("_", " ")}
+                        </Badge>
+                      </div>
+                      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                        <span>{formatDateTime(request.createdAt)}</span>
+                        <span>· {supportRepliesLine(request)}</span>
                       </p>
-                      <Badge variant="outline" className="shrink-0">
-                        {statusLabels[request.status] ||
-                          request.status.replace("_", " ")}
-                      </Badge>
-                    </div>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {formatDateTime(request.createdAt)}
-                    </p>
+                      {request.lastReplyFrom === "support" && (
+                        <p className="mt-1 text-xs font-medium text-primary">
+                          Support replied. Open to read it.
+                        </p>
+                      )}
+                    </button>
                     {!!request.images?.length && (
                       <div className="mt-3 flex gap-2 overflow-x-auto">
                         {request.images.map((image) => (
@@ -391,6 +408,13 @@ export default function HelpPage() {
                   No support requests yet.
                 </p>
               )}
+              <SupportRequestThread
+                request={
+                  requests.find((request) => request._id === openRequestId) ||
+                  null
+                }
+                onOpenChange={(open) => !open && setOpenRequestId(null)}
+              />
               <div ref={loadMoreRef} className="h-px" />
               {isFetchingNextPage && <Skeleton className="h-20" />}
               {!hasNextPage && requests.length > 0 && (

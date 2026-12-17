@@ -106,7 +106,9 @@ export const ORGANIZATION_ENDPOINTS = {
   NOTIFICATIONS_READ: `${ORGANIZATIONS_BASE}/notifications/read`,
   SUPPORT_REQUESTS: `${ORGANIZATIONS_BASE}/support-requests`,
   SUPPORT_REQUEST: (supportRequestId: string) =>
-    `${ORGANIZATIONS_BASE}/support-requests/${supportRequestId}`
+    `${ORGANIZATIONS_BASE}/support-requests/${supportRequestId}`,
+  SUPPORT_REQUEST_REPLIES: (supportRequestId: string) =>
+    `${ORGANIZATIONS_BASE}/support-requests/${supportRequestId}/replies`
 };
 
 const TEMPLATES_BASE = "/templates";

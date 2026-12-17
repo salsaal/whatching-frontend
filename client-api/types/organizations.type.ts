@@ -729,6 +729,17 @@ export interface SupportRequest {
   createdAt: string;
   updatedAt: string;
   resolvedAt?: string;
+  /** Our team's answers and the customer's, oldest first. */
+  replies?: SupportRequestReply[];
+  lastReplyFrom?: "support" | "customer";
+  lastReplyAt?: string;
+}
+
+export interface SupportRequestReply {
+  from: "support" | "customer";
+  authorName?: string;
+  message: string;
+  createdAt: string;
 }
 
 export interface SupportRequestsResponse {

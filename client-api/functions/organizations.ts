@@ -668,6 +668,21 @@ export const getSupportRequests = async (
   return res.data;
 };
 
+/** The customer writes back on a request; a resolved one reopens. */
+export const replyToSupportRequest = async ({
+  supportRequestId,
+  message
+}: {
+  supportRequestId: string;
+  message: string;
+}): Promise<SupportRequestResponse> => {
+  const res = await api.post<SupportRequestResponse>(
+    ORGANIZATION_ENDPOINTS.SUPPORT_REQUEST_REPLIES(supportRequestId),
+    { message }
+  );
+  return res.data;
+};
+
 export const createSupportRequest = async (
   payload: CreateSupportRequestPayload
 ): Promise<SupportRequestResponse> => {
