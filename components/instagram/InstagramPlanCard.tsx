@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
  */
 export function InstagramPlanCard() {
   return (
-    <section className="w-full max-w-md space-y-3 rounded-xl border bg-white p-6 text-center shadow-xs">
+    <section className="w-full max-w-md space-y-3 rounded-lg border bg-white p-6 text-center shadow-xs">
       <Instagram className="mx-auto size-8 text-pink-600" />
       <h2 className="font-heading text-xl font-semibold">
         Instagram replies are part of the Pro plan

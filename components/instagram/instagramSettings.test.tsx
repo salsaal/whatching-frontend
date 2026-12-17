@@ -9,7 +9,9 @@ const getSettings = vi.fn();
 const updateSettings = vi.fn();
 vi.mock("@/client-api/functions/instagram", () => ({
   getInstagramAutomationSettings: () => getSettings(),
-  updateInstagramAutomationSettings: (patch: unknown) => updateSettings(patch)
+  updateInstagramAutomationSettings: (patch: unknown) => updateSettings(patch),
+  getInstagramCanvases: () => Promise.resolve({ data: { canvases: [] } }),
+  updateInstagramCanvasStatus: vi.fn()
 }));
 
 const { InstagramSettingsTab } = await import(
@@ -26,6 +28,7 @@ const show = () => {
       <TooltipProvider>
         <InstagramSettingsTab
           canvases={[]}
+          username="linenandco"
           onOpenMessageFlow={vi.fn()}
           onDisconnect={vi.fn()}
         />
@@ -62,11 +65,10 @@ describe("Instagram settings", () => {
     expect(await screen.findByText("Menu keywords")).toBeTruthy();
     expect(screen.queryByText(/Opt-out keywords/)).toBeNull();
     expect(screen.queryByText("BAND KARO")).toBeNull();
-    expect(
-      screen.getByText(
-        "Comment replies have their own on/off on the Comments tab."
-      )
-    ).toBeTruthy();
+    // The same switch box as DMs, without the flow picker.
+    expect(screen.getByText("Instagram DMs")).toBeTruthy();
+    expect(screen.getByText("On. Your flow answers new DMs.")).toBeTruthy();
+    expect(screen.queryByText("Answering now")).toBeNull();
   });
 
   it("still warns that STOP can't open the menu", async () => {

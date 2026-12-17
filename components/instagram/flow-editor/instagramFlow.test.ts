@@ -276,7 +276,7 @@ describe("getInstagramFlowStatus", () => {
   it("checks in order: paused, draft, ready, pending, active", () => {
     expect(
       getInstagramFlowStatus({ ...base, automationEnabled: false }).label
-    ).toBe("Paused · automation is off");
+    ).toBe("Paused · Instagram DMs are off");
     expect(getInstagramFlowStatus({ ...base, applied: false }).label).toBe(
       "Draft"
     );
@@ -286,10 +286,10 @@ describe("getInstagramFlowStatus", () => {
     expect(getInstagramFlowStatus({ ...base, pendingCount: 2 }).label).toBe(
       "Active · 2 pending changes"
     );
-    expect(getInstagramFlowStatus(base).label).toBe("Active on @shop");
-    expect(getInstagramFlowStatus({ ...base, username: null }).label).toBe(
-      "Active"
-    );
+    expect(getInstagramFlowStatus(base).label).toBe("Answering DMs");
+    expect(
+      getInstagramFlowStatus({ ...base, automationEnabled: false }).href
+    ).toBe("/instagram/dms");
   });
 });
 

@@ -12,11 +12,7 @@ import {
   BUILT_IN_OPT_OUT_KEYWORDS,
   KeywordsSection
 } from "@/components/bot/KeywordsSection";
-import {
-  dependentPillState,
-  MasterSwitchCard,
-  StatusPill
-} from "@/components/bot/MasterSwitchCard";
+import { InstagramDmsSwitchCard } from "@/components/instagram/InstagramDmsSwitchCard";
 import { HandoffMessageField } from "@/components/bot/HandoffMessageField";
 import { PausedNote, SettingRow } from "@/components/bot/SettingRow";
 import { SpamProtectionPresets } from "@/components/bot/SpamProtectionPresets";
@@ -28,7 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@/components/ui/tooltip";
-import { AUTOMATION_SWITCH_TEXT, DISCONNECT_TEXT } from "@/lib/instagram";
+import { DISCONNECT_TEXT } from "@/lib/instagram";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -38,10 +34,12 @@ const PAUSED_LABEL = "Paused while automation is off";
 // replies, spam protection, keywords, and the disconnect danger zone. The
 // switch covers DMs only; comment replies have their own on/off (8 Dec).
 export function InstagramSettingsTab({
+  username,
   canvases,
   onOpenMessageFlow,
   onDisconnect
 }: {
+  username?: string | null;
   canvases: InstagramCanvasRecord[];
   onOpenMessageFlow: () => void;
   onDisconnect: () => void;
@@ -86,33 +84,8 @@ export function InstagramSettingsTab({
   );
 
   return (
-    <div className="space-y-4">
-      <MasterSwitchCard
-        title="DM automation"
-        isOn={isOn}
-        onText={AUTOMATION_SWITCH_TEXT.on}
-        offText={AUTOMATION_SWITCH_TEXT.off}
-        note={AUTOMATION_SWITCH_TEXT.note}
-        confirmTitle={AUTOMATION_SWITCH_TEXT.confirmTitle}
-        confirmDescription={AUTOMATION_SWITCH_TEXT.confirmDescription}
-        disabled={isUpdating}
-        onChange={(next) => updateSettings({ isAutomationEnabled: next })}
-      />
-
-      <div className="flex flex-wrap gap-2">
-        <StatusPill label="DM automation" state={isOn ? "on" : "off"} />
-        <StatusPill
-          label="AI replies"
-          state={dependentPillState(isOn, Boolean(settings.isAiEnabled))}
-        />
-        <StatusPill
-          label="Spam protection"
-          state={dependentPillState(
-            isOn,
-            Boolean(settings.spamProtectionEnabled)
-          )}
-        />
-      </div>
+    <div className="mx-auto max-w-4xl space-y-4">
+      <InstagramDmsSwitchCard username={username} showFlowPicker={false} />
 
       <SettingRow
         title="AI replies"

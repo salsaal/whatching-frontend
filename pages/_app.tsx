@@ -155,6 +155,21 @@ const pageMeta: Record<string, PageMeta> = {
     description:
       "Configure Instagram automation, comment rules, media responses, and agent handoff flows."
   },
+  "/instagram/comments": {
+    title: "Instagram Comment Replies | Whatching",
+    description:
+      "Reply to comments on your Instagram posts, publicly and by private message."
+  },
+  "/instagram/dms": {
+    title: "Instagram DMs | Whatching",
+    description:
+      "Choose the flow that answers your Instagram DMs, and build new ones."
+  },
+  "/instagram/settings": {
+    title: "Instagram Settings | Whatching",
+    description:
+      "Instagram DMs on or off, AI replies, spam protection, menu words and the handoff message."
+  },
   "/instagram/[canvasId]": {
     title: "Instagram Flow Builder | Whatching",
     description: "Edit visual Instagram automation workflows in Whatching."

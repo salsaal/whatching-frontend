@@ -229,3 +229,65 @@ describe("a rule's last reply", () => {
     );
   });
 });
+
+describe("Instagram pages and the DM switch", () => {
+  it("moves old ?tab= links to their own page", async () => {
+    const { oldInstagramTabHref } = await import("@/lib/instagram");
+    expect(oldInstagramTabHref("rules")).toBe("/instagram/comments");
+    expect(oldInstagramTabHref("media")).toBe("/instagram/comments");
+    expect(oldInstagramTabHref(["canvas"])).toBe("/instagram/dms");
+    expect(oldInstagramTabHref("settings")).toBe("/instagram/settings");
+    expect(oldInstagramTabHref("home")).toBeNull();
+    expect(oldInstagramTabHref(undefined)).toBeNull();
+  });
+
+  it("finds the flow answering DMs: on and applied", async () => {
+    const { answeringInstagramFlow } = await import("@/lib/instagram");
+    expect(
+      answeringInstagramFlow([
+        { _id: "a", status: "active", hasLiveVersion: false },
+        { _id: "b", status: "inactive", hasLiveVersion: true },
+        { _id: "c", status: "active", latestPublishedVersionId: "v1" }
+      ])?._id
+    ).toBe("c");
+    expect(answeringInstagramFlow([])).toBeNull();
+  });
+
+  it("ticks the start steps and hides them once a flow and a comment reply are on", async () => {
+    const { instagramStartSteps, showInstagramStartSteps } = await import(
+      "@/lib/instagram"
+    );
+    const steps = instagramStartSteps({
+      hasFlow: true,
+      hasAnsweringFlow: false,
+      hasCommentReply: false,
+      isAiOn: true
+    });
+    expect(steps.map((step) => step.title)).toEqual([
+      "Build a DM flow",
+      "Switch it on",
+      "Add a comment reply",
+      "Turn on AI replies"
+    ]);
+    expect(steps.map((step) => step.done)).toEqual([true, false, false, true]);
+    expect(
+      showInstagramStartSteps({
+        hasAnsweringFlow: true,
+        hasCommentReply: false
+      })
+    ).toBe(true);
+    expect(
+      showInstagramStartSteps({ hasAnsweringFlow: true, hasCommentReply: true })
+    ).toBe(false);
+  });
+
+  it("asks before the DMs stop", async () => {
+    const { DM_SWITCH_TEXT, FLOW_OFF_TEXT } = await import("@/lib/instagram");
+    expect(DM_SWITCH_TEXT.confirmTitle("linenandco")).toBe(
+      "Stop answering @linenandco?"
+    );
+    expect(FLOW_OFF_TEXT.description).toBe(
+      "Nothing replies to DMs until a flow is switched on."
+    );
+  });
+});

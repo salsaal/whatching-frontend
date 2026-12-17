@@ -125,8 +125,8 @@ export function CommentRulesTab({
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-      <div className="mx-auto max-w-7xl space-y-5">
+    <div>
+      <div className="space-y-5">
         <div className="flex flex-col gap-4 rounded-xl bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-heading text-2xl font-semibold">

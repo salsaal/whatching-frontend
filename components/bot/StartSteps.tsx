@@ -57,7 +57,12 @@ export function StartSteps({ steps }: { steps: StartStep[] }) {
       className="rounded-lg bg-white p-5 shadow-xs"
     >
       <h2 className="font-heading text-base font-semibold">Where to start</h2>
-      <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+      <ol
+        className={cn(
+          "mt-4 grid gap-3",
+          steps.length > 3 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+        )}
+      >
         {steps.map((step, index) => {
           const isCurrent = index === current;
           const body = (

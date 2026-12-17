@@ -917,14 +917,14 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     queryClient.invalidateQueries({ queryKey: ["instagram-canvases"] });
   };
 
-  // DM automation off in Settings: nothing answers yet, so say that
+  // Instagram DMs off: nothing answers yet, so say that
   // instead of promising replies.
   const sayAutomationOff = (title: string) =>
     toast.warning(title, {
-      description: "DM automation is off in Settings, so nothing replies yet.",
+      description: "Instagram DMs are off, so nothing replies yet.",
       action: {
-        label: "Settings",
-        onClick: () => void router.push("/instagram?tab=settings")
+        label: "Open DMs",
+        onClick: () => void router.push("/instagram/dms")
       }
     });
 
@@ -1747,10 +1747,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-white px-4 py-2">
           <MobileMenuButton className="-ml-2" />
           <Button asChild variant="ghost" size="sm" className="cursor-pointer">
-            <Link
-              href="/instagram?tab=dms"
-              className="flex items-center gap-1.5"
-            >
+            <Link href="/instagram/dms" className="flex items-center gap-1.5">
               <ArrowLeft className="size-4" />
               Instagram flows
             </Link>

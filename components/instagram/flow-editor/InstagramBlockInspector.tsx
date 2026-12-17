@@ -1126,7 +1126,7 @@ function StartTab({
           <>
             When someone says {joinWithOr(greetings)}.{" "}
             <Link
-              href="/instagram?tab=settings"
+              href="/instagram/settings"
               className="font-medium text-primary hover:underline"
             >
               Change these words in Settings

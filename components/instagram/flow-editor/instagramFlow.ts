@@ -995,21 +995,21 @@ export const getInstagramFlowStatus = ({
   automationEnabled,
   applied,
   isActive,
-  pendingCount,
-  username
+  pendingCount
 }: {
   automationEnabled: boolean;
   applied: boolean;
   isActive: boolean;
   /** Pending changes on an applied flow; null or 0 for none. */
   pendingCount?: number | null;
+  /** Kept so callers can pass it; the words no longer name the account. */
   username?: string | null;
 }): FlowStatus => {
   if (!automationEnabled) {
     return {
       tone: "paused",
-      label: "Paused · automation is off",
-      href: "/instagram?tab=settings"
+      label: "Paused · Instagram DMs are off",
+      href: "/instagram/dms"
     };
   }
   if (!applied) return { tone: "draft", label: "Draft" };
@@ -1022,7 +1022,7 @@ export const getInstagramFlowStatus = ({
   }
   return {
     tone: "active",
-    label: username ? `Active on @${username}` : "Active"
+    label: "Answering DMs"
   };
 };
 

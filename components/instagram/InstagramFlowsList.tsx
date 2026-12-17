@@ -1,15 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Edit3,
-  Instagram,
-  Loader2,
-  Pencil,
-  Plus,
-  Power,
-  PowerOff,
-  RefreshCcw,
-  Trash2
-} from "lucide-react";
+import { Edit3, Instagram, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
@@ -21,12 +11,13 @@ import {
   deleteInstagramCanvas,
   getInstagramAutomationSettings,
   getInstagramCanvases,
-  updateInstagramCanvas,
-  updateInstagramCanvasStatus
+  updateInstagramCanvas
 } from "@/client-api/functions/instagram";
 import { InstagramCanvasRecord } from "@/client-api/types/instagram.type";
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
 import { getInstagramFlowStatus } from "@/components/instagram/flow-editor/instagramFlow";
+import { InstagramDmsSwitchCard } from "@/components/instagram/InstagramDmsSwitchCard";
+import { InstagramStartSteps } from "@/components/instagram/InstagramStartSteps";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   AlertDialog,
@@ -51,11 +42,11 @@ import { Label } from "@/components/ui/label";
 import { CardGridLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { formatWhen } from "@/lib/displayFormat";
+import { isInstagramFlowApplied } from "@/lib/instagram";
 
 const formatDate = (value?: string) => formatWhen(value);
 
-const isApplied = (canvas: InstagramCanvasRecord) =>
-  canvas.hasLiveVersion ?? Boolean(canvas.latestPublishedVersionId);
+const isApplied = isInstagramFlowApplied;
 
 /** The Flows tab of /instagram: every flow, and which one is switched on. */
 export function InstagramFlowsList({ username }: { username?: string | null }) {
@@ -65,15 +56,8 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
   const [renaming, setRenaming] = useState<InstagramCanvasRecord | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleting, setDeleting] = useState<InstagramCanvasRecord | null>(null);
-  const [confirmOff, setConfirmOff] = useState<InstagramCanvasRecord | null>(
-    null
-  );
-  const [confirmOn, setConfirmOn] = useState<{
-    canvas: InstagramCanvasRecord;
-    current: InstagramCanvasRecord;
-  } | null>(null);
 
-  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["instagram-canvases", orgId],
     queryFn: getInstagramCanvases,
     enabled: Boolean(orgId),
@@ -85,13 +69,12 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
     queryFn: getInstagramAutomationSettings,
     enabled: Boolean(orgId)
   });
-  // The flow that's switched on comes first: it's the DM assistant.
+  // The flow answering DMs comes first.
   const canvases = [...(data?.data.canvases || [])].sort(
     (a, b) => Number(b.status === "active") - Number(a.status === "active")
   );
   const automationEnabled =
     settingsData?.data.settings.isAutomationEnabled !== false;
-  const activeFlow = canvases.find((canvas) => canvas.status === "active");
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["instagram-canvases"] });
@@ -105,22 +88,6 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
     },
     onError: (error) =>
       toast.error(getApiErrorMessage(error, "Couldn't add a flow. Try again."))
-  });
-
-  const { mutate: setStatus, isPending: isSwitching } = useMutation({
-    mutationFn: updateInstagramCanvasStatus,
-    meta: { showToast: false },
-    onSuccess: (_response, variables) => {
-      toast.success(
-        variables.status === "active"
-          ? "Flow switched on."
-          : "Flow switched off."
-      );
-      void invalidate();
-      queryClient.invalidateQueries({ queryKey: ["instagram-canvas"] });
-    },
-    onError: (error) =>
-      toast.error(getApiErrorMessage(error, "Couldn't change that. Try again."))
   });
 
   const { mutate: renameFlow, isPending: isRenaming } = useMutation({
@@ -147,60 +114,31 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
       toast.error(getApiErrorMessage(error, "Couldn't delete this flow."))
   });
 
-  const switchOn = (canvas: InstagramCanvasRecord) => {
-    if (activeFlow && activeFlow._id !== canvas._id) {
-      setConfirmOn({ canvas, current: activeFlow });
-      return;
-    }
-    setStatus({ canvasId: canvas._id, status: "active" });
-  };
-
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-5">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <section className="rounded-lg bg-white p-5 shadow-xs">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="font-heading text-2xl font-semibold">
-                DM assistant
-              </h2>
-              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                A flow answers people who message{" "}
-                {username ? `@${username}` : "your Instagram"}: a main menu,
-                keywords, story replies, story mentions and answers to your
-                comment messages. Only one flow is switched on at a time.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="cursor-pointer"
-                onClick={() => refetch()}
-              >
-                {isFetching ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCcw className="size-4" />
-                )}
-                Refresh
-              </Button>
-              <Button
-                type="button"
-                className="cursor-pointer"
-                disabled={isCreating}
-                onClick={() => createFlow()}
-              >
-                {isCreating ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Plus className="size-4" />
-                )}
-                Add flow
-              </Button>
-            </div>
-          </div>
-        </section>
+    <>
+      <div className="space-y-6">
+        {/* One box: the DMs switch, with the flow answering in it. */}
+        <InstagramDmsSwitchCard username={username} />
+
+        <InstagramStartSteps />
+
+        {/* A plain header row, not a box, like the bot's Flows. */}
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-heading text-lg font-semibold">DM flows</h2>
+          <Button
+            type="button"
+            className="cursor-pointer"
+            disabled={isCreating}
+            onClick={() => createFlow()}
+          >
+            {isCreating ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Plus className="size-4" />
+            )}
+            Add flow
+          </Button>
+        </div>
 
         {isError && (
           <QueryErrorState message="Instagram flows could not be loaded." />
@@ -282,29 +220,6 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
                       <Edit3 className="size-4" />
                       Edit
                     </Button>
-                    {!applied ? null : isOn ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="cursor-pointer"
-                        disabled={isSwitching}
-                        onClick={() => setConfirmOff(canvas)}
-                      >
-                        <PowerOff className="size-4" />
-                        Switch off
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="cursor-pointer"
-                        disabled={isSwitching}
-                        onClick={() => switchOn(canvas)}
-                      >
-                        <Power className="size-4" />
-                        Switch on
-                      </Button>
-                    )}
                     <div className="ml-auto flex items-center gap-1">
                       <Button
                         type="button"
@@ -443,72 +358,6 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <AlertDialog
-        open={Boolean(confirmOff)}
-        onOpenChange={(open) => !open && setConfirmOff(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Stop answering{" "}
-              {username ? `@${username}` : "your Instagram messages"}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Nothing replies to DMs until a flow is switched on.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={() => {
-                if (confirmOff) {
-                  setStatus({ canvasId: confirmOff._id, status: "inactive" });
-                }
-                setConfirmOff(null);
-              }}
-            >
-              Switch off
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={Boolean(confirmOn)}
-        onOpenChange={(open) => !open && setConfirmOn(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              &ldquo;{confirmOn?.current.name}&rdquo; is answering{" "}
-              {username ? `@${username}` : "your Instagram messages"} now.
-              Switch it off and use &ldquo;{confirmOn?.canvas.name}&rdquo;
-              instead?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Only one flow answers your Instagram messages at a time.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (confirmOn) {
-                  setStatus({
-                    canvasId: confirmOn.canvas._id,
-                    status: "active"
-                  });
-                }
-                setConfirmOn(null);
-              }}
-            >
-              Use this flow
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    </>
   );
 }

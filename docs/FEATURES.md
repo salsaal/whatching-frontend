@@ -223,23 +223,26 @@ Meta instant forms (lead ads): people who fill one become WhatsApp contacts tagg
 
 ## Instagram
 
-- `/instagram` has four tabs: **Home · Comments · DMs · Settings** (`?tab=home|comments|dms|settings`). The older `?tab=profile|canvas|rules|media` links open Home, DMs, Comments and Comments.
+- Four pages, each with its own address and link tabs (`components/instagram/InstagramPage.tsx`, like the WhatsApp bot): **Home** `/instagram` · **Comments** `/instagram/comments` · **DMs** `/instagram/dms` · **Settings** `/instagram/settings`. Title row: "Instagram", "Comment replies, DM flows and AI for @username". Old `?tab=` links (`comments|rules|media`, `dms|canvas`, `settings`) move to the new address (`oldInstagramTabHref`). Instagram's login still comes back to `/instagram`.
+- **Instagram DMs switch box** (`InstagramDmsSwitchCard`, the bot's `SwitchCard`): "Instagram DMs", "On. Your flow answers new DMs." / "Off. Every DM goes to your team.", the switch and, on DMs, "Answering now" with a flow picker (No flow + the applied flows). Turning it off asks "Stop answering @x?"; changing the flow asks "“A” is answering @x now. Use “B” instead?"; No flow asks with "Nothing replies to DMs until a flow is switched on." It replaces the per-card Switch on / Switch off buttons. Settings shows the same box without the picker.
+- **Where to start** (`InstagramStartSteps`, the bot's `StartSteps`, 4 across on wide screens) on Home and DMs: Build a DM flow → Switch it on → Add a comment reply (optional) → Turn on AI replies (optional). Hidden once a flow is answering and a comment reply is on.
 - Until an account is connected, the page shows only "Connect Instagram first".
 - **Home** (`GET /instagram/overview`, `/instagram/activity`):
   - The connection card: photo, name, @username, followers and posts.
   - Health from `health`/`healthText`: Working, Needs attention, Reconnect needed, Not connected. `healthText` is shown as is.
   - "Last activity …" comes from `lastEventAt`.
   - Reconnect needed: "Reconnect Instagram" (the same sign-in) and "Check again" (`/sync`, which also re-subscribes and clears alerts).
-  - Three cards with this week's numbers: Comment replies, DM assistant and AI replies.
+  - Three cards with this week's numbers: Comment replies, DM flows and AI replies. A chosen flow with the DMs off says "{flow} is chosen, but Instagram DMs are off."
+  - Connect warnings show on Home in an amber list with "Got it" (not toasts), and "Check connection" sits on the connection card.
   - Recent activity: the server's sentence, what they commented, when, the rule, and Didn't go out / Skipped / Sending. Filters are All, Comments and DMs. "Open chat" goes to the contact's chats (`/conversations?contact=<person.subscriberId>`, backend 647f616), or to `/conversations?search=<username>` when an item has no contact id. "Show more" passes `before=nextBefore`.
-- **Header:** the health badge on every tab but Home, "Check connection", and Connect/Reconnect when needed.
+- **Other pages:** a health notice linking to Home when the connection isn't working.
 - **Connecting:** Instagram Login with `NEXT_PUBLIC_INSTAGRAM_APP_ID` and three permissions (basic, manage messages, manage comments). `instagram_business_content_publish` was dropped on 8 Dec. The account the person signs in with is the one connected.
 - **Plain messages** (`lib/instagram.ts`):
   - Sign-in cancelled, expired or unavailable.
   - Connect errors show the server's sentence only for 404/409.
   - Warnings are matched by `code`: `instagram_webhook_subscription_failed`, `instagram_missing_permissions`.
   - "Check connection" says when the profile couldn't be read (`profileSyncError`).
-- **Settings:** the switch is "DM automation". It stops DM flows, AI replies and spam protection; comment replies keep their own on/off (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…". Keywords has the menu words only: there's no opt-out list on Instagram (owner, 8 Dec), because it has no broadcasts and the server always applies the built-in STOP / UNSUBSCRIBE / OPT OUT / OPTOUT. Adding one of those as a menu word still shows the "never starts the menu" warning.
+- **Settings:** the Instagram DMs switch box (above). Turning it off stops DM flows, AI replies and spam protection; comment replies keep their own on/off (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…". Keywords has the menu words only: there's no opt-out list on Instagram (owner, 8 Dec), because it has no broadcasts and the server always applies the built-in STOP / UNSUBSCRIBE / OPT OUT / OPTOUT. Adding one of those as a menu word still shows the "never starts the menu" warning.
 - **Inbox:**
   - An Instagram chat past 24 hours says "Instagram only lets you reply within 24 hours of their last message. You can reply again when they message you."
   - A comment reply's private message (`payload.commentReply`) is marked "About their comment", with the rule's name on hover.
@@ -248,9 +251,9 @@ Meta instant forms (lead ads): people who fill one become WhatsApp contacts tagg
 
 ## Instagram Message Flows
 
-The DMs tab (`/instagram?tab=dms`) is the "DM assistant": every flow with its status, block count and pending changes, with the one that's switched on listed first. Only one flow is switched on per account. The editor (`/instagram/[canvasId]`) works like the WhatsApp editor: Outline/Add rail, canvas, and a Content / Next steps / Start inspector with a floating preview. It autosaves with `baseRevision`, shows a blocking banner on a 409 conflict, checks the on-screen draft after each save, and lists every issue in the header.
+The DMs page (`/instagram/dms`): the Instagram DMs switch box, Where to start, then "DM flows" with Add flow: every flow with its status, block count and pending changes, with the one that's switched on listed first. Only one flow is switched on per account. The editor (`/instagram/[canvasId]`) works like the WhatsApp editor: Outline/Add rail, canvas, and a Content / Next steps / Start inspector with a floating preview. It autosaves with `baseRevision`, shows a blocking banner on a 409 conflict, checks the on-screen draft after each save, and lists every issue in the header.
 
-Statuses, first match wins: Paused · automation is off, Draft (never applied), Ready · switched off, Active · N pending changes, Active on @username. The header's main button is Activate (never applied: apply, then switch on), Apply changes, or Up to date.
+Statuses, first match wins: Paused · Instagram DMs are off (links to DMs), Draft (never applied), Ready · switched off, Active · N pending changes, Answering DMs. The header's main button is Activate (never applied: apply, then switch on), Apply changes, or Up to date.
 
 Starts (one per block):
 

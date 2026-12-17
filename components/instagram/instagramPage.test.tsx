@@ -25,19 +25,16 @@ globalThis.IntersectionObserver ??= class {
   disconnect() {}
 } as unknown as typeof IntersectionObserver;
 
-let startTab = "home";
-vi.mock("nuqs", async () => {
-  const { useState } = await import("react");
-  return {
-    parseAsStringLiteral: () => ({ withDefault: () => ({}) }),
-    useQueryState: () => {
-      const [value, setValue] = useState(startTab);
-      return [value, async (next: string) => setValue(next)];
-    }
-  };
-});
+let routerQuery: Record<string, string> = {};
+const routerReplace = vi.fn();
+const routerPush = vi.fn();
 vi.mock("next/router", () => ({
-  useRouter: () => ({ isReady: true, query: {}, replace: vi.fn() })
+  useRouter: () => ({
+    isReady: true,
+    query: routerQuery,
+    replace: routerReplace,
+    push: routerPush
+  })
 }));
 vi.mock("@/layouts/AppLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>
@@ -51,6 +48,9 @@ vi.mock("@/components/instagram/InstagramFlowsList", () => ({
 }));
 vi.mock("@/components/instagram/InstagramSettingsTab", () => ({
   InstagramSettingsTab: () => <p>Settings</p>
+}));
+vi.mock("@/components/instagram/InstagramStartSteps", () => ({
+  InstagramStartSteps: () => null
 }));
 
 const toastError = vi.fn();
@@ -96,6 +96,7 @@ vi.mock("@/client-api/functions/instagram", () => ({
 }));
 
 const { default: InstagramIndexPage } = await import("@/pages/instagram");
+const { InstagramPage } = await import("@/components/instagram/InstagramPage");
 const { useOrganizationStore } = await import("@/stores/organizationStore");
 const { PROFILE_REFRESH_FAILED_TEXT } = await import("@/lib/instagram");
 
@@ -180,14 +181,13 @@ const activity: InstagramActivityItem[] = [
   }
 ];
 
-const show = (tab: string) => {
-  startTab = tab;
+const show = (tab: "home" | "comments" | "dms" | "settings") => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   });
   return render(
     <QueryClientProvider client={client}>
-      <InstagramIndexPage />
+      {tab === "home" ? <InstagramIndexPage /> : <InstagramPage tab={tab} />}
     </QueryClientProvider>
   );
 };
@@ -210,6 +210,9 @@ const status = (instagram: Record<string, unknown> = {}) => ({
 
 afterEach(cleanup);
 beforeEach(() => {
+  routerQuery = {};
+  routerReplace.mockReset();
+  routerPush.mockReset();
   Object.values(api).forEach((mock) => mock.mockReset());
   toastError.mockReset();
   toastSuccess.mockReset();
@@ -307,9 +310,19 @@ describe("Instagram Home", () => {
 });
 
 describe("Instagram comment replies", () => {
-  it("opens from an old Comment Automation link, with this week's numbers", async () => {
-    show("rules");
-    expect(await screen.findByText("Comment replies")).toBeTruthy();
+  it("moves an old Comment Automation link to its own page", async () => {
+    routerQuery = { tab: "rules" };
+    show("home");
+    await waitFor(() =>
+      expect(routerReplace).toHaveBeenCalledWith("/instagram/comments")
+    );
+  });
+
+  it("shows this week's numbers on each reply", async () => {
+    show("comments");
+    expect(
+      (await screen.findAllByText("Comment replies")).length
+    ).toBeGreaterThan(0);
     expect(
       await screen.findByText("124 replies this week · 2 didn't go out")
     ).toBeTruthy();

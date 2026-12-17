@@ -25,7 +25,8 @@ import { useOrganizationStore } from "@/stores/organizationStore";
 // Settings). Both read and save through useBotSettings' one cached copy, so
 // flipping one shows on the other tab straight away.
 
-function SwitchCard({
+/** One switch in a white card; Instagram's DMs switch uses it too. */
+export function SwitchCard({
   icon: Icon,
   title,
   isActive,

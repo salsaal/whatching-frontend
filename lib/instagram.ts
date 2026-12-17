@@ -105,15 +105,125 @@ export const commentRuleProblem = (draft: InstagramCommentRulePayload) => {
   return "";
 };
 
-/** The Settings switch and Disconnect, after the owner's 8 Dec decision. */
-export const AUTOMATION_SWITCH_TEXT = {
-  on: "Your DM flow and AI replies are answering new messages.",
-  off: "DM flows and AI replies are off. Every DM goes to your team's inbox.",
-  note: "Comment replies have their own on/off on the Comments tab.",
-  confirmTitle: "Turn off DM automation?",
+/**
+ * The "Instagram DMs" switch (the workspace's DM automation), on DMs and
+ * Settings like the WhatsApp bot's switch. Comment replies have their own.
+ */
+export const DM_SWITCH_TEXT = {
+  title: "Instagram DMs",
+  on: "On. Your flow answers new DMs.",
+  off: "Off. Every DM goes to your team.",
+  confirmTitle: (username?: string | null) =>
+    `Stop answering ${username ? `@${username}` : "your Instagram DMs"}?`,
   confirmDescription:
     "Your DM flow, AI replies and spam protection stop until you turn this back on. Comment replies keep running."
 };
+
+/** Switching the answering flow off (the picker's "None"). */
+export const FLOW_OFF_TEXT = {
+  title: (username?: string | null) =>
+    `Stop answering ${username ? `@${username}` : "your Instagram DMs"}?`,
+  description: "Nothing replies to DMs until a flow is switched on."
+};
+
+// ---------------------------------------------------------------------------
+// Pages (Home, Comments, DMs, Settings), each with its own address
+// ---------------------------------------------------------------------------
+
+export type InstagramTab = "home" | "comments" | "dms" | "settings";
+
+export const INSTAGRAM_TAB_HREFS: Record<InstagramTab, string> = {
+  home: "/instagram",
+  comments: "/instagram/comments",
+  dms: "/instagram/dms",
+  settings: "/instagram/settings"
+};
+
+/** Old ?tab= links (and older tab names) to the page that replaced them. */
+export const oldInstagramTabHref = (tab?: string | string[]) => {
+  const value = Array.isArray(tab) ? tab[0] : tab;
+  switch (value) {
+    case "comments":
+    case "rules":
+    case "media":
+      return INSTAGRAM_TAB_HREFS.comments;
+    case "dms":
+    case "canvas":
+      return INSTAGRAM_TAB_HREFS.dms;
+    case "settings":
+      return INSTAGRAM_TAB_HREFS.settings;
+    default:
+      return null;
+  }
+};
+
+/** Applied at least once, so it can answer when switched on. */
+export const isInstagramFlowApplied = (canvas: {
+  hasLiveVersion?: boolean;
+  latestPublishedVersionId?: string;
+  publishedState?: unknown;
+}) =>
+  canvas.hasLiveVersion ??
+  Boolean(canvas.latestPublishedVersionId || canvas.publishedState);
+
+/** The flow answering DMs: switched on and applied. */
+export const answeringInstagramFlow = <
+  T extends {
+    status: string;
+    hasLiveVersion?: boolean;
+    latestPublishedVersionId?: string;
+    publishedState?: unknown;
+  }
+>(
+  canvases: T[]
+) =>
+  canvases.find(
+    (canvas) => canvas.status === "active" && isInstagramFlowApplied(canvas)
+  ) || null;
+
+/** The steps to a working Instagram, like the bot's "Where to start". */
+export const instagramStartSteps = ({
+  hasFlow,
+  hasAnsweringFlow,
+  hasCommentReply,
+  isAiOn
+}: {
+  hasFlow: boolean;
+  hasAnsweringFlow: boolean;
+  hasCommentReply: boolean;
+  isAiOn: boolean;
+}) => [
+  {
+    title: "Build a DM flow",
+    note: "Press Add flow under DM flows.",
+    done: hasFlow,
+    href: INSTAGRAM_TAB_HREFS.dms
+  },
+  {
+    title: "Switch it on",
+    note: "Turn on Instagram DMs and choose it under “Answering now”.",
+    done: hasAnsweringFlow,
+    href: INSTAGRAM_TAB_HREFS.dms
+  },
+  {
+    title: "Add a comment reply",
+    note: "Optional. Answer comments with a reply and a private message.",
+    done: hasCommentReply,
+    href: INSTAGRAM_TAB_HREFS.comments
+  },
+  {
+    title: "Turn on AI replies",
+    note: "Optional. The AI answers DMs your flow doesn't cover.",
+    done: isAiOn,
+    href: INSTAGRAM_TAB_HREFS.settings
+  }
+];
+
+/** Start steps show until a flow answers and one comment reply is on. */
+export const showInstagramStartSteps = (input: {
+  hasAnsweringFlow: boolean;
+  hasCommentReply: boolean;
+}) => !(input.hasAnsweringFlow && input.hasCommentReply);
 
 export const DISCONNECT_TEXT =
   "Nothing replies on Instagram until you connect again: not your DM flow, AI replies or comment replies. Conversations and contacts are kept.";
@@ -193,7 +303,7 @@ export const ONE_REPLY_PER_COMMENT_TEXT =
   "Words match whole words, in any case: “price” matches “Price?” but not “priceless”. One automation answers each comment: chosen posts come before all posts, words come before any comment, and longer words win.";
 
 export const PRIVATE_MESSAGE_TIP =
-  "Instagram allows one message about a comment until they answer. End it with a question, like “Reply YES for sizes and prices”. When they answer, your DM assistant carries on from its “Answer to a comment message” start, with buttons and quick replies.";
+  "Instagram allows one message about a comment until they answer. End it with a question, like “Reply YES for sizes and prices”. When they answer, your DM flow carries on from its “Answer to a comment message” start, with buttons and quick replies.";
 
 /** "124 replies this week · 2 didn't go out · last 5 min ago". */
 export const ruleStatsLine = (stats?: InstagramCommentRule["stats"]) => {
