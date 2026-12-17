@@ -138,7 +138,14 @@ export function LeadAnswers({
 }
 
 /** Every lead, newest first, by what happened and which form. */
-export function LeadsList({ forms }: { forms: LeadForm[] }) {
+export function LeadsList({
+  forms,
+  hideWhenEmpty = false
+}: {
+  forms: LeadForm[];
+  /** With no Page connected: past leads still show, an empty list doesn't. */
+  hideWhenEmpty?: boolean;
+}) {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   const [status, setStatus] = useState<LeadStatus | "all">("all");
   const [formId, setFormId] = useState("all");
@@ -158,6 +165,7 @@ export function LeadsList({ forms }: { forms: LeadForm[] }) {
   });
   const leads = query.data?.pages.flatMap((page) => page.data.leads) || [];
   const filtered = status !== "all" || formId !== "all";
+  if (hideWhenEmpty && !filtered && !leads.length) return null;
 
   return (
     <section className="rounded-lg bg-white p-5 shadow-xs">

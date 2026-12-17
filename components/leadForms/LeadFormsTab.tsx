@@ -128,12 +128,15 @@ export function LeadFormsTab() {
         onConnect={connection.connect}
         isConnecting={connection.isConnecting}
       />
-      {overview.pages.length > 0 && (
+      {overview.pages.length > 0 ? (
         <>
           <WaitingLine overview={overview} canManage={isOwnerOrAdmin} />
           <FormsCard overview={overview} canManage={isOwnerOrAdmin} />
           <LeadsList forms={overview.forms} />
         </>
+      ) : (
+        // Leads from a Page that was disconnected are still theirs to see.
+        <LeadsList forms={overview.forms} hideWhenEmpty />
       )}
       <ChooseLeadPagesDialog
         pages={connection.choices}
