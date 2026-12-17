@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { NO_TEMPLATE_ACCESS_TEXT } from "@/lib/templateAccess";
 import { AxiosError } from "axios";
 import {
   AlertTriangle,
@@ -705,9 +706,11 @@ export function CreateBroadcastWizard({
                     isLoading={isTemplatesLoading}
                     onSelect={(picked) => setTemplateId(picked.templateId)}
                     emptyText={
-                      approvedTemplates.length > 0
-                        ? "This number has no approved templates yet. Each WhatsApp account has its own templates."
-                        : "No approved templates yet. Create one and wait for Meta's approval."
+                      !can("templates:view")
+                        ? NO_TEMPLATE_ACCESS_TEXT
+                        : approvedTemplates.length > 0
+                          ? "This number has no approved templates yet. Each WhatsApp account has its own templates."
+                          : "No approved templates yet. Create one and wait for Meta's approval."
                     }
                   />
                   {template?.category?.toUpperCase() === "UTILITY" && (

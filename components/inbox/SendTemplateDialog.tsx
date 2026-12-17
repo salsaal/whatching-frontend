@@ -1,4 +1,5 @@
 import { Loader2, Search, Send, X, FileText } from "lucide-react";
+import { NO_TEMPLATE_ACCESS_TEXT } from "@/lib/templateAccess";
 import { useLiveReplyWindow } from "@/hooks/useLiveReplyWindow";
 import {
   Ref,
@@ -623,7 +624,11 @@ export function SendTemplateDialog({
                 selectedId={selectedTemplate?.templateId}
                 isLoading={isTemplatesLoading}
                 onSelect={(template) => handleTemplateChange(template._id)}
-                emptyText="No approved templates for this number yet."
+                emptyText={
+                  can("templates:view")
+                    ? "No approved templates for this number yet."
+                    : NO_TEMPLATE_ACCESS_TEXT
+                }
               />
             </div>
 

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { NO_TEMPLATE_ACCESS_TEXT } from "@/lib/templateAccess";
 import {
   AlertTriangle,
   ArrowRight,
@@ -1541,7 +1542,11 @@ export function DripBuilder({
               if (pickingKey) pickTemplate(pickingKey, template);
               setPickingKey(null);
             }}
-            emptyText="No approved templates for this number yet."
+            emptyText={
+              can("templates:view")
+                ? "No approved templates for this number yet."
+                : NO_TEMPLATE_ACCESS_TEXT
+            }
           />
           <p className="text-xs text-muted-foreground">
             Need a new one?{" "}
