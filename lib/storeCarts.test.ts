@@ -4,6 +4,7 @@ import {
   CART_DELAY_RANGE_MESSAGE,
   cartDelaysProblem,
   cartReminderSteps,
+  cartTemplateNote,
   cartTemplatesWaiting,
   delayDraftFromMinutes,
   delayDraftMinutes,
@@ -232,6 +233,42 @@ describe("cartTemplatesWaiting", () => {
     ).toBe(false);
     // Not in the list yet (just created): still waiting.
     expect(cartTemplatesWaiting([step("other")], templates)).toBe(true);
+  });
+});
+
+describe("cartTemplateNote", () => {
+  const step = (name: string) => ({
+    enabled: true,
+    delayMinutes: 60,
+    templateName: name,
+    templateLanguage: "en"
+  });
+  const templates = [
+    "APPROVED",
+    "PENDING",
+    "PAUSED",
+    "REJECTED",
+    "DISABLED"
+  ].map((status) => ({
+    name: status.toLowerCase(),
+    language: "en",
+    status,
+    category: "MARKETING"
+  }));
+  it("says what's wrong by WhatsApp's real status", () => {
+    expect(cartTemplateNote([step("approved")], templates)).toBe(null);
+    expect(cartTemplateNote([step("pending")], templates)).toMatch(
+      /^Waiting for WhatsApp to approve/
+    );
+    expect(cartTemplateNote([step("paused")], templates)).toBe(
+      "WhatsApp has paused your reminder template for now. Reminders start again when it's back."
+    );
+    expect(cartTemplateNote([step("rejected")], templates)).toMatch(
+      /^WhatsApp rejected your reminder template/
+    );
+    expect(cartTemplateNote([step("disabled")], templates)).toMatch(
+      /^WhatsApp turned off your reminder template/
+    );
   });
 });
 

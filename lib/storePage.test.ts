@@ -7,6 +7,7 @@ import type {
 import { broadcastRestrictionText, storeOptInText } from "@/lib/contactText";
 import {
   codStatePresentation,
+  templateStatusWords,
   disconnectedByOwner,
   lastCheckedAt,
   paymentMethodLabel,
@@ -352,14 +353,33 @@ describe("Overview", () => {
 });
 
 describe("templates on the Store page", () => {
+  it("names WhatsApp's real status: paused and rejected aren't waiting", () => {
+    expect(templateStatusWords("APPROVED").label).toBe("Approved");
+    expect(templateStatusWords("PENDING").label).toBe("Waiting for approval");
+    expect(templateStatusWords("IN_APPEAL").label).toBe("Waiting for approval");
+    expect(templateStatusWords("PAUSED")).toEqual({
+      label: "Paused by WhatsApp",
+      tone: "amber"
+    });
+    expect(templateStatusWords("REJECTED")).toEqual({
+      label: "Rejected",
+      tone: "red"
+    });
+    expect(templateStatusWords("DISABLED").label).toBe(
+      "Turned off by WhatsApp"
+    );
+  });
+
   it("labels the chosen template", () => {
     expect(storeTemplatePill(null, null, templates)).toBeNull();
     expect(storeTemplatePill("confirmed", "en", templates)?.label).toBe(
       "Approved by WhatsApp"
     );
-    expect(storeTemplatePill("cod", "en", templates)?.label).toBe("In review");
+    expect(storeTemplatePill("cod", "en", templates)?.label).toBe(
+      "Waiting for approval"
+    );
     expect(storeTemplatePill("old", "en", templates)).toMatchObject({
-      label: "Not approved",
+      label: "Rejected",
       tone: "red"
     });
     expect(storeTemplatePill("gone", "en", templates)).toMatchObject({

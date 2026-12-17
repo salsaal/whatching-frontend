@@ -1,5 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, ShoppingCart } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  ShoppingCart
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { createCartTemplate } from "@/client-api/functions/stores";
@@ -49,9 +55,10 @@ import {
   type DelayDraft,
   type DelayUnit,
   cartDelaysProblem,
+  CART_RULES_TEXT,
   cartReminderSteps,
   cartReminderVariables,
-  cartTemplatesWaiting,
+  cartTemplateNote,
   delayDraftFromMinutes,
   delayDraftMinutes
 } from "@/lib/storeCarts";
@@ -261,12 +268,22 @@ function CartTemplateDialog({
                       type: "URL",
                       text: readyMade.linkButton,
                       url: "https://example.com/{{1}}"
-                    }
+                    },
+                    ...(readyMade.stopButton
+                      ? [
+                          {
+                            type: "QUICK_REPLY" as const,
+                            text: readyMade.stopButton
+                          }
+                        ]
+                      : [])
                   ]}
                 />
                 <p className="mt-3 text-xs text-muted-foreground">
                   The &ldquo;{readyMade.linkButton}&rdquo; button brings the
                   shopper back to their cart.
+                  {readyMade.stopButton &&
+                    ` “${readyMade.stopButton}” stops offers to that shopper.`}
                 </p>
               </div>
               {error && (
@@ -542,14 +559,20 @@ export function StoreCartRemindersTab({
   const [isSwitching, setIsSwitching] = useState(false);
   const variables = cartReminderVariables(variablesFromApi);
   const noTemplates = steps.every((step) => !step.templateName);
-  const waiting = cartTemplatesWaiting(steps, templates.allTemplates);
+  const templateNote = cartTemplateNote(steps, templates.allTemplates);
   const preview = storePreviewValues("cart_reminder", variables, {
     storeName: connection.storeName,
     currency
   });
 
   if (!plugin.connected) {
-    return <StorePluginInstallCard flow={flow} canManage={canManage} />;
+    return (
+      <StorePluginInstallCard
+        flow={flow}
+        canManage={canManage}
+        unlinkedNote={plugin.unlinkedNote}
+      />
+    );
   }
 
   const turn = async (checked: boolean) => {
@@ -569,15 +592,21 @@ export function StoreCartRemindersTab({
         flow={flow}
         canManage={canManage}
         reminderSwitch={
-          <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-3 text-sm font-medium sm:min-h-0">
-            Cart reminders on
-            <Switch
-              checked={enabled}
-              disabled={!canManage || isSwitching}
-              aria-label="Send cart reminders"
-              onCheckedChange={turn}
-            />
-          </label>
+          <div className="shrink-0 sm:max-w-56 sm:text-right">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium sm:min-h-0 sm:justify-end">
+              Cart reminders on
+              <Switch
+                checked={enabled}
+                disabled={!canManage || isSwitching}
+                aria-label="Send cart reminders"
+                onCheckedChange={turn}
+              />
+            </label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Shopper details are collected only once WhatsApp approves your
+              reminder message.
+            </p>
+          </div>
         }
       />
       {switchError && (
@@ -593,6 +622,29 @@ export function StoreCartRemindersTab({
         reminders are marketing messages: WhatsApp charges its marketing rate
         for each one delivered, billed to your WhatsApp account.
       </p>
+      <p className="text-sm text-muted-foreground">{CART_RULES_TEXT}</p>
+
+      {plugin.phoneFieldNote && (
+        <div className="flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex gap-2">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            {plugin.phoneFieldNote}
+          </p>
+          {plugin.settingsUrl && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="shrink-0 bg-white"
+            >
+              <a href={plugin.settingsUrl} target="_blank" rel="noreferrer">
+                Open WordPress
+                <ExternalLink className="size-4" />
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
 
       {canManage && noTemplates && readyMadeCartTemplate && (
         <Button
@@ -603,12 +655,7 @@ export function StoreCartRemindersTab({
           Create ready-made reminder template
         </Button>
       )}
-      {waiting && (
-        <p className="text-sm text-amber-800">
-          Waiting for WhatsApp to approve your template. This usually takes a
-          few minutes.
-        </p>
-      )}
+      {templateNote && <p className="text-sm text-amber-800">{templateNote}</p>}
 
       <ReminderSteps
         key={JSON.stringify(steps)}

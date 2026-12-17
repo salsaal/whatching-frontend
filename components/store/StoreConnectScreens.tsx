@@ -314,6 +314,19 @@ export function StoreConnectForm({
           </p>
         )}
 
+        <div className="rounded-md bg-muted/50 p-3 text-sm">
+          <p className="font-medium">Before you start</p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
+            <li>Your site&apos;s address starts with https://.</li>
+            <li>
+              In WordPress, Settings › Permalinks isn&apos;t set to
+              &ldquo;Plain&rdquo;. WooCommerce can&apos;t connect with plain
+              links.
+            </li>
+            <li>You can sign in to your WordPress admin.</li>
+          </ul>
+        </div>
+
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <Label htmlFor="store-url">Store address</Label>
@@ -378,10 +391,8 @@ export function StoreConnectForm({
         <div className="flex gap-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
           <Info className="mt-0.5 size-4 shrink-0 text-sky-600" />
           <p>
-            WooCommerce will ask you to approve access. It lists orders,
-            products, coupons and customers because WooCommerce only offers one
-            combined level of access. Whatching only uses your orders, to send
-            order messages and record cash-on-delivery answers.
+            WooCommerce will ask you to approve Whatching. We use it to read
+            your orders, add order notes and get order updates.
           </p>
         </div>
 

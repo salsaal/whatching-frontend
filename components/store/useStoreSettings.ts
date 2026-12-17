@@ -20,7 +20,12 @@ export function useStoreSettings(connectionId: string) {
     mutationFn: (payload: UpdateStoreSettingsPayload) =>
       api.updateSettings({ connectionId, payload }),
     meta: { showToast: false },
-    onSuccess: (response) => {
+    onSuccess: (response, payload) => {
+      // Turning cart reminders on can make the ready-made reminder
+      // template: the pickers need the new list.
+      if (payload.cartReminders?.enabled && api.templatesKey) {
+        queryClient.invalidateQueries({ queryKey: api.templatesKey });
+      }
       // The Shopify screens' store data has more fields; only the
       // connection changes, so the rest is kept as it is.
       queryClient.setQueryData<StoreResponse>(api.storeKey, (current) =>

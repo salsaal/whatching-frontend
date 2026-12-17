@@ -1,5 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Copy, ExternalLink, Loader2, Plug } from "lucide-react";
+import {
+  AlertTriangle,
+  Copy,
+  ExternalLink,
+  Loader2,
+  Plug,
+  RefreshCw
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -205,10 +212,13 @@ function Step({
 /** Not linked yet: install from WordPress.org, then link with a code. */
 export function StorePluginInstallCard({
   flow,
-  canManage
+  canManage,
+  unlinkedNote
 }: {
   flow: PluginCode;
   canManage: boolean;
+  /** Why it isn't linked any more (disconnected or deleted in WordPress). */
+  unlinkedNote?: string | null;
 }) {
   return (
     <section className="overflow-hidden rounded-lg border bg-white shadow-xs">
@@ -228,6 +238,12 @@ export function StorePluginInstallCard({
           </p>
         </div>
       </div>
+      {unlinkedNote && (
+        <p className="mx-5 mt-5 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:mx-6">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          {unlinkedNote}
+        </p>
+      )}
       <ol className="p-5 sm:p-6">
         <Step n={1}>
           <p className="font-medium">Install the plugin.</p>
@@ -255,7 +271,7 @@ export function StorePluginInstallCard({
             to upload it in Plugins › Add New › Upload Plugin.
           </p>
         </Step>
-        <Step n={2} last>
+        <Step n={2}>
           <p className="mb-2 font-medium">Get a code.</p>
           <PluginCodeFlow
             flow={flow}
@@ -264,8 +280,56 @@ export function StorePluginInstallCard({
             firstVariant="default"
           />
         </Step>
+        <Step n={3} last>
+          <p className="font-medium">Paste the code in WordPress.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Go to WooCommerce › Whatching, paste the code and click Connect.
+            This page updates by itself once it&apos;s linked.
+          </p>
+        </Step>
       </ol>
     </section>
+  );
+}
+
+/** Not heard from the plugin: the usual cause, and Check again. */
+function PluginQuietNote() {
+  const queryClient = useQueryClient();
+  const api = useStoreApi();
+  const [isChecking, setIsChecking] = useState(false);
+  const checkAgain = async () => {
+    setIsChecking(true);
+    await queryClient.refetchQueries({
+      queryKey: api.storeKey,
+      type: "active"
+    });
+    setIsChecking(false);
+  };
+  return (
+    <div className="mt-4 flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex gap-2">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+        <p>
+          We haven&apos;t heard from the plugin in a while. The plugin checks in
+          every 15 minutes. If it&apos;s been longer, check that it&apos;s
+          switched on in WordPress › Plugins.
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="shrink-0 bg-white"
+        disabled={isChecking}
+        onClick={checkAgain}
+      >
+        {isChecking ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <RefreshCw className="size-4" />
+        )}
+        Check again
+      </Button>
+    </div>
   );
 }
 
@@ -324,13 +388,7 @@ export function StorePluginLinkedCard({
         </div>
         {reminderSwitch}
       </div>
-      {isPluginQuiet(plugin.lastSeenAt) && (
-        <p className="mt-4 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-          We haven&apos;t heard from the plugin in a while. Check it&apos;s
-          still active in WordPress.
-        </p>
-      )}
+      {isPluginQuiet(plugin.lastSeenAt) && <PluginQuietNote />}
       {canManage && (
         <div className="mt-4 border-t pt-4">
           <PluginCodeFlow

@@ -685,7 +685,16 @@ describe("Store screens", () => {
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
-    expect(screen.getByText(/WooCommerce will ask you/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "WooCommerce will ask you to approve Whatching. We use it to read your orders, add order notes and get order updates."
+      )
+    ).toBeTruthy();
+    // Before you start: the three things that make connecting fail.
+    expect(screen.getByText("Before you start")).toBeTruthy();
+    expect(screen.getByText(/address starts with https:\/\//)).toBeTruthy();
+    expect(screen.getByText(/Settings › Permalinks isn.t set to/)).toBeTruthy();
+    expect(screen.getByText(/sign in to your WordPress admin/)).toBeTruthy();
   });
 
   it("keeps a disconnected store's past orders for 30 days", async () => {

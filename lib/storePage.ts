@@ -254,6 +254,31 @@ const usability = (status?: string | null): StoreTemplateUsability => {
 };
 
 /**
+ * WhatsApp's status for a template, in the words the Store page uses.
+ * Paused and rejected are not "waiting": they need something done.
+ */
+export const templateStatusWords = (
+  status?: string | null
+): { label: string; tone: BadgeTone } => {
+  switch (String(status || "").toUpperCase()) {
+    case "APPROVED":
+      return { label: "Approved", tone: "green" };
+    case "PENDING":
+    case "IN_APPEAL":
+    case "IN_REVIEW":
+      return { label: "Waiting for approval", tone: "amber" };
+    case "PAUSED":
+      return { label: "Paused by WhatsApp", tone: "amber" };
+    case "REJECTED":
+      return { label: "Rejected", tone: "red" };
+    case "DISABLED":
+      return { label: "Turned off by WhatsApp", tone: "red" };
+    default:
+      return { label: "Not approved", tone: "red" };
+  }
+};
+
+/**
  * The pill next to a message's template: null when none is chosen.
  * `missing`: the chosen template is gone from the account.
  */
@@ -271,14 +296,10 @@ export const storeTemplatePill = (
       missing: true
     };
   }
-  switch (usability(template.status)) {
-    case "approved":
-      return { label: "Approved by WhatsApp", tone: "green" };
-    case "review":
-      return { label: "In review", tone: "amber" };
-    default:
-      return { label: "Not approved", tone: "red" };
+  if (usability(template.status) === "approved") {
+    return { label: "Approved by WhatsApp", tone: "green" };
   }
+  return templateStatusWords(template.status);
 };
 
 /** The first ~60 characters of a template's text, for the picker. */

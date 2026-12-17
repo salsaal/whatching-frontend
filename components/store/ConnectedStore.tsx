@@ -173,6 +173,11 @@ function EndConnectionDialog({
                     "Order messages will stop. Your order history is kept for 30 days in case you link the store again."
                   : "Order messages will stop. Your order history here is kept for 30 days."}
             {shopifyWarning && ` ${shopifyWarning}`}
+            {/* A reconnect of the same store keeps the plugin's link. */}
+            {hasStorePlugin(connection) &&
+              (action === "reconnect"
+                ? " The WordPress plugin stays linked if you connect this same store."
+                : " If you connect this same store again within 30 days, the WordPress plugin stays linked.")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -65,6 +65,16 @@ export interface StorePluginInfo {
   version?: string | null;
   /** The plugin's last check-in. */
   lastSeenAt?: string | null;
+  /** Disconnected or deleted in WordPress (only while not linked). */
+  unlinkedAt?: string | null;
+  /** A ready sentence about that, e.g. "…Install it again and paste a new code…". */
+  unlinkedNote?: string | null;
+  /** The checkout phone field, from plugin 1.0.5; null until it checks in. */
+  phoneField?: "required" | "optional" | "hidden" | null;
+  /** A ready sentence when the phone field is optional or hidden. */
+  phoneFieldNote?: string | null;
+  /** The plugin's page in WordPress admin. */
+  settingsUrl?: string | null;
 }
 
 /** WooCommerce from the Store page; Shopify from inside Shopify admin. */
@@ -132,6 +142,8 @@ export interface ReadyMadeCartTemplate {
   name: string;
   body: string;
   linkButton: string;
+  /** The second button ("Stop promotions"): a tap stops offers. */
+  stopButton?: string | null;
 }
 
 /** What the connected platform can do; hide what's false. */
@@ -349,6 +361,8 @@ export interface StoreCartReminder {
   status: string;
   /** Why it wasn't sent, in plain words. */
   reason?: string | null;
+  /** WhatsApp's reason in plain words when status is failed. */
+  error?: string | null;
   templateName?: string | null;
   at?: string | null;
 }
@@ -364,6 +378,8 @@ export interface StoreCart {
   status: StoreCartStatus;
   /** Why reminders stopped, in plain words. */
   stopReason?: string | null;
+  /** e.g. the weekly limit: "This shopper already got cart reminders…". */
+  note?: string | null;
   /** It became an order after a reminder went out. */
   recovered: boolean;
   orderNumber?: string | null;

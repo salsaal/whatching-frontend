@@ -145,7 +145,8 @@ const storeData = (
   readyMadeCartTemplate: {
     name: "store_cart_reminder",
     body: "Hi {{1}}, you left {{2}} in your cart at {{3}}.",
-    linkButton: "Complete my order"
+    linkButton: "Complete my order",
+    stopButton: "Stop promotions"
   }
 });
 
@@ -238,7 +239,7 @@ describe("Cart reminders on the Store page", () => {
     await chooseFromMenu("Disconnect store");
     expect(
       await screen.findByText(
-        "Order messages and cart reminders will stop. Your order history here is kept for 30 days."
+        "Order messages and cart reminders will stop. Your order history here is kept for 30 days. If you connect this same store again within 30 days, the WordPress plugin stays linked."
       )
     ).toBeTruthy();
   });
@@ -385,9 +386,132 @@ describe("Cart reminders on the Store page", () => {
     );
     expect(
       screen.getByText(
-        /haven't heard from the plugin in a while. Check it's still active in WordPress./
+        /haven't heard from the plugin in a while. The plugin checks in every 15 minutes. If it's been longer, check that it's switched on in WordPress › Plugins./
       )
     ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+  });
+
+  it("says why the plugin isn't linked any more, with all three steps", () => {
+    renderStore(
+      connection({
+        plugin: {
+          ...unlinkedPlugin,
+          unlinkedAt: new Date().toISOString(),
+          unlinkedNote:
+            "The Whatching plugin was deleted from WordPress. Install it again and paste a new code to link it."
+        }
+      }),
+      CARTS_TAB
+    );
+    expect(
+      screen.getByText(
+        "The Whatching plugin was deleted from WordPress. Install it again and paste a new code to link it."
+      )
+    ).toBeTruthy();
+    // Step 3 shows before there's a code.
+    expect(screen.getByText("Paste the code in WordPress.")).toBeTruthy();
+    expect(
+      screen.getByText(/Go to WooCommerce › Whatching, paste the code/)
+    ).toBeTruthy();
+  });
+
+  it("warns about an optional phone field, with the plugin's WordPress page", () => {
+    renderStore(
+      connection({
+        plugin: {
+          ...linkedPlugin,
+          phoneField: "optional",
+          phoneFieldNote:
+            "The phone field at checkout is optional, so shoppers who skip it get no reminder. Make the phone required in WordPress.",
+          settingsUrl: "https://shop.example/wp-admin/admin.php?page=whatching"
+        }
+      }),
+      CARTS_TAB
+    );
+    expect(
+      screen.getByText(/The phone field at checkout is optional/)
+    ).toBeTruthy();
+    const open = screen.getByRole("link", { name: /Open WordPress/ });
+    expect(open.getAttribute("href")).toBe(
+      "https://shop.example/wp-admin/admin.php?page=whatching"
+    );
+    expect(open.getAttribute("target")).toBe("_blank");
+  });
+
+  it("states the fixed rules and when shopper details are collected", () => {
+    renderStore(connection(), CARTS_TAB);
+    expect(
+      screen.getByText(
+        "Each shopper gets at most one series of reminders a week. Reminders due at night (9 pm to 9 am, the shopper's time) go at 9 am."
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Shopper details are collected only once WhatsApp approves your reminder message."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/Open WordPress/)).toBe(null);
+  });
+
+  it("checks the store again when the plugin has been quiet", async () => {
+    const refetch = vi.spyOn(QueryClient.prototype, "refetchQueries");
+    renderStore(
+      connection({
+        plugin: {
+          ...linkedPlugin,
+          lastSeenAt: new Date(Date.now() - 30 * 3_600_000).toISOString()
+        }
+      }),
+      CARTS_TAB
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() =>
+      expect(refetch).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "active" })
+      )
+    );
+    refetch.mockRestore();
+  });
+
+  it("turns reminders on without a template and shows what the server did", async () => {
+    updateStoreSettings.mockResolvedValue({
+      status: "success",
+      data: {
+        connection: connection(),
+        warnings: [
+          "We made the ready-made reminder message and sent it to WhatsApp for review. Reminders start once it’s approved."
+        ]
+      }
+    });
+    const { toast } = await import("sonner");
+    const warn = vi.spyOn(toast, "warning");
+    renderStore(
+      connection({
+        settings: {
+          ...connection().settings,
+          cartReminders: {
+            ...connection().settings!.cartReminders!,
+            consentConfirmedAt: new Date().toISOString()
+          }
+        }
+      }),
+      CARTS_TAB
+    );
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Send cart reminders" })
+    );
+    await waitFor(() =>
+      expect(updateStoreSettings).toHaveBeenCalledWith({
+        connectionId: "c1",
+        payload: { cartReminders: { enabled: true } }
+      })
+    );
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(
+        "We made the ready-made reminder message and sent it to WhatsApp for review. Reminders start once it’s approved."
+      )
+    );
   });
 
   it("asks for consent the first time reminders are turned on", async () => {
@@ -549,6 +673,9 @@ describe("Cart reminders on the Store page", () => {
       })
     );
     expect(await screen.findByText("Complete my order")).toBeTruthy();
+    // The second button, which stops offers.
+    expect(screen.getAllByText(/Stop promotions/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/stops offers to that shopper/)).toBeTruthy();
     expect(screen.getByText("Items in the cart")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Create template" }));
     await waitFor(() =>
@@ -664,6 +791,7 @@ describe("Activity › Carts", () => {
             currency: "INR",
             status: "stopped",
             stopReason: "The shopper replied on WhatsApp.",
+            note: "This shopper already got cart reminders in the last 7 days, so this cart gets none.",
             recovered: false,
             orderNumber: null,
             lastActivityAt: new Date().toISOString(),
@@ -716,6 +844,54 @@ describe("Activity › Carts", () => {
     // A failed reminder can come without a reason: the chip alone.
     const failed = screen.getByText("Reminder 2: Failed");
     expect(failed.closest("li")?.querySelector("p")).toBeNull();
+    expect(
+      screen.getByText(
+        "This shopper already got cart reminders in the last 7 days, so this cart gets none."
+      )
+    ).toBeTruthy();
+  });
+
+  it("shows WhatsApp's reason under a failed reminder", async () => {
+    getStoreCarts.mockResolvedValue({
+      status: "success",
+      data: {
+        page: 1,
+        limit: 25,
+        total: 1,
+        summary: { recoveredCount: 0, recoveredTotals: [] },
+        carts: [
+          {
+            id: "k9",
+            customerName: "Emma",
+            subscriberId: "s9",
+            items: "Linen shirt",
+            itemCount: 1,
+            total: "1499.00",
+            currency: "INR",
+            status: "stopped",
+            stopReason: null,
+            note: null,
+            recovered: false,
+            orderNumber: null,
+            lastActivityAt: new Date().toISOString(),
+            nextReminderAt: null,
+            reminders: [
+              {
+                step: 1,
+                status: "failed",
+                reason: null,
+                error: "This number isn't on WhatsApp.",
+                templateName: "store_cart_reminder_2",
+                at: new Date().toISOString()
+              }
+            ]
+          }
+        ]
+      }
+    });
+    renderStore(connection(), CARTS_VIEW);
+    expect(await screen.findByText("Reminder 1: Failed")).toBeTruthy();
+    expect(screen.getByText("This number isn't on WhatsApp.")).toBeTruthy();
   });
 
   it("explains an empty log", async () => {

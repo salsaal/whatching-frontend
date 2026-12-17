@@ -153,16 +153,49 @@ export const isCartReminderTemplate = (
 export const cartTemplatesWaiting = (
   steps: StoreCartReminderStep[],
   templates: StoreTemplateChoice[]
-) =>
-  steps.some((step) => {
-    if (step.enabled === false || !step.templateName) return false;
+) => cartTemplateNote(steps, templates) !== null;
+
+const CART_TEMPLATE_NOTES: Record<string, string> = {
+  PENDING:
+    "Waiting for WhatsApp to approve your template. This usually takes a few minutes.",
+  IN_APPEAL:
+    "Waiting for WhatsApp to approve your template. This usually takes a few minutes.",
+  IN_REVIEW:
+    "Waiting for WhatsApp to approve your template. This usually takes a few minutes.",
+  PAUSED:
+    "WhatsApp has paused your reminder template for now. Reminders start again when it's back.",
+  REJECTED:
+    "WhatsApp rejected your reminder template. Choose another one, or create the ready-made one.",
+  DISABLED:
+    "WhatsApp turned off your reminder template. Choose another one, or create the ready-made one."
+};
+
+/**
+ * Why reminders can't go out yet, from the first reminder that's on with
+ * a template WhatsApp hasn't approved: by its real status (paused and
+ * rejected aren't "waiting"). null when all is well.
+ */
+export const cartTemplateNote = (
+  steps: StoreCartReminderStep[],
+  templates: StoreTemplateChoice[]
+) => {
+  for (const step of steps) {
+    if (step.enabled === false || !step.templateName) continue;
     const template = templates.find(
       (entry) =>
         entry.name === step.templateName &&
         entry.language === step.templateLanguage
     );
-    return String(template?.status || "").toUpperCase() !== "APPROVED";
-  });
+    const status = String(template?.status || "").toUpperCase();
+    if (status === "APPROVED") continue;
+    return CART_TEMPLATE_NOTES[status] || CART_TEMPLATE_NOTES.PENDING;
+  }
+  return null;
+};
+
+/** The fixed limits on reminders (no settings). */
+export const CART_RULES_TEXT =
+  "Each shopper gets at most one series of reminders a week. Reminders due at night (9 pm to 9 am, the shopper's time) go at 9 am.";
 
 /** The variable chips, falling back to the spec's list. */
 export const cartReminderVariables = (

@@ -66,6 +66,11 @@ function CartReminders({ cart }: { cart: StoreCart }) {
                 {reminder.reason}
               </p>
             )}
+            {reminder.status === "failed" && reminder.error && (
+              <p className="mt-0.5 max-w-xs text-destructive">
+                {reminder.error}
+              </p>
+            )}
           </li>
         );
       })}
@@ -175,6 +180,11 @@ export function StoreCartsTable({
                     {status.help && (
                       <p className="mt-0.5 max-w-[14rem] text-xs text-muted-foreground">
                         {status.help}
+                      </p>
+                    )}
+                    {cart.note && (
+                      <p className="mt-0.5 max-w-[14rem] text-xs text-muted-foreground">
+                        {cart.note}
                       </p>
                     )}
                   </td>
