@@ -13,6 +13,8 @@ import type {
 export interface ShopifyShopInfo {
   domain: string;
   name: string;
+  /** The store address's two-letter country ("US"), or null. */
+  country?: string | null;
 }
 
 export interface ShopifyLinkInfo {
@@ -79,7 +81,12 @@ export interface ShopifyLinkResponse {
 
 /** The Store page's data, plus what the setup checklist needs. */
 export type ShopifyStoreData = StoreResponse["data"] & {
-  workspace: { name: string };
+  workspace: { id?: string; name: string };
+  /**
+   * The Whatching account to sign in with on the website: whoever linked
+   * the store, or the workspace owner. null when there isn't one.
+   */
+  account?: { email: string; emailConfirmed: boolean } | null;
   whatsappConnected: boolean;
   /** The Whatching website, for things that happen there. */
   whatchingUrl: string;

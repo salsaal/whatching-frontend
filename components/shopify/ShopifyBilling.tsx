@@ -271,6 +271,12 @@ export function ShopifyBillingScreen({ billing }: { billing: ShopifyBilling }) {
           {billing.products.map(productCard)}
         </div>
       )}
+      {/* The add-on's plan is billed by Whatching: nothing to say there. */}
+      {showsPlanCards && billing.path === "bundle" && (
+        <p className="text-sm text-muted-foreground">
+          Your plan also covers chats, broadcasts and bots on app.whatching.com.
+        </p>
+      )}
 
       {billing.aiTokenPacks.length > 0 && (
         <section className="rounded-lg border bg-white p-5 shadow-xs">

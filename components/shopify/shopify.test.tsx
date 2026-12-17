@@ -40,8 +40,14 @@ const api = {
   syncShopifyBilling: vi.fn(),
   subscribeShopifyBilling: vi.fn(),
   cancelShopifyBilling: vi.fn(),
-  buyShopifyAiTokens: vi.fn()
+  buyShopifyAiTokens: vi.fn(),
+  forgotPassword: vi.fn(),
+  resendVerification: vi.fn()
 };
+vi.mock("@/client-api/functions/auth", () => ({
+  forgotPassword: (payload: unknown) => api.forgotPassword(payload),
+  resendVerification: (payload: unknown) => api.resendVerification(payload)
+}));
 vi.mock("@/client-api/functions/shopify", () => ({
   openShopifySession: () => api.openShopifySession(),
   linkShopify: (payload: unknown) => api.linkShopify(payload),
@@ -108,7 +114,7 @@ const storeData = (extra: Partial<ShopifyStoreData> = {}) => ({
         buttons: []
       }
     ],
-    workspace: { name: "Acme" },
+    workspace: { id: "w1", name: "Acme" },
     whatsappConnected: false,
     whatchingUrl: "https://app.whatching.example",
     templates: [
@@ -194,6 +200,7 @@ const openTab = (name: string) =>
   fireEvent.mouseDown(screen.getByRole("tab", { name }));
 
 const fillLinkForm = () => {
+  openTab("I already use Whatching");
   fireEvent.change(screen.getByLabelText("Email"), {
     target: { value: "owner@example.com" }
   });
@@ -268,7 +275,59 @@ describe("Link screen", () => {
     api.openShopifySession.mockResolvedValue(session(false));
     renderApp();
     await screen.findByText("Connect your Whatching account");
+    openTab("I already use Whatching");
     expect(screen.queryByRole("link")).toBe(null);
+  });
+
+  it("opens on I'm new, with the phone field on the store's country", async () => {
+    api.openShopifySession.mockResolvedValue({
+      status: "success",
+      data: { shop: { ...shop, country: "US" }, link: null }
+    });
+    renderApp();
+    await screen.findByText("Connect your Whatching account");
+    expect(
+      screen
+        .getByRole("tab", { name: "I'm new to Whatching" })
+        .getAttribute("data-state")
+    ).toBe("active");
+    expect(
+      screen.getByText("You'll need a phone number for WhatsApp Business.")
+    ).toBeTruthy();
+    expect(screen.getByText("+1")).toBeTruthy();
+    expect(screen.getByDisplayValue("US")).toBeTruthy();
+  });
+
+  it("keeps India for the phone when Shopify sends no country", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    renderApp();
+    await screen.findByText("Connect your Whatching account");
+    expect(screen.getByText("+91")).toBeTruthy();
+  });
+
+  it("sends a new-password link from inside Shopify", async () => {
+    api.openShopifySession.mockResolvedValue(session(false));
+    api.forgotPassword.mockResolvedValue({ status: "success" });
+    renderApp();
+    await screen.findByText("Connect your Whatching account");
+    fillLinkForm();
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    // The email typed to sign in is kept.
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe(
+      "owner@example.com"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send link" }));
+    expect(
+      await screen.findByText(
+        "If that email has a Whatching account, we've sent a link to set a new password. Set it, then sign in here."
+      )
+    ).toBeTruthy();
+    expect(api.forgotPassword).toHaveBeenCalledWith({
+      email: "owner@example.com"
+    });
+    expect(screen.queryByRole("link")).toBe(null);
+    fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+    expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
   });
 
   it("links only the Terms and Privacy Policy on sign-up, in new tabs", async () => {
@@ -549,10 +608,39 @@ describe("Store screens", () => {
       screen
         .getByRole("link", { name: /Connect WhatsApp on Whatching/ })
         .getAttribute("href")
-    ).toBe("https://app.whatching.example/overview?connectMeta=1");
-    expect(screen.getByText("Message templates ready")).toBeTruthy();
+    ).toBe(
+      "https://app.whatching.example/overview?connectMeta=1&workspace=w1&from=shopify"
+    );
     expect(
-      screen.getByRole("button", { name: "Create ready-made templates" })
+      screen.getByText("You'll sign in with the same email and password.")
+    ).toBeTruthy();
+    expect(screen.getByText("Message templates ready")).toBeTruthy();
+    // No templates before WhatsApp is connected.
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Create ready-made templates"
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+    expect(screen.getByText("Connect WhatsApp first")).toBeTruthy();
+    // Account, Plan, WhatsApp, Templates, in that order.
+    const titles = [
+      "Whatching account connected",
+      "Plan chosen",
+      "WhatsApp connected",
+      "Message templates ready"
+    ].map((title) => screen.getByText(title));
+    titles
+      .slice(1)
+      .forEach((title, index) =>
+        expect(
+          titles[index].compareDocumentPosition(title) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+      );
+    expect(
+      screen.getByText("Your plan is on, so order messages can go out.")
     ).toBeTruthy();
     expect(screen.getByText("Phone number at checkout")).toBeTruthy();
     expect(
@@ -569,6 +657,9 @@ describe("Store screens", () => {
   });
 
   it("opens the ready-made templates inline, not in a pop-up", async () => {
+    api.getShopifyStore.mockResolvedValue(
+      storeData({ whatsappConnected: true })
+    );
     renderApp();
     fireEvent.click(
       await screen.findByRole("button", { name: "Create ready-made templates" })
@@ -588,7 +679,7 @@ describe("Store screens", () => {
     openTab("Home");
     expect(
       await screen.findByText(
-        "Store messages are paused: choose a plan to send them."
+        "Order messages are paused until you choose a plan."
       )
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Choose a plan" }));
@@ -623,10 +714,77 @@ describe("Store screens", () => {
     openTab("Home");
     expect(
       await screen.findByText(
-        "Store messages are paused: choose a plan to send them."
+        "Order messages are paused until you choose a plan."
       )
     ).toBeTruthy();
-    expect(screen.queryByText(/until/)).toBe(null);
+    expect(screen.queryByText(/until \d|until [A-Z]/)).toBe(null);
+  });
+
+  it("says Connect WhatsApp first in Order messages until it's connected", async () => {
+    renderApp();
+    await screen.findByText("Setup");
+    openTab("Order messages");
+    const readyMade = await screen.findByRole("button", {
+      name: "Ready-made templates"
+    });
+    expect((readyMade as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen.getAllByText("Connect WhatsApp first").length
+    ).toBeGreaterThan(1);
+  });
+
+  it("opens Home when coming back from approving a plan", async () => {
+    window.history.replaceState(null, "", "/shopify?billing=return");
+    api.getShopifyStore.mockResolvedValue(storeData({ enabledForPlan: false }));
+    api.syncShopifyBilling.mockResolvedValue(bundle());
+    renderApp();
+    expect(await screen.findByText("Setup")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Home" }).getAttribute("data-state")
+    ).toBe("active");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("shows the Whatching account to sign in with on the website", async () => {
+    api.getShopifyStore.mockResolvedValue(
+      storeData({
+        account: { email: "emma@example.com", emailConfirmed: true }
+      })
+    );
+    renderApp();
+    expect(await screen.findByText("Your Whatching account")).toBeTruthy();
+    expect(screen.getByText("emma@example.com")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Open Whatching/ }).getAttribute("href")
+    ).toBe("https://app.whatching.example/overview?from=shopify&workspace=w1");
+  });
+
+  it("asks to confirm the email first, and sends the link again", async () => {
+    api.getShopifyStore.mockResolvedValue(
+      storeData({
+        account: { email: "emma@example.com", emailConfirmed: false }
+      })
+    );
+    api.resendVerification.mockResolvedValue({ status: "success" });
+    renderApp();
+    expect(
+      await screen.findByText(/Confirm your email to use the rest of Whatching/)
+    ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Open Whatching/ })).toBe(null);
+    fireEvent.click(screen.getByRole("button", { name: "Send it again" }));
+    expect(
+      await screen.findByText("Sent. Check your inbox, and your spam folder.")
+    ).toBeTruthy();
+    expect(api.resendVerification).toHaveBeenCalledWith({
+      email: "emma@example.com",
+      from: "shopify"
+    });
+  });
+
+  it("hides the account card without an account", async () => {
+    renderApp();
+    await screen.findByText("Setup");
+    expect(screen.queryByText("Your Whatching account")).toBe(null);
   });
 
   it("words Order messages for Shopify, without order statuses", async () => {
@@ -644,6 +802,9 @@ describe("Store screens", () => {
   });
 
   it("opens ready-made templates inline from Order messages", async () => {
+    api.getShopifyStore.mockResolvedValue(
+      storeData({ whatsappConnected: true })
+    );
     renderApp();
     await screen.findByText("Setup");
     openTab("Order messages");

@@ -49,6 +49,7 @@ export default function PhoneNumberInput({
     <div className="grid gap-2 sm:grid-cols-[112px_1fr]">
       <CountryCodeSelect
         value={countryCode}
+        countryIso={countryIso}
         onValueChange={onCountryCodeChange}
         onCountryIsoChange={onCountryIsoChange}
         compact

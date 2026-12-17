@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
+import { forgotPassword } from "@/client-api/functions/auth";
 import { linkShopify, signupShopify } from "@/client-api/functions/shopify";
 import type {
   ShopifySessionResponse,
@@ -20,6 +21,7 @@ import PhoneNumberInput, {
 } from "@/components/ui/phone-number-input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { phoneCountryFor } from "@/lib/phoneCountry";
 import { WHATCHING_PRIVACY_URL, WHATCHING_TERMS_URL } from "@/lib/shopify";
 import { storeErrorMessage } from "@/lib/store";
 
@@ -51,7 +53,8 @@ function OptInBox({
  * it leads to the Whatching website, so no Razorpay checkout either.
  */
 export function ShopifyLinkScreen({ shop }: { shop: ShopifyShopInfo }) {
-  const [mode, setMode] = useState("existing");
+  // Most merchants who install from the App Store are new to Whatching.
+  const [mode, setMode] = useState("new");
   const [email, setEmail] = useState("");
 
   return (
@@ -115,6 +118,7 @@ function ShopifySignInForm({
     currentStore: { name: string; billedThere: boolean };
   } | null>(null);
   const [error, setError] = useState("");
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
 
   const { mutate, isPending } = useMutation({
     mutationFn: linkShopify,
@@ -180,6 +184,16 @@ function ShopifySignInForm({
     setPassword("");
     setError("");
   };
+
+  if (isForgotOpen) {
+    return (
+      <ShopifyForgotPassword
+        email={email}
+        onEmailChange={onEmailChange}
+        onBack={() => setIsForgotOpen(false)}
+      />
+    );
+  }
 
   if (storeSwitch) {
     const { workspace, currentStore } = storeSwitch;
@@ -285,7 +299,19 @@ function ShopifySignInForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="shopify-link-password">Password</Label>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="shopify-link-password">Password</Label>
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setIsForgotOpen(true);
+                }}
+                className="cursor-pointer text-sm text-primary hover:underline"
+              >
+                Forgot password?
+              </button>
+            </div>
             <Input
               id="shopify-link-password"
               type="password"
@@ -323,6 +349,93 @@ function ShopifySignInForm({
   );
 }
 
+/**
+ * "Forgot password?" without leaving Shopify admin: the email gets a link
+ * to set a new password, then the merchant signs in here.
+ */
+function ShopifyForgotPassword({
+  email,
+  onEmailChange,
+  onBack
+}: {
+  email: string;
+  onEmailChange: (email: string) => void;
+  onBack: () => void;
+}) {
+  const [error, setError] = useState("");
+  const { mutate, isPending, isSuccess } = useMutation({
+    mutationFn: forgotPassword,
+    meta: { showToast: false },
+    onError: (requestError) =>
+      setError(
+        storeErrorMessage(
+          requestError,
+          "We couldn't send the link just now. Please try again."
+        )
+      )
+  });
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!email.trim()) return;
+    setError("");
+    mutate({ email: email.trim() });
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <h2 className="font-heading text-base font-semibold">
+          Set a new password
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          We&apos;ll email you a link to set a new password.
+        </p>
+      </div>
+      {isSuccess ? (
+        <p className="rounded-md bg-muted/60 p-3 text-sm" role="status">
+          If that email has a Whatching account, we&apos;ve sent a link to set a
+          new password. Set it, then sign in here.
+        </p>
+      ) : (
+        <>
+          <div className="space-y-1.5">
+            <Label htmlFor="shopify-forgot-email">Email</Label>
+            <Input
+              id="shopify-forgot-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => onEmailChange(event.target.value)}
+              required
+            />
+          </div>
+          {error && (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={isPending || !email.trim()}
+          >
+            {isPending && <Loader2 className="size-4 animate-spin" />}
+            Send link
+          </Button>
+        </>
+      )}
+      <button
+        type="button"
+        onClick={onBack}
+        className="cursor-pointer text-sm text-primary hover:underline"
+      >
+        Back to sign in
+      </button>
+    </form>
+  );
+}
+
 const isExistingAccountError = (error: unknown) => {
   const response = (error as AxiosError<{ message?: string }>)?.response;
   return (
@@ -345,8 +458,14 @@ function ShopifySignupForm({
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [countryCode, setCountryCode] = useState("+91");
-  const [countryIso, setCountryIso] = useState("IN");
+  // The store's own country first; India when Shopify doesn't say.
+  const startCountry = phoneCountryFor(shop.country);
+  const [countryCode, setCountryCode] = useState(
+    startCountry?.countryCode || "+91"
+  );
+  const [countryIso, setCountryIso] = useState<string>(
+    startCountry?.countryIso || "IN"
+  );
   const [phone, setPhone] = useState("");
   const [businessName, setBusinessName] = useState(shop.name || "");
   const [password, setPassword] = useState("");
@@ -413,6 +532,9 @@ function ShopifySignupForm({
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        You&apos;ll need a phone number for WhatsApp Business.
+      </p>
       <div className="space-y-1.5">
         <Label htmlFor="shopify-signup-name">Your name</Label>
         <Input

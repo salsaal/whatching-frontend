@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,6 +20,7 @@ import {
   authLinkClass
 } from "@/components/auth/AuthUI";
 import { useEffect, useState } from "react";
+import { authCarryQuery } from "@/lib/shopify";
 
 // 🔥 ZOD SCHEMA
 const forgotPasswordSchema = z.object({
@@ -28,6 +30,7 @@ const forgotPasswordSchema = z.object({
 type ForgotPasswordForm = z.infer<typeof forgotPasswordSchema>;
 
 export default function ForgotPassword() {
+  const router = useRouter();
   const {
     register,
     handleSubmit,
@@ -129,7 +132,14 @@ export default function ForgotPassword() {
 
       <AuthAlt delay={0.34}>
         Remembered it?{" "}
-        <Link href="/auth/login" className={authLinkClass}>
+        {/* Back with from=shopify kept: still no sign-up link there. */}
+        <Link
+          href={{
+            pathname: "/auth/login",
+            query: authCarryQuery(router.query)
+          }}
+          className={authLinkClass}
+        >
           Log in
         </Link>
       </AuthAlt>

@@ -26,6 +26,8 @@ import { cn } from "@/lib/utils";
 
 interface CountryCodeSelectProps {
   value?: string;
+  /** The chosen country ("US"), for codes several countries share (+1). */
+  countryIso?: string;
   onValueChange: (value: string) => void;
   onCountryIsoChange?: (value: string) => void;
   placeholder?: string;
@@ -35,6 +37,7 @@ interface CountryCodeSelectProps {
 
 export function CountryCodeSelect({
   value,
+  countryIso,
   onValueChange,
   onCountryIsoChange,
   placeholder = "Select country code...",
@@ -53,7 +56,10 @@ export function CountryCodeSelect({
     }));
   }, []);
 
-  const selectedCountry = countries.find((country) => country.value === value);
+  const selectedCountry =
+    countries.find(
+      (country) => country.country === countryIso && country.value === value
+    ) || countries.find((country) => country.value === value);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

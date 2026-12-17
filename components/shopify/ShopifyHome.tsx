@@ -11,6 +11,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
+import { resendVerification } from "@/client-api/functions/auth";
 import { unlinkShopify } from "@/client-api/functions/shopify";
 import type {
   ShopifyBilling,
@@ -34,6 +35,7 @@ import { formatRelative } from "@/lib/displayFormat";
 import { lastCheckedAt } from "@/lib/storePage";
 import {
   SHOPIFY_CHECKOUT_CONTACT_HELP_URL,
+  whatchingOpenUrl,
   whatsAppConnectUrl
 } from "@/lib/shopify";
 import {
@@ -78,6 +80,105 @@ function Step({
 }
 
 const outsideLink = "inline-flex items-center gap-1";
+
+/** Until WhatsApp is connected there's nothing to make templates with. */
+export const CONNECT_WHATSAPP_FIRST = "Connect WhatsApp first";
+
+/**
+ * "Your Whatching account": the rest of Whatching is on the website, with
+ * the same email and password. Not confirmed yet: send the link again.
+ */
+function ShopifyAccountCard({
+  account,
+  whatchingUrl,
+  workspaceId
+}: {
+  account: { email: string; emailConfirmed: boolean };
+  whatchingUrl: string;
+  workspaceId?: string;
+}) {
+  const [error, setError] = useState("");
+  const {
+    mutate: resend,
+    isPending,
+    isSuccess
+  } = useMutation({
+    mutationFn: () =>
+      resendVerification({ email: account.email, from: "shopify" }),
+    meta: { showToast: false },
+    onMutate: () => setError(""),
+    onError: (requestError) =>
+      setError(
+        storeErrorMessage(
+          requestError,
+          "We couldn't send the link just now. Please try again."
+        )
+      )
+  });
+
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="font-heading text-base font-semibold">
+          Your Whatching account
+        </h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {account.emailConfirmed ? (
+            <>
+              Chats, broadcasts, bots and more are on app.whatching.com. Sign in
+              there with{" "}
+              <span className="font-medium break-all text-foreground">
+                {account.email}
+              </span>{" "}
+              and your password.
+            </>
+          ) : (
+            <>
+              Confirm your email to use the rest of Whatching on
+              app.whatching.com. We sent a link to{" "}
+              <span className="font-medium break-all text-foreground">
+                {account.email}
+              </span>
+              .
+            </>
+          )}
+        </p>
+        {isSuccess && (
+          <p className="mt-2 text-sm text-primary" role="status">
+            Sent. Check your inbox, and your spam folder.
+          </p>
+        )}
+        {error && (
+          <p className="mt-2 text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      {account.emailConfirmed ? (
+        <Button asChild variant="outline" className="shrink-0">
+          <a
+            href={whatchingOpenUrl(whatchingUrl, workspaceId)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open Whatching
+            <ExternalLink className="size-4" />
+          </a>
+        </Button>
+      ) : (
+        <Button
+          variant="outline"
+          className="shrink-0"
+          disabled={isPending}
+          onClick={() => resend()}
+        >
+          {isPending && <Loader2 className="size-4 animate-spin" />}
+          Send it again
+        </Button>
+      )}
+    </section>
+  );
+}
 
 /** Home: the store's status and the setup checklist. */
 export function ShopifyHome({
@@ -158,18 +259,6 @@ export function ShopifyHome({
 
   return (
     <div className="space-y-5">
-      {!data.enabledForPlan && (
-        <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
-          <p className="flex gap-2">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            Store messages are paused: choose a plan to send them.
-          </p>
-          <Button size="sm" className="shrink-0" onClick={onOpenBilling}>
-            Choose a plan
-          </Button>
-        </div>
-      )}
-
       <section className="rounded-lg border bg-white shadow-xs">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
@@ -294,6 +383,23 @@ export function ShopifyHome({
             )}
           </Step>
 
+          <Step done={data.enabledForPlan} title="Plan chosen">
+            {data.enabledForPlan ? (
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Your plan is on, so order messages can go out.
+              </p>
+            ) : (
+              <>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Order messages are paused until you choose a plan.
+                </p>
+                <Button className="mt-3" onClick={onOpenBilling}>
+                  Choose a plan
+                </Button>
+              </>
+            )}
+          </Step>
+
           <Step done={data.whatsappConnected} title="WhatsApp connected">
             {data.whatsappConnected ? (
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -306,7 +412,10 @@ export function ShopifyHome({
                 </p>
                 <Button asChild variant="outline" className="mt-3">
                   <a
-                    href={whatsAppConnectUrl(data.whatchingUrl)}
+                    href={whatsAppConnectUrl(
+                      data.whatchingUrl,
+                      data.workspace.id
+                    )}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -314,6 +423,9 @@ export function ShopifyHome({
                     <ExternalLink className="size-4" />
                   </a>
                 </Button>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  You&apos;ll sign in with the same email and password.
+                </p>
               </>
             )}
           </Step>
@@ -330,15 +442,23 @@ export function ShopifyHome({
               </p>
             )}
             {!templates.ready && !templates.chosen && !isTemplatesOpen && (
-              <Button
-                variant="outline"
-                className="mt-3"
-                onClick={() => setIsTemplatesOpen(true)}
-              >
-                Create ready-made templates
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  className="mt-3"
+                  disabled={!data.whatsappConnected}
+                  onClick={() => setIsTemplatesOpen(true)}
+                >
+                  Create ready-made templates
+                </Button>
+                {!data.whatsappConnected && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {CONNECT_WHATSAPP_FIRST}
+                  </p>
+                )}
+              </>
             )}
-            {isTemplatesOpen && (
+            {isTemplatesOpen && data.whatsappConnected && (
               <div className="mt-3">
                 <StoreReadyMadeInline
                   connection={connection}
@@ -370,6 +490,14 @@ export function ShopifyHome({
           </Step>
         </ol>
       </section>
+
+      {data.account && (
+        <ShopifyAccountCard
+          account={data.account}
+          whatchingUrl={data.whatchingUrl}
+          workspaceId={data.workspace.id}
+        />
+      )}
     </div>
   );
 }

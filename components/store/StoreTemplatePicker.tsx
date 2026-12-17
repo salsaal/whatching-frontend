@@ -85,7 +85,8 @@ export function StoreTemplatePicker({
   error,
   onChange,
   compact = false,
-  triggerLabel
+  triggerLabel,
+  placeholder
 }: {
   id: string;
   templateName?: string | null;
@@ -98,6 +99,8 @@ export function StoreTemplatePicker({
   compact?: boolean;
   /** The dropdown's accessible name, e.g. "Template for Order confirmed". */
   triggerLabel?: string;
+  /** Shown instead of "Choose template" when nothing is chosen. */
+  placeholder?: string;
 }) {
   const value = templateChoiceKey(templateName, templateLanguage);
   const chosen = value
@@ -131,13 +134,15 @@ export function StoreTemplatePicker({
             className="h-9 w-full bg-white sm:w-72"
           >
             {/* The name alone when closed, not the option's three lines. */}
-            <SelectValue placeholder="Choose template">
+            <SelectValue placeholder={placeholder || "Choose template"}>
               {value ? (
                 <span className="truncate">
                   {humanizeTemplateName(templateName)}
                 </span>
               ) : (
-                <span className="text-muted-foreground">Choose template</span>
+                <span className="text-muted-foreground">
+                  {placeholder || "Choose template"}
+                </span>
               )}
             </SelectValue>
           </SelectTrigger>

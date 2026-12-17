@@ -45,6 +45,8 @@ import { useBillingPlans } from "@/hooks/useBillingPlans";
 import { useFreeTrialOffer } from "@/hooks/useFreeTrialOffer";
 import { usePlanPrompt } from "@/hooks/usePlanPrompt";
 import { useStore } from "@/hooks/useStore";
+import { useWorkspaceFromLink } from "@/hooks/useWorkspaceFromLink";
+import { OtherAccountNotice } from "@/components/account/OtherAccountNotice";
 import { useAuthStore } from "@/stores/authStore";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { AppMenuProvider } from "@/layouts/AppMenuContext";
@@ -261,8 +263,12 @@ export default function AppLayout({
   const authHydrated = useAuthStore((state) => state.hasHydrated);
   const hasToken = useAuthStore((state) => Boolean(state.token));
   const restoreAttemptedRef = useRef(false);
+  // A link that names its workspace (from the Shopify app) picks it itself.
+  const workspaceLink = useWorkspaceFromLink();
+  const linkNamesWorkspace = typeof router.query.workspace === "string";
   useEffect(() => {
     if (!hasHydrated || !authHydrated || activeOrganization) return;
+    if (linkNamesWorkspace) return;
     if (restoreAttemptedRef.current) return;
     restoreAttemptedRef.current = true;
 
@@ -293,6 +299,7 @@ export default function AppLayout({
     authHydrated,
     hasHydrated,
     hasToken,
+    linkNamesWorkspace,
     organizations,
     router,
     setActiveOrganization,
@@ -599,6 +606,8 @@ export default function AppLayout({
     )
   };
   const banner = bannerKind ? banners[bannerKind]() : null;
+
+  if (workspaceLink.notMember) return <OtherAccountNotice />;
 
   return (
     <AppMenuProvider value={openMobileMenu}>

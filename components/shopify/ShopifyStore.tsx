@@ -8,7 +8,10 @@ import type {
   ShopifyShopInfo
 } from "@/client-api/types/shopify.type";
 import { ShopifyBillingScreen } from "@/components/shopify/ShopifyBilling";
-import { ShopifyHome } from "@/components/shopify/ShopifyHome";
+import {
+  CONNECT_WHATSAPP_FIRST,
+  ShopifyHome
+} from "@/components/shopify/ShopifyHome";
 import {
   SHOPIFY_BILLING_KEY,
   SHOPIFY_STORE_KEY,
@@ -64,10 +67,13 @@ export function ShopifyStore({
     retry: false,
     staleTime: Infinity
   });
-  const [returnedFromShopify] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      isShopifyBillingReturn(window.location.search)
+  // Back from approving a plan: Home, to carry on with setup. Back from
+  // buying AI tokens: Billing.
+  const [returnedFromShopify] = useState(() =>
+    typeof window !== "undefined" &&
+    isShopifyBillingReturn(window.location.search)
+      ? new URLSearchParams(window.location.search).get("billing")
+      : null
   );
   const [tab, setTab] = useState<string | null>(null);
   const [isReadyMadeOpen, setIsReadyMadeOpen] = useState(false);
@@ -125,10 +131,15 @@ export function ShopifyStore({
     );
   }
 
-  // Back from Shopify's approval page, or no plan yet (a new account):
-  // the billing screen first.
+  // No plan yet (a new account): the billing screen first. Back from
+  // Shopify's approval page: Home after a plan, Billing after tokens.
   const activeTab =
-    tab ?? (returnedFromShopify || !data.enabledForPlan ? "billing" : "home");
+    tab ??
+    (returnedFromShopify === "return"
+      ? "home"
+      : returnedFromShopify || !data.enabledForPlan
+        ? "billing"
+        : "home");
 
   return (
     <StoreApiProvider api={api}>
@@ -161,7 +172,7 @@ export function ShopifyStore({
             />
           </TabsContent>
           <TabsContent value="messages">
-            {isReadyMadeOpen ? (
+            {isReadyMadeOpen && data.whatsappConnected ? (
               <StoreReadyMadeInline
                 connection={connection}
                 readyMadeTemplates={data.readyMadeTemplates}
@@ -178,6 +189,9 @@ export function ShopifyStore({
                 statuses={[]}
                 features={storeFeaturesOf(data.features, connection.platform)}
                 canManage
+                templatesBlocked={
+                  data.whatsappConnected ? undefined : CONNECT_WHATSAPP_FIRST
+                }
                 onOpenTemplates={() => setIsReadyMadeOpen(true)}
               />
             )}

@@ -71,7 +71,8 @@ export function StoreMessageCard({
   onTemplateChange,
   preview,
   error,
-  disabled
+  disabled,
+  templatesBlocked
 }: {
   id: string;
   icon?: LucideIcon;
@@ -90,6 +91,8 @@ export function StoreMessageCard({
   preview: Record<string, string>;
   error?: string | null;
   disabled: boolean;
+  /** Why no template can be chosen yet, e.g. "Connect WhatsApp first". */
+  templatesBlocked?: string;
 }) {
   const pill = templatesLoaded
     ? storeTemplatePill(templateName, templateLanguage, templates.allTemplates)
@@ -139,7 +142,9 @@ export function StoreMessageCard({
         {when && <p className="text-sm text-muted-foreground">{when}</p>}
         {!hasTemplate && (
           <p className="text-sm text-amber-800">
-            Off until you choose a template.
+            {templatesBlocked
+              ? `${templatesBlocked}, then choose a template.`
+              : "Off until you choose a template."}
           </p>
         )}
         {extra}
@@ -150,7 +155,8 @@ export function StoreMessageCard({
             templateLanguage={templateLanguage}
             options={templates.options}
             allTemplates={templates.allTemplates}
-            disabled={disabled}
+            disabled={disabled || Boolean(templatesBlocked)}
+            placeholder={templatesBlocked}
             compact
             triggerLabel={`Template for ${title}`}
             onChange={onTemplateChange}
@@ -200,7 +206,8 @@ function FixedMessageCard({
   templatesLoaded,
   canManage,
   previewContext,
-  statusPicker
+  statusPicker,
+  templatesBlocked
 }: {
   connection: StoreConnection;
   kind: StoreFixedMessageKind;
@@ -210,6 +217,7 @@ function FixedMessageCard({
   canManage: boolean;
   previewContext: PreviewContext;
   statusPicker?: ReactNode;
+  templatesBlocked?: string;
 }) {
   const { save } = useStoreSettings(connection.id);
   const setting = connection.settings?.messages?.[kind] || {};
@@ -259,6 +267,7 @@ function FixedMessageCard({
       preview={storePreviewValues(kind, variables, previewContext)}
       error={error}
       disabled={!canManage || isSaving}
+      templatesBlocked={templatesBlocked}
     />
   );
 }
@@ -679,7 +688,8 @@ export function StoreOrderMessagesTab({
   currency,
   canManage,
   features,
-  onOpenTemplates
+  onOpenTemplates,
+  templatesBlocked
 }: {
   connection: StoreConnection;
   /** What the platform can do: parts it can't are hidden. */
@@ -696,6 +706,8 @@ export function StoreOrderMessagesTab({
   currency?: string;
   canManage: boolean;
   onOpenTemplates: () => void;
+  /** Set (e.g. "Connect WhatsApp first") while no template can be made. */
+  templatesBlocked?: string;
 }) {
   const previewContext = { storeName: connection.storeName, currency };
   // Shopify has no order statuses: fulfilling the order sends "Order
@@ -707,13 +719,21 @@ export function StoreOrderMessagesTab({
           Turn messages on or off. Each preview shows what a customer reads.
         </p>
         {canManage && (
-          <Button
-            variant="outline"
-            className="min-h-11 shrink-0 sm:min-h-9"
-            onClick={onOpenTemplates}
-          >
-            Ready-made templates
-          </Button>
+          <div className="flex shrink-0 flex-col gap-1 sm:items-end">
+            <Button
+              variant="outline"
+              className="min-h-11 sm:min-h-9"
+              disabled={Boolean(templatesBlocked)}
+              onClick={onOpenTemplates}
+            >
+              Ready-made templates
+            </Button>
+            {templatesBlocked && (
+              <p className="text-xs text-muted-foreground">
+                {templatesBlocked}
+              </p>
+            )}
+          </div>
         )}
       </div>
 
@@ -727,6 +747,7 @@ export function StoreOrderMessagesTab({
           templatesLoaded={templatesLoaded}
           canManage={canManage}
           previewContext={previewContext}
+          templatesBlocked={templatesBlocked}
           statusPicker={
             kind === "order_shipped" && features.shippedStatusChoice ? (
               <div className="max-w-xs">

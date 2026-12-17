@@ -31,6 +31,8 @@ export const verifyEmail = async (token: string): Promise<VerifyResponse> => {
 
 export const resendVerification = async (payload: {
   email: string;
+  /** "shopify": the emailed link comes back to the Shopify flow. */
+  from?: "shopify";
 }): Promise<ApiResponse> => {
   const res = await api.post<ApiResponse>(
     AUTH_ENDPOINTS.RESEND_VERIFICATION,

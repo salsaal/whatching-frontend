@@ -789,6 +789,8 @@ export default function OverviewPage() {
     if (
       autoStartConnectRef.current ||
       router.query.connectMeta !== "1" ||
+      // A link that names its workspace: wait until it's switched to.
+      typeof router.query.workspace === "string" ||
       !isFacebookSdkReady
     ) {
       return;

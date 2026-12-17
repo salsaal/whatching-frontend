@@ -11,6 +11,27 @@ import { Button } from "@/components/ui/button";
 import { verifyEmail, resendVerification } from "@/client-api/functions/auth";
 import { useAuthStore } from "@/stores/authStore";
 import { AxiosError } from "axios";
+import { authCarryQuery, isFromShopify, safeNextPath } from "@/lib/shopify";
+
+/**
+ * After confirming: where it was going (next), else for someone from the
+ * Shopify app the WhatsApp connect step, else Overview. Through the
+ * Workspaces page, which opens the only workspace (or the list).
+ */
+const afterVerifyPath = (
+  query: Record<string, string | string[] | undefined>
+) => {
+  const next = safeNextPath(query.next);
+  // A link that names its workspace picks it on the way in.
+  if (next && new URLSearchParams(next.split("?")[1] || "").has("workspace")) {
+    return next;
+  }
+  const target =
+    next || (isFromShopify(query) ? "/overview?connectMeta=1" : null);
+  return target
+    ? `/workspaces?from=login&next=${encodeURIComponent(target)}`
+    : "/workspaces?from=login";
+};
 
 export default function VerifyPage() {
   const router = useRouter();
@@ -20,6 +41,14 @@ export default function VerifyPage() {
   const email = Array.isArray(router.query.email)
     ? router.query.email[0]
     : router.query.email;
+
+  const fromShopify = isFromShopify(router.query);
+  const carry = authCarryQuery(router.query);
+  const loginLink = { pathname: "/auth/login", query: carry };
+  const resendPayload = (address: string) =>
+    fromShopify
+      ? { email: address, from: "shopify" as const }
+      : { email: address };
 
   const [status, setStatus] = useState<
     "loading" | "success" | "error" | "email_sent"
@@ -125,9 +154,9 @@ export default function VerifyPage() {
 
             <Button
               className="auth-submit h-12 w-full rounded-[var(--radius)] text-[15px]"
-              onClick={() => router.push("/workspaces?from=login")}
+              onClick={() => router.push(afterVerifyPath(router.query))}
             >
-              Go to Overview
+              {fromShopify ? "Continue" : "Go to Overview"}
               <ArrowRight className="size-4" />
             </Button>
           </>
@@ -148,7 +177,7 @@ export default function VerifyPage() {
                 variant="outline"
                 className="w-full mb-3"
                 isLoading={isResending}
-                onClick={() => resendMutate({ email })}
+                onClick={() => resendMutate(resendPayload(email))}
               >
                 <RefreshCcw className="size-4" />
                 Resend verification link
@@ -158,7 +187,7 @@ export default function VerifyPage() {
             <Button
               variant="ghost"
               className="w-full"
-              onClick={() => router.push("/auth/login")}
+              onClick={() => router.push(loginLink)}
             >
               Back to login
             </Button>
@@ -182,7 +211,7 @@ export default function VerifyPage() {
                 variant="outline"
                 className="w-full mb-3"
                 isLoading={isResending}
-                onClick={() => resendMutate({ email })}
+                onClick={() => resendMutate(resendPayload(email))}
               >
                 <RefreshCcw className="size-4" />
                 Resend verification link
@@ -193,9 +222,9 @@ export default function VerifyPage() {
             <Button
               variant="ghost"
               className="w-full"
-              onClick={() => router.push("/auth/signup")}
+              onClick={() => router.push(loginLink)}
             >
-              Back to signup
+              Back to login
             </Button>
           </>
         )}

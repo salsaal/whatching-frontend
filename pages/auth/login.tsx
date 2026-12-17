@@ -23,6 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useAuthStore } from "@/stores/authStore";
+import { authCarryQuery, isFromShopify, safeNextPath } from "@/lib/shopify";
 
 // 🔥 ZOD SCHEMA
 const loginSchema = z.object({
@@ -38,6 +39,9 @@ export default function LoginPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const setAuth = useAuthStore((state) => state.setAuth);
+  // From the Shopify app: no way to a website sign-up (App Store rule).
+  const fromShopify = isFromShopify(router.query);
+  const carry = authCarryQuery(router.query);
   const {
     register,
     handleSubmit,
@@ -63,7 +67,7 @@ export default function LoginPage() {
 
       // 🔥 REDIRECT
       // The Workspaces page opens the only workspace straight away.
-      router.push((router.query.next as string) || "/workspaces?from=login");
+      router.push(safeNextPath(router.query.next) || "/workspaces?from=login");
     },
 
     onError: async (error: AxiosError<{ message?: string }>, variables) => {
@@ -84,7 +88,7 @@ export default function LoginPage() {
         } finally {
           router.push({
             pathname: "/auth/verify",
-            query: { email: variables.email, resent: "1" }
+            query: { email: variables.email, resent: "1", ...carry }
           });
         }
         return;
@@ -134,7 +138,7 @@ export default function LoginPage() {
           delay={0.26}
           aside={
             <Link
-              href="/auth/forgot-password"
+              href={{ pathname: "/auth/forgot-password", query: carry }}
               className={cn(authLinkClass, "text-[13px]")}
             >
               Forgot?
@@ -155,12 +159,14 @@ export default function LoginPage() {
         <AuthSubmit isLoading={isPending}>Log in</AuthSubmit>
       </form>
 
-      <AuthAlt>
-        New here?{" "}
-        <Link href="/auth/signup" className={authLinkClass}>
-          Create an account
-        </Link>
-      </AuthAlt>
+      {!fromShopify && (
+        <AuthAlt>
+          New here?{" "}
+          <Link href="/auth/signup" className={authLinkClass}>
+            Create an account
+          </Link>
+        </AuthAlt>
+      )}
     </AuthLayout>
   );
 }

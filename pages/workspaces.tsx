@@ -1,5 +1,6 @@
 "use client";
 
+import { safeNextPath } from "@/lib/shopify";
 import { ArrowLeft, ChevronRight, Plus, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -235,12 +236,22 @@ function Workspaces() {
     organizationsData?.data.organizations.length === 1
       ? organizationsData.data.organizations[0]
       : null;
+  // next: where it was going, e.g. the WhatsApp step after confirming an
+  // email from the Shopify app.
+  const nextPath = safeNextPath(router.query.next);
   useEffect(() => {
     if (!fromLogin || !onlyWorkspace) return;
     setActiveOrganization(onlyWorkspace);
     queryClient.invalidateQueries({ queryKey: ["membership"] });
-    router.replace("/overview");
-  }, [fromLogin, onlyWorkspace, queryClient, router, setActiveOrganization]);
+    router.replace(nextPath || "/overview");
+  }, [
+    fromLogin,
+    nextPath,
+    onlyWorkspace,
+    queryClient,
+    router,
+    setActiveOrganization
+  ]);
 
   // The API's list once loaded; the saved one meanwhile.
   const workspaces = useMemo(
