@@ -305,7 +305,9 @@ export function InstagramPage({ tab: activeTab }: { tab: InstagramTab }) {
           </div>
           <div className="min-w-0">
             <h1 className="font-heading text-2xl font-semibold">Instagram</h1>
-            <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
+            <p className="break-words text-sm text-muted-foreground">
+              {subtitle}
+            </p>
           </div>
         </div>
         {isReady && (
