@@ -256,7 +256,8 @@ export function ContactPanel({
               </Button>
             ) : (
               !isChatsLoading &&
-              contact.phoneNumber && (
+              contact.phoneNumber &&
+              can("templates:send") && (
                 <Button asChild>
                   <Link href={`/conversations?startWith=${contact._id}`}>
                     <Send className="size-4" />

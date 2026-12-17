@@ -1410,19 +1410,22 @@ function ConversationsPageContent() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              disabled={isPaused}
-              onClick={() =>
-                templateDialogRef.current?.open({
-                  mode: "contact",
-                  fresh: true
-                })
-              }
-            >
-              <ContactRound className="size-4" />
-              Start conversation
-            </Button>
+            {/* Starting a chat sends a template, so it needs Templates → Send. */}
+            {can("templates:send") && (
+              <Button
+                type="button"
+                disabled={isPaused}
+                onClick={() =>
+                  templateDialogRef.current?.open({
+                    mode: "contact",
+                    fresh: true
+                  })
+                }
+              >
+                <ContactRound className="size-4" />
+                Start conversation
+              </Button>
+            )}
             {channel !== "instagram" && (
               <div className="hidden md:block">
                 <WhatsAppNumberSwitcher showManage />
@@ -1923,7 +1926,7 @@ function ConversationsPageContent() {
                   chatIsAppNumber={chatIsAppNumber}
                   phoneReplyPausedUntil={phoneReplyPausedUntil}
                   isResumingBot={isResumingBot}
-                  onResumeBot={resumeBotMutate}
+                  onResumeBot={canManageStatus ? resumeBotMutate : undefined}
                   onPreview={setPreviewMedia}
                   onReplyTo={selectReplyTarget}
                 />

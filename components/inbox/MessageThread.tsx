@@ -78,7 +78,8 @@ export function MessageThread({
   chatIsAppNumber: boolean;
   phoneReplyPausedUntil: string | null;
   isResumingBot: boolean;
-  onResumeBot: (conversationId: string) => void;
+  // Left out for people who can't change a chat's status.
+  onResumeBot?: (conversationId: string) => void;
   onPreview: (preview: MessageMediaPreview) => void;
   onReplyTo: (message: ChatMessage) => void;
 }) {
@@ -158,14 +159,16 @@ export function MessageThread({
                     You replied from your phone. The bot is paused until{" "}
                     {formatUntil(phoneReplyPausedUntil)}.
                   </span>
-                  <button
-                    type="button"
-                    disabled={isResumingBot}
-                    onClick={() => onResumeBot(contextConversation._id)}
-                    className="cursor-pointer font-medium text-primary hover:underline disabled:opacity-60"
-                  >
-                    Turn the bot back on
-                  </button>
+                  {onResumeBot && (
+                    <button
+                      type="button"
+                      disabled={isResumingBot}
+                      onClick={() => onResumeBot(contextConversation._id)}
+                      className="cursor-pointer font-medium text-primary hover:underline disabled:opacity-60"
+                    >
+                      Turn the bot back on
+                    </button>
+                  )}
                 </div>
               </div>
             )}
