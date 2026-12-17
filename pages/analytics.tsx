@@ -55,6 +55,7 @@ import {
 } from "@/lib/analyticsResults";
 import { downloadCsv } from "@/lib/exportCsv";
 import { formatCount, formatDayKey, formatTimezone } from "@/lib/displayFormat";
+import { businessTimeZone } from "@/lib/timezones";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const ranges: Array<{ value: AnalyticsRange; label: string }> = [
@@ -101,9 +102,9 @@ function AnalyticsPageContent() {
   const { isOwnerOrAdmin } = useCurrentMembership();
   // With two or more numbers, say this page adds them all up.
   const { numbers } = useWhatsAppNumberContext();
-  const timezone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    []
+  // Days are the business's (Settings → General), not this computer's.
+  const timezone = businessTimeZone(
+    useOrganizationStore((state) => state.activeOrganization?.timezone)
   );
 
   const dashboardQuery = useQuery({

@@ -38,3 +38,12 @@ export const timezoneOptions = (...keep: Array<string | null | undefined>) => {
     label: formatTimezoneOption(zone)
   }));
 };
+
+/**
+ * The business's own day for counting figures: the workspace's zone, or
+ * India time while it is still on the default UTC (the server's rule).
+ */
+export const businessTimeZone = (timezone?: string | null) =>
+  timezone && !["UTC", "Etc/UTC", "GMT", "Etc/GMT"].includes(timezone)
+    ? timezone
+    : "Asia/Kolkata";

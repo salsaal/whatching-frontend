@@ -26,6 +26,7 @@ import {
   subscriberName
 } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
+import { businessTimeZone } from "@/lib/timezones";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 // Today's date as the analytics API keys its days ("2026-11-19"), in the
@@ -371,9 +372,9 @@ export function InboxSummary() {
   const organizationId = useOrganizationStore(
     (state) => state.activeOrganization?._id
   );
-  const timezone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    []
+  // Days are the business's (Settings → General), not this computer's.
+  const timezone = businessTimeZone(
+    useOrganizationStore((state) => state.activeOrganization?.timezone)
   );
   const { data, isLoading, isError } = useQuery({
     queryKey: ["analytics-dashboard", organizationId, "7d", timezone],

@@ -58,6 +58,7 @@ import AppLayout from "@/layouts/AppLayout";
 import WhatsAppNumbersPanel from "@/components/whatsapp/WhatsAppNumbersPanel";
 import { cn, formatCompactNumber, formatTokenCount } from "@/lib/utils";
 import { formatCount, formatWhen } from "@/lib/displayFormat";
+import { businessTimeZone } from "@/lib/timezones";
 import {
   AccountStrip,
   type AccountStat
@@ -236,9 +237,9 @@ export default function OverviewPage() {
   // The same 7-day figures as the cards at the top (one request): contacts
   // and the daily limit come from here, so they match Analytics.
   const canViewDashboard = can("conversations:view");
-  const timezone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    []
+  // Days are the business's (Settings → General), not this computer's.
+  const timezone = businessTimeZone(
+    useOrganizationStore((state) => state.activeOrganization?.timezone)
   );
   const { data: dashboardData, isLoading: isDashboardLoading } = useQuery({
     queryKey: ["analytics-dashboard", activeOrgId, "7d", timezone],
