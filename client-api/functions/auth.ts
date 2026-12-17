@@ -57,6 +57,8 @@ export const getMe = async (): Promise<MeResponse> => {
 
 export const forgotPassword = async (payload: {
   email: string;
+  /** "shopify": the emailed reset link keeps sign-up links hidden. */
+  from?: "shopify";
 }): Promise<ApiResponse> => {
   const res = await api.post<ApiResponse>(
     AUTH_ENDPOINTS.FORGOT_PASSWORD,

@@ -323,7 +323,8 @@ describe("Link screen", () => {
       )
     ).toBeTruthy();
     expect(api.forgotPassword).toHaveBeenCalledWith({
-      email: "owner@example.com"
+      email: "owner@example.com",
+      from: "shopify"
     });
     expect(screen.queryByRole("link")).toBe(null);
     fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));

@@ -21,12 +21,14 @@ vi.mock("next/router", () => ({ useRouter: () => router }));
 const auth = vi.hoisted(() => ({
   loginUser: vi.fn(),
   resendVerification: vi.fn(),
-  verifyEmail: vi.fn()
+  verifyEmail: vi.fn(),
+  resetPassword: vi.fn()
 }));
 vi.mock("@/client-api/functions/auth", () => auth);
 
 const { default: LoginPage } = await import("@/pages/auth/login");
 const { default: VerifyPage } = await import("@/pages/auth/verify");
+const { default: ResetPage } = await import("@/pages/auth/reset-password");
 
 const renderPage = (page: ReactNode) =>
   render(
@@ -141,5 +143,23 @@ describe("Confirm-email page", () => {
       await screen.findByRole("button", { name: /Go to Overview/ })
     );
     expect(router.push).toHaveBeenCalledWith("/workspaces?from=login");
+  });
+});
+
+describe("Reset-password page", () => {
+  it("keeps from=shopify on its way back to sign in", () => {
+    router.query = { token: "t", from: "shopify" };
+    renderPage(<ResetPage />);
+    expect(
+      screen.getByRole("link", { name: "Back to log in" }).getAttribute("href")
+    ).toBe("/auth/login?from=shopify");
+  });
+
+  it("links plain sign-in for a website reset", () => {
+    router.query = { token: "t" };
+    renderPage(<ResetPage />);
+    expect(
+      screen.getByRole("link", { name: "Back to log in" }).getAttribute("href")
+    ).toBe("/auth/login");
   });
 });

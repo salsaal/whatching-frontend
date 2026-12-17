@@ -379,7 +379,7 @@ function ShopifyForgotPassword({
     event.preventDefault();
     if (!email.trim()) return;
     setError("");
-    mutate({ email: email.trim() });
+    mutate({ email: email.trim(), from: "shopify" });
   };
 
   return (

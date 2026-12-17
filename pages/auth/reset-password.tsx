@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { resetPassword } from "@/client-api/functions/auth";
 import { useRouter } from "next/router";
+import { authCarryQuery } from "@/lib/shopify";
 import { AxiosError } from "axios";
 import AuthLayout from "@/layouts/AuthLayout";
 import {
@@ -136,7 +137,14 @@ export default function ResetPassword() {
       </form>
 
       <AuthAlt>
-        <Link href="/auth/login" className={authLinkClass}>
+        {/* A reset asked for inside Shopify (?from=shopify): still no sign-up. */}
+        <Link
+          href={{
+            pathname: "/auth/login",
+            query: authCarryQuery(router.query)
+          }}
+          className={authLinkClass}
+        >
           Back to log in
         </Link>
       </AuthAlt>
