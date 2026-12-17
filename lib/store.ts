@@ -65,7 +65,8 @@ export const COD_STATE_LABELS: Record<StoreCodState, string> = {
   confirmed: "Confirmed",
   cancel_requested: "Asked to cancel",
   cancelled: "Cancelled by customer",
-  no_reply: "No reply"
+  no_reply: "No reply",
+  not_reached: "Couldn't reach on WhatsApp"
 };
 
 export const MAX_CUSTOM_STATUS_RULES = 10;
@@ -144,8 +145,9 @@ export const storeMessageStatusPresentation = (
     case "skipped":
       return { label: "Not sent", tone: "grey" };
     default:
-      // claimed, queued, sending: on its way.
-      return { label: "Sending", tone: "grey" };
+      // claimed, queued, sending: on its way (seconds; a stuck one comes
+      // back as failed after 10 minutes).
+      return { label: "Sending…", tone: "grey" };
   }
 };
 

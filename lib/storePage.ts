@@ -370,9 +370,15 @@ export interface SummaryTile {
   label: string;
   value: string;
   sub: string;
+  /** A small explanation under the sub line. */
+  note?: string;
   /** "See Activity for why": where it leads. */
   opens?: { view: StoreActivityView; show?: StoreOrdersShow };
 }
+
+/** Why "couldn't reach" happens, and what to do. */
+export const COD_NOT_REACHED_NOTE =
+  "The check never arrived on the buyer's phone, for example when the number isn't on WhatsApp. Call them before cancelling.";
 
 export const storeSummaryTiles = (
   summary: StoreSummary,
@@ -389,6 +395,7 @@ export const storeSummaryTiles = (
   const codLine = [
     `${formatCount(cod.cancelled + cod.cancelRequested)} cancelled`,
     `${formatCount(cod.noReply)} no reply`,
+    cod.notReached ? `${formatCount(cod.notReached)} couldn't reach` : null,
     cod.waiting > 0 ? `${formatCount(cod.waiting)} waiting` : null
   ]
     .filter(Boolean)
@@ -406,7 +413,8 @@ export const storeSummaryTiles = (
       id: "cod",
       label: "Cash on delivery",
       value: `${formatCount(cod.confirmed)} confirmed`,
-      sub: codLine
+      sub: codLine,
+      note: cod.notReached ? COD_NOT_REACHED_NOTE : undefined
     },
     {
       id: "carts",
@@ -585,7 +593,9 @@ export const codStatePresentation = (
     confirmed: "green",
     cancel_requested: "red",
     cancelled: "red",
-    no_reply: "grey"
+    no_reply: "grey",
+    // Not a refusal: the check never arrived.
+    not_reached: "amber"
   };
   return { label: COD_STATE_LABELS[state], tone: tone[state] };
 };

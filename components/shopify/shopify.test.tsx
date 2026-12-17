@@ -842,6 +842,10 @@ describe("Store screens", () => {
       screen.getByText(/Only orders that haven.t been fulfilled are cancelled/)
     ).toBeTruthy();
     expect(screen.getByText(/COD No Reply/)).toBeTruthy();
+    expect(screen.getByText(/COD Not\s+Reached/)).toBeTruthy();
+    expect(
+      screen.getByText(/An order has one of these at a time\./)
+    ).toBeTruthy();
     // Shopify's own cash on delivery always counts; other names can be added.
     expect(
       screen.getByText(/Other cash-on-delivery payment names/)
@@ -858,6 +862,38 @@ describe("Store screens", () => {
     expect(await screen.findByText("#1001")).toBeTruthy();
     expect(screen.getByText("Asha Rao").tagName).toBe("SPAN");
     expect(screen.getByText("Order shipped")).toBeTruthy();
+  });
+
+  it("shows a COD check that never arrived, and a message still sending", async () => {
+    api.getShopifyStoreOrders.mockResolvedValue({
+      status: "success",
+      data: {
+        page: 1,
+        limit: 25,
+        total: 1,
+        orders: [
+          {
+            id: "o2",
+            orderNumber: "1002",
+            status: "pending",
+            isCod: true,
+            total: "750.00",
+            currency: "INR",
+            customerName: "James Hall",
+            subscriberId: "s2",
+            placedAt: new Date().toISOString(),
+            cod: { state: "not_reached" },
+            messages: [{ kind: "cod_confirmation", status: "claimed" }]
+          }
+        ]
+      }
+    });
+    renderApp();
+    await screen.findByText("Setup");
+    openTab("Orders");
+    expect(await screen.findByText("#1002")).toBeTruthy();
+    expect(screen.getByText("Couldn't reach on WhatsApp")).toBeTruthy();
+    expect(screen.getAllByText(/Sending…/).length).toBeGreaterThan(0);
   });
 
   it("goes back to the Link screen when the store isn't linked", async () => {

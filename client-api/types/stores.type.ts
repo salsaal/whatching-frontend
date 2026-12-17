@@ -231,7 +231,10 @@ export type StoreCodState =
   | "confirmed"
   | "cancel_requested"
   | "cancelled"
-  | "no_reply";
+  /** The buyer got the check and didn't answer. */
+  | "no_reply"
+  /** After 24 hours the check never arrived (not on WhatsApp, undelivered). */
+  | "not_reached";
 
 export interface StoreOrderMessage {
   /** A fixed kind, or `status_<slug>` for an extra status message. */
@@ -283,6 +286,8 @@ export interface StoreSummary {
     cancelRequested: number;
     cancelled: number;
     noReply: number;
+    /** Checks that never arrived; absent from older servers. */
+    notReached?: number;
   };
   carts: {
     remindersSent: number;

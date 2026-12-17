@@ -568,7 +568,8 @@ function CodCard({
           <p className="text-muted-foreground">
             Answers are tagged on the order in Shopify as &ldquo;COD
             Confirmed&rdquo;, &ldquo;COD Cancel Requested&rdquo;, &ldquo;COD
-            Cancelled&rdquo; or &ldquo;COD No Reply&rdquo;.
+            Cancelled&rdquo;, &ldquo;COD No Reply&rdquo; or &ldquo;COD Not
+            Reached&rdquo;. An order has one of these at a time.
           </p>
           {features.codPaymentNames && (
             <>
@@ -757,6 +758,11 @@ export function StoreOrderMessagesTab({
                   canManage={canManage}
                 />
               </div>
+            ) : kind === "cod_confirmation" ? (
+              <p className="text-xs text-muted-foreground">
+                When this is off, cash-on-delivery buyers get the &lsquo;Order
+                confirmed&rsquo; message instead.
+              </p>
             ) : undefined
           }
         />

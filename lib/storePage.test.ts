@@ -130,6 +130,30 @@ describe("storeSummaryTiles", () => {
     expect(tiles[3].opens).toBeUndefined();
   });
 
+  it("counts checks that never arrived, with what to do", () => {
+    const tiles = storeSummaryTiles(
+      summary({
+        cod: {
+          waiting: 0,
+          confirmed: 3,
+          cancelRequested: 0,
+          cancelled: 1,
+          noReply: 1,
+          notReached: 2
+        }
+      }),
+      { pluginLinked: true }
+    );
+    expect(tiles[1].sub).toBe("1 cancelled · 1 no reply · 2 couldn't reach");
+    expect(tiles[1].note).toBe(
+      "The check never arrived on the buyer's phone, for example when the number isn't on WhatsApp. Call them before cancelling."
+    );
+    // None (or an older server): no extra words.
+    expect(storeSummaryTiles(summary(), { pluginLinked: true })[1].note).toBe(
+      undefined
+    );
+  });
+
   it("adds waiting answers, the plugin hint and where Not sent leads", () => {
     const tiles = storeSummaryTiles(
       summary({
@@ -395,6 +419,11 @@ describe("Activity", () => {
       tone: "green"
     });
     expect(codStatePresentation("awaiting").tone).toBe("amber");
+    // Never reached is not a refusal: amber, not red.
+    expect(codStatePresentation("not_reached")).toEqual({
+      label: "Couldn't reach on WhatsApp",
+      tone: "amber"
+    });
     expect(codStatePresentation("cancel_requested").tone).toBe("red");
     expect(codStatePresentation("no_reply").tone).toBe("grey");
     expect(paymentMethodLabel("cod")).toBe("Cash on delivery");

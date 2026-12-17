@@ -114,7 +114,7 @@ describe("store messages", () => {
 
   it("words every message status plainly", () => {
     expect(storeMessageStatusPresentation("skipped").label).toBe("Not sent");
-    expect(storeMessageStatusPresentation("claimed").label).toBe("Sending");
+    expect(storeMessageStatusPresentation("claimed").label).toBe("Sending…");
     expect(storeMessageStatusPresentation("read").label).toBe("Read");
   });
 

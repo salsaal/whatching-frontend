@@ -16,6 +16,11 @@ import type {
   StoreResponse
 } from "@/client-api/types/stores.type";
 
+// Radix's select needs these in jsdom.
+Element.prototype.scrollIntoView ??= () => undefined;
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.releasePointerCapture ??= () => undefined;
+
 // Radix's checkbox measures itself; jsdom has no ResizeObserver.
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -29,6 +34,7 @@ const getStoreStatuses = vi.fn();
 const getStoreSummary = vi.fn();
 const getStoreCarts = vi.fn();
 const createStoreTemplates = vi.fn();
+const updateStoreSettings = vi.fn();
 // The Store page keeps its tab and filter in the URL.
 const routerQuery: Record<string, string> = {};
 const routerReplace = vi.fn();
@@ -43,7 +49,7 @@ vi.mock("@/client-api/functions/stores", () => ({
   connectWooCommerce: vi.fn(),
   createStoreTemplates: (args: unknown) => createStoreTemplates(args),
   disconnectStore: vi.fn(),
-  updateStoreSettings: vi.fn()
+  updateStoreSettings: (...args: unknown[]) => updateStoreSettings(...args)
 }));
 vi.mock("@/client-api/functions/templates", () => ({
   getAllTemplates: () =>
@@ -387,6 +393,37 @@ describe("Store screens", () => {
     expect(
       screen.getByText(
         /a small fee for each order message and cart reminder delivered; it.s billed to your WhatsApp account/
+      )
+    ).toBeTruthy();
+  });
+
+  it("explains the COD check switch and shows a refused COD template's reason", async () => {
+    updateStoreSettings.mockRejectedValue({
+      response: {
+        status: 400,
+        data: {
+          message:
+            "This template’s first button looks like Cancel. The cash-on-delivery template needs Confirm first, then Cancel."
+        }
+      }
+    });
+    renderStore(connection("connected"));
+    openTab("Order messages");
+    expect(
+      await screen.findByText(
+        "When this is off, cash-on-delivery buyers get the ‘Order confirmed’ message instead."
+      )
+    ).toBeTruthy();
+    const picker = screen.getByRole("combobox", {
+      name: "Template for Cash on delivery check"
+    });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    fireEvent.click(
+      await screen.findByRole("option", { name: /Store order confirmed/ })
+    );
+    expect(
+      await screen.findByText(
+        "This template’s first button looks like Cancel. The cash-on-delivery template needs Confirm first, then Cancel."
       )
     ).toBeTruthy();
   });

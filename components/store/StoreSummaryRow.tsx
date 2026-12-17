@@ -132,6 +132,9 @@ export function StoreSummaryRow({
               {tile.sub}
               {tile.opens && <ArrowRight className="size-3 shrink-0" />}
             </p>
+            {tile.note && (
+              <p className="mt-1 text-xs text-muted-foreground">{tile.note}</p>
+            )}
           </>
         );
         return tile.opens ? (
