@@ -16,7 +16,8 @@ import {
   addWaitingLeads,
   disconnectLeadPage,
   importPastLeads,
-  refreshLeadForms
+  refreshLeadForms,
+  removeLeadFormWelcome
 } from "@/client-api/functions/leadForms";
 import type {
   LeadForm,
@@ -28,6 +29,7 @@ import {
   ChooseLeadPagesDialog,
   useConnectLeadPages
 } from "@/components/leadForms/ConnectLeadPages";
+import { LeadFormWelcomeDialog } from "@/components/leadForms/LeadFormWelcomeDialog";
 import { LeadsList } from "@/components/leadForms/LeadsList";
 import {
   AlertDialog,
@@ -49,7 +51,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import { useLeadFormsOverview } from "@/hooks/useLeadFormsAccess";
-import { formatCount, formatWhen } from "@/lib/displayFormat";
+import {
+  formatCount,
+  formatWhen,
+  humanizeTemplateName
+} from "@/lib/displayFormat";
 import { dripErrorMessage } from "@/lib/drips";
 import {
   disconnectText,
@@ -57,7 +63,9 @@ import {
   importText,
   LOCKED_TEXT,
   newLeadDripHref,
-  waitingLine
+  waitingLine,
+  WELCOME_OFF_TEXT,
+  welcomeFollowUpsText
 } from "@/lib/leadForms";
 import { cn } from "@/lib/utils";
 
@@ -376,6 +384,8 @@ function FormsCard({
 }) {
   const { forms, counts, rules } = overview;
   const [importForm, setImportForm] = useState<LeadForm | null>(null);
+  const [welcomeForm, setWelcomeForm] = useState<LeadForm | null>(null);
+  const [offForm, setOffForm] = useState<LeadForm | null>(null);
   const totals = [
     `${formatCount(counts.total)} ${counts.total === 1 ? "lead" : "leads"}`,
     counts.added > 0 && `${formatCount(counts.added)} added to contacts`,
@@ -401,6 +411,8 @@ function FormsCard({
               form={form}
               canManage={canManage}
               onImport={() => setImportForm(form)}
+              onChooseWelcome={() => setWelcomeForm(form)}
+              onTurnOffWelcome={() => setOffForm(form)}
             />
           ))}
         </ul>
@@ -415,6 +427,11 @@ function FormsCard({
         max={rules.importMax}
         onClose={() => setImportForm(null)}
       />
+      <LeadFormWelcomeDialog
+        form={welcomeForm}
+        onClose={() => setWelcomeForm(null)}
+      />
+      <TurnOffWelcomeDialog form={offForm} onClose={() => setOffForm(null)} />
     </section>
   );
 }
@@ -422,13 +439,20 @@ function FormsCard({
 function FormRow({
   form,
   canManage,
-  onImport
+  onImport,
+  onChooseWelcome,
+  onTurnOffWelcome
 }: {
   form: LeadForm;
   canManage: boolean;
   onImport: () => void;
+  onChooseWelcome: () => void;
+  onTurnOffWelcome: () => void;
 }) {
   const note = formStateNote(form);
+  // Only servers with the welcome message send the key.
+  const hasWelcomeLine = "welcome" in form;
+  const welcome = form.welcome || null;
   return (
     <li className="flex items-start justify-between gap-3 py-3">
       <div className="flex min-w-0 gap-3">
@@ -457,6 +481,14 @@ function FormRow({
             {form.lastLeadAt && ` · last ${formatWhen(form.lastLeadAt)}`}
             {` · tagged “${form.tag}”`}
           </p>
+          {hasWelcomeLine && (
+            <WelcomeLine
+              form={form}
+              canManage={canManage && !form.missing}
+              onChoose={onChooseWelcome}
+              onTurnOff={onTurnOffWelcome}
+            />
+          )}
           <p className="text-xs">
             {form.drips.length ? (
               <>
@@ -475,7 +507,9 @@ function FormRow({
               </>
             ) : (
               <>
-                <span className="text-muted-foreground">No drip yet. </span>
+                <span className="text-muted-foreground">
+                  {welcome ? "No follow-up drip yet. " : "No drip yet. "}
+                </span>
                 <Link
                   href={newLeadDripHref(form.formId)}
                   className="font-medium text-primary hover:underline"
@@ -508,6 +542,117 @@ function FormRow({
         </DropdownMenu>
       )}
     </li>
+  );
+}
+
+/** "Welcome message: Spring hello", with Change and Turn off. */
+function WelcomeLine({
+  form,
+  canManage,
+  onChoose,
+  onTurnOff
+}: {
+  form: LeadForm;
+  canManage: boolean;
+  onChoose: () => void;
+  onTurnOff: () => void;
+}) {
+  const welcome = form.welcome || null;
+  const followUps = welcome ? welcomeFollowUpsText(welcome.followUps) : "";
+  const linkButton = "cursor-pointer font-medium text-primary hover:underline";
+  return (
+    <div className="space-y-1 text-xs">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>
+          <span className="text-muted-foreground">Welcome message: </span>
+          {welcome
+            ? humanizeTemplateName(welcome.templateName || "") || "A template"
+            : "none"}
+        </span>
+        {welcome?.status === "paused" && !welcome.needsFix && (
+          <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+            Paused
+          </span>
+        )}
+        {welcome && followUps && (
+          <Link
+            href={`/drips/${welcome.dripId}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {followUps}
+          </Link>
+        )}
+        {canManage &&
+          (welcome ? (
+            <>
+              <button type="button" className={linkButton} onClick={onChoose}>
+                Change
+              </button>
+              <button type="button" className={linkButton} onClick={onTurnOff}>
+                Turn off
+              </button>
+            </>
+          ) : (
+            <button type="button" className={linkButton} onClick={onChoose}>
+              Choose a template
+            </button>
+          ))}
+      </p>
+      {welcome?.needsFix && (
+        <p className="flex items-start gap-1.5 text-amber-800">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+          {welcome.pausedReasonText ||
+            "The welcome message is paused. Choose another template."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TurnOffWelcomeDialog({
+  form,
+  onClose
+}: {
+  form: LeadForm | null;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const { mutate: turnOff, isPending } = useMutation({
+    mutationFn: () => removeLeadFormWelcome(form?.formId || ""),
+    meta: { showToast: false },
+    onSuccess: () => {
+      toast.success("Welcome message is off.");
+      queryClient.invalidateQueries({ queryKey: ["lead-forms"] });
+      queryClient.invalidateQueries({ queryKey: ["drips"] });
+      onClose();
+    },
+    onError: (error) => toast.error(errorText(error))
+  });
+  return (
+    <AlertDialog
+      open={Boolean(form)}
+      onOpenChange={(open) => !open && onClose()}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Turn off the welcome message?</AlertDialogTitle>
+          <AlertDialogDescription>{WELCOME_OFF_TEXT}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-white hover:bg-destructive/90"
+            disabled={isPending}
+            onClick={(event) => {
+              event.preventDefault();
+              turnOff();
+            }}
+          >
+            Turn off
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

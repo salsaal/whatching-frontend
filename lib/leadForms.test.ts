@@ -124,3 +124,27 @@ describe("ads that only bring form leads", () => {
     expect(noMessagesText({ touchCount: 0 })).toBe("No messages yet");
   });
 });
+
+describe("a form's Welcome message words", () => {
+  it("names the sending hours, follow-ups and a welcome drip", async () => {
+    const { welcomeHelpLine, welcomeFollowUpsText } = await import(
+      "./leadForms"
+    );
+    const { dripJoinShort } = await import("./drips");
+    expect(
+      welcomeHelpLine({ startHour: 9, endHour: 21, timezone: "Asia/Kolkata" })
+    ).toBe(
+      "Every new lead from this form gets this message right away, during your sending hours (9 am – 9 pm, India time)."
+    );
+    expect(welcomeFollowUpsText(0)).toBe("");
+    expect(welcomeFollowUpsText(1)).toBe("+ 1 follow-up");
+    expect(welcomeFollowUpsText(3)).toBe("+ 3 follow-ups");
+    expect(dripJoinShort({ type: "lead_form" }, "9")).toBe(
+      "Welcome message for a lead form"
+    );
+    expect(dripJoinSentence({ type: "lead_form" }, "9")).toBe(
+      "Welcome message for a lead form"
+    );
+    expect(dripJoinShort({ type: "lead_form" }, null)).toBe("From a lead form");
+  });
+});

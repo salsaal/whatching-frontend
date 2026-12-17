@@ -78,8 +78,10 @@ const TABS: Array<{ value: Tab; label: string }> = [
 const summaryLine = (drip: Drip, senderLabel: string) => {
   const total = drip.steps.reduce((sum, step) => sum + step.delayMinutes, 0);
   return [
-    dripJoinSentence(drip.trigger),
-    `${drip.steps.length} messages ${spanWords(total)}`,
+    dripJoinSentence(drip.trigger, drip.welcomeFormId),
+    drip.steps.length === 1
+      ? "1 message"
+      : `${drip.steps.length} messages ${spanWords(total)}`,
     sendHoursWords(drip.sendWindow),
     ON_REPLY_SHORT[drip.onReply],
     senderLabel && `from ${senderLabel}`

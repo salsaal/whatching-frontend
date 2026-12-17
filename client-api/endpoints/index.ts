@@ -434,5 +434,7 @@ export const LEAD_FORM_ENDPOINTS = {
     `${ORGANIZATIONS_BASE}/lead-forms/pages/${pageId}/refresh-forms`,
   IMPORT: (formId: string) =>
     `${ORGANIZATIONS_BASE}/lead-forms/forms/${formId}/import`,
+  WELCOME: (formId: string) =>
+    `${ORGANIZATIONS_BASE}/lead-forms/forms/${formId}/welcome`,
   ADD_WAITING: `${ORGANIZATIONS_BASE}/lead-forms/leads/add-waiting`
 };

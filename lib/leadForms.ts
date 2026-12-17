@@ -6,6 +6,8 @@ import type {
   LeadPageChoice,
   LeadStatus
 } from "@/client-api/types/leadForms.type";
+import type { DripSendWindow } from "@/client-api/types/drips.type";
+import { sendHoursWords } from "@/lib/drips";
 
 /**
  * The Facebook login setup for lead forms: the server's `loginConfigId`
@@ -90,3 +92,19 @@ export const waitingLine = (waiting: number) =>
 /** A new drip that starts on this form. */
 export const newLeadDripHref = (formId: string) =>
   `/drips/new?trigger=lead_form&form=${encodeURIComponent(formId)}`;
+
+// ---- The form's "Welcome message" (store pass 2, L2) -----------------------
+
+/** The dialog's one line of help, with the welcome's sending hours. */
+export const welcomeHelpLine = (window?: Partial<DripSendWindow> | null) =>
+  `Every new lead from this form gets this message right away, during your sending hours (${sendHoursWords(window)}).`;
+
+export const WELCOME_CONSENT_TEXT =
+  "People who fill this form agreed to get WhatsApp messages from us.";
+
+export const WELCOME_OFF_TEXT =
+  "New leads from this form won't get the welcome message. Messages waiting for sending hours won't go out.";
+
+/** "+ 1 follow-up", "+ 3 follow-ups"; empty for none. */
+export const welcomeFollowUpsText = (count: number) =>
+  count > 0 ? `+ ${count} ${count === 1 ? "follow-up" : "follow-ups"}` : "";

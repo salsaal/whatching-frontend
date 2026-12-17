@@ -94,7 +94,7 @@ function DripsPageContent() {
   // "Tag “New Lead” · 3 messages · Started 9 d ago".
   const rowLine = (drip: Drip) =>
     [
-      dripJoinShort(drip.trigger),
+      dripJoinShort(drip.trigger, drip.welcomeFormId),
       messagesText(drip),
       senderLabel(drip) && `from ${senderLabel(drip)}`,
       whenText(drip)

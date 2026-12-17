@@ -1,6 +1,8 @@
 // Meta lead forms (backend docs/LEAD_FORMS.md). Every answer is
 // { status: 'success', data }.
 
+import type { DripComponent, DripSendWindow } from "./drips.type";
+
 export type LeadPageStatus =
   | "connected"
   | "needs_attention"
@@ -34,7 +36,39 @@ export interface LeadForm {
   missing: boolean;
   /** The tag its leads get: "Lead: Spring offer". */
   tag: string;
+  /** Drips that start on this form, without its welcome message. */
   drips: LeadFormDrip[];
+  /**
+   * The form's "Welcome message" (store pass 2, L2): null when none is set.
+   * Missing from servers before that change, which hides the line.
+   */
+  welcome?: LeadFormWelcome | null;
+}
+
+/** A one-message drip every new lead from the form gets right away. */
+export interface LeadFormWelcome {
+  dripId: string;
+  templateId: string | null;
+  templateName: string | null;
+  templateLanguage?: string | null;
+  /** The filled-in values, as for a drip message. */
+  components: DripComponent[];
+  status: "active" | "paused";
+  /** Whatching paused it (e.g. WhatsApp paused the template). */
+  needsFix: boolean;
+  pausedReasonText: string | null;
+  /** Messages added after it in the drip builder. */
+  followUps: number;
+  sendWindow: DripSendWindow;
+}
+
+export interface LeadFormWelcomeInput {
+  templateId: string;
+  components?: DripComponent[];
+  /** The first time only. */
+  consentConfirmed?: boolean;
+  /** The first time only; the default number when left out. */
+  phoneNumberId?: string;
 }
 
 export interface LeadCounts {

@@ -490,14 +490,26 @@ export const DRIP_TRIGGER_TEXT: Record<
   }
 };
 
+/** A lead form's "Welcome message" drip (welcomeFormId set). */
+export const WELCOME_DRIP_LABEL = "Welcome message for a lead form";
+
 /** The list row's "how people join": "Tag “New Lead”", "From an ad". */
-export const dripJoinShort = (trigger?: DripTrigger | null) =>
-  trigger?.type === "tag_added" && trigger.tag
-    ? `Tag “${trigger.tag}”`
-    : DRIP_TRIGGER_TEXT[trigger?.type || "manual"].list;
+export const dripJoinShort = (
+  trigger?: DripTrigger | null,
+  welcomeFormId?: string | null
+) =>
+  welcomeFormId
+    ? WELCOME_DRIP_LABEL
+    : trigger?.type === "tag_added" && trigger.tag
+      ? `Tag “${trigger.tag}”`
+      : DRIP_TRIGGER_TEXT[trigger?.type || "manual"].list;
 
 /** The header's first part: who gets it. */
-export const dripJoinSentence = (trigger?: DripTrigger | null) => {
+export const dripJoinSentence = (
+  trigger?: DripTrigger | null,
+  welcomeFormId?: string | null
+) => {
+  if (welcomeFormId) return WELCOME_DRIP_LABEL;
   switch (trigger?.type) {
     case "tag_added":
       return `Starts when someone gets the tag “${trigger.tag}”`;

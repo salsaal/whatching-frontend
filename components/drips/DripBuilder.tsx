@@ -107,10 +107,9 @@ import {
 } from "@/lib/drips";
 import {
   buildBroadcastTemplateComponents,
-  defaultMappingForSlot,
   getTemplateVariableSlots,
   isMappingComplete,
-  mappingsFromComponents,
+  mappingsForTemplate,
   resolvePreviewValues,
   VariableMapping
 } from "@/lib/templateVariables";
@@ -161,16 +160,8 @@ const stepsFromDrip = (drip?: Drip | null): StepDraft[] =>
       }))
     : [blankStep(true), blankStep(false)];
 
-const mappingsFor = (template: MessageTemplate, saved?: DripComponent[]) => {
-  const slots = getTemplateVariableSlots(template.components);
-  const fromSaved = saved ? mappingsFromComponents(slots, saved) : {};
-  return Object.fromEntries(
-    slots.map((slot) => [
-      slot.id,
-      fromSaved[slot.id] || defaultMappingForSlot(slot)
-    ])
-  );
-};
+const mappingsFor = (template: MessageTemplate, saved?: DripComponent[]) =>
+  mappingsForTemplate(template.components, saved);
 
 const TRIGGER_ICONS: Record<DripTriggerType, React.ElementType> = {
   manual: UserPlus,
@@ -525,7 +516,11 @@ export function DripBuilder({
         if (text) return `Message ${index + 1}: ${text}`;
       }
     }
-    if (intent === "next" && filledSteps.length < DRIP_MIN_STEPS)
+    // A lead form's welcome message is the one drip that may have one.
+    if (
+      intent === "next" &&
+      filledSteps.length < (drip?.welcomeFormId ? 1 : DRIP_MIN_STEPS)
+    )
       return "A drip needs at least 2 messages.";
     if (hoursProblem) return hoursProblem;
     return "";
@@ -682,12 +677,15 @@ export function DripBuilder({
             <div className="space-y-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                 <TriggerIcon className="size-4 text-primary" />
-                {dripJoinSentence({
-                  type: triggerType,
-                  tag: triggerTag,
-                  adSourceIds,
-                  leadFormIds
-                })}
+                {dripJoinSentence(
+                  {
+                    type: triggerType,
+                    tag: triggerTag,
+                    adSourceIds,
+                    leadFormIds
+                  },
+                  drip?.welcomeFormId
+                )}
               </p>
               {triggerType === "lead_form" && leadFormIds.length > 0 && (
                 <p className="flex flex-wrap gap-1.5 text-xs">

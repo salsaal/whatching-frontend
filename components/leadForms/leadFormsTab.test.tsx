@@ -34,9 +34,55 @@ const api = vi.hoisted(() => ({
   disconnectLeadPage: vi.fn(),
   refreshLeadForms: vi.fn(),
   importPastLeads: vi.fn(),
-  addWaitingLeads: vi.fn()
+  addWaitingLeads: vi.fn(),
+  setLeadFormWelcome: vi.fn(),
+  removeLeadFormWelcome: vi.fn()
 }));
 vi.mock("@/client-api/functions/leadForms", () => api);
+
+// The welcome message's dialog: approved templates and the number in use.
+const NUMBER = {
+  phoneNumberId: "pn-1",
+  wabaId: "waba-1",
+  displayPhoneNumber: "+44 7700 900100",
+  status: "active",
+  connectionStatus: "ready"
+};
+vi.mock("@/components/whatsapp/WhatsAppNumberSwitcher", () => ({
+  isUsableWhatsAppNumber: () => true,
+  useWhatsAppNumberContext: () => ({
+    numbers: [NUMBER],
+    effectiveNumber: NUMBER
+  })
+}));
+const templateOf = (templateId: string, name: string, category: string) => ({
+  _id: templateId,
+  templateId,
+  orgId: "org",
+  name,
+  language: "en_US",
+  category,
+  status: "APPROVED",
+  components: [{ type: "BODY", text: `Hello from ${name}` }],
+  wabaId: "waba-1",
+  createdAt: "",
+  updatedAt: ""
+});
+vi.mock("@/client-api/functions/templates", () => ({
+  getAllTemplates: () =>
+    Promise.resolve({
+      status: "success",
+      data: {
+        templates: [
+          templateOf("t1", "spring_hello", "MARKETING"),
+          templateOf("t2", "thanks_for_asking", "UTILITY"),
+          templateOf("t3", "login_code", "AUTHENTICATION")
+        ]
+      }
+    })
+}));
+const drips = vi.hoisted(() => ({ getDrip: vi.fn() }));
+vi.mock("@/client-api/functions/drips", () => drips);
 
 const { LeadFormsTab } = await import("@/components/leadForms/LeadFormsTab");
 const { useLeadFormsAvailable } = await import("@/hooks/useLeadFormsAccess");
@@ -127,6 +173,12 @@ const renderTab = () =>
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_META_LEAD_FORMS_CONFIG_ID", "123");
   Object.values(api).forEach((fn) => fn.mockReset());
+  drips.getDrip.mockReset();
+  drips.getDrip.mockResolvedValue({
+    id: "d1",
+    phoneNumberId: "pn-1",
+    sendWindow: { startHour: 10, endHour: 20, timezone: "Asia/Kolkata" }
+  });
   member.isOwnerOrAdmin = true;
   api.listLeads.mockResolvedValue({
     status: "success",
@@ -339,6 +391,191 @@ describe("the Lead forms tab", () => {
     await screen.findByText("Spring offer");
     expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /More for/ })).toBeNull();
+  });
+});
+
+describe("a form's Welcome message", () => {
+  const welcome = (changes: Record<string, unknown> = {}) => ({
+    dripId: "d1",
+    templateId: "t1",
+    templateName: "spring_hello",
+    templateLanguage: "en_US",
+    components: [],
+    status: "active",
+    needsFix: false,
+    pausedReasonText: null,
+    followUps: 0,
+    sendWindow: { startHour: 10, endHour: 20, timezone: "Asia/Kolkata" },
+    ...changes
+  });
+  const formWith = (changes: Record<string, unknown>) =>
+    overview({
+      forms: [
+        {
+          formId: "9",
+          pageId: "1",
+          name: "Spring offer",
+          metaStatus: "ACTIVE",
+          leadCount: 3,
+          lastLeadAt: null,
+          missing: false,
+          tag: "Lead: Spring offer",
+          drips: [],
+          ...changes
+        }
+      ]
+    });
+
+  it("isn't shown by a server without the welcome message", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(overview());
+    renderTab();
+    await screen.findByText("Spring offer");
+    expect(screen.queryByText(/Welcome message/)).toBeNull();
+    expect(screen.getByText(/No drip yet/)).toBeTruthy();
+  });
+
+  it("sets one up: a template, the tick the first time, and the number", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(formWith({ welcome: null }));
+    api.setLeadFormWelcome.mockResolvedValue({
+      status: "success",
+      data: { welcome: welcome() }
+    });
+    renderTab();
+    expect(await screen.findByText("none")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose a template" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        "Every new lead from this form gets this message right away, during your sending hours (10 am – 8 pm)."
+      )
+    ).toBeTruthy();
+    // Approved templates, never login codes.
+    expect(await within(dialog).findByText("thanks_for_asking")).toBeTruthy();
+    expect(within(dialog).queryByText("login_code")).toBeNull();
+    fireEvent.click(within(dialog).getByText("spring_hello"));
+    expect(within(dialog).getByText("Hello from spring_hello")).toBeTruthy();
+
+    // The tick first.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      within(dialog).getByText(
+        "Confirm that people who fill this form agreed to get WhatsApp messages from you."
+      )
+    ).toBeTruthy();
+    expect(api.setLeadFormWelcome).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(dialog).getByText(
+        "People who fill this form agreed to get WhatsApp messages from us."
+      )
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.setLeadFormWelcome).toHaveBeenCalledWith("9", {
+        templateId: "t1",
+        components: [],
+        consentConfirmed: true,
+        phoneNumberId: "pn-1"
+      })
+    );
+  });
+
+  it("shows the template, its follow-ups and a pause, and changes it without the tick", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(
+      formWith({ welcome: welcome({ status: "paused", followUps: 2 }) })
+    );
+    api.setLeadFormWelcome.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          message:
+            "The welcome message was just set up. Refresh the page to see it."
+        }
+      }
+    });
+    renderTab();
+    expect(await screen.findByText("Spring hello")).toBeTruthy();
+    expect(screen.getByText("Paused")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "+ 2 follow-ups" }).getAttribute("href")
+    ).toBe("/drips/d1");
+    expect(screen.getByText(/No follow-up drip yet/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText("Hello from spring_hello")
+    ).toBeTruthy();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(within(dialog).getByText("thanks_for_asking"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.setLeadFormWelcome).toHaveBeenCalledWith("9", {
+        templateId: "t2",
+        components: []
+      })
+    );
+    // The server's sentence, as sent.
+    expect(
+      await within(dialog).findByText(
+        "The welcome message was just set up. Refresh the page to see it."
+      )
+    ).toBeTruthy();
+  });
+
+  it("says why Whatching paused it", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(
+      formWith({
+        welcome: welcome({
+          status: "paused",
+          needsFix: true,
+          pausedReasonText:
+            "WhatsApp paused the template “Spring hello”. Choose another one."
+        })
+      })
+    );
+    renderTab();
+    expect(
+      await screen.findByText(
+        "WhatsApp paused the template “Spring hello”. Choose another one."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText("Paused")).toBeNull();
+  });
+
+  it("turns it off after a confirm", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(
+      formWith({ welcome: welcome() })
+    );
+    api.removeLeadFormWelcome.mockResolvedValue({
+      status: "success",
+      data: { welcome: null }
+    });
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(
+      within(confirm).getByText(
+        "New leads from this form won't get the welcome message. Messages waiting for sending hours won't go out."
+      )
+    ).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Turn off" }));
+    await waitFor(() =>
+      expect(api.removeLeadFormWelcome).toHaveBeenCalledWith("9")
+    );
+  });
+
+  it("shows members the line without buttons", async () => {
+    member.isOwnerOrAdmin = false;
+    api.getLeadFormsOverview.mockResolvedValue(
+      formWith({ welcome: welcome() })
+    );
+    renderTab();
+    expect(await screen.findByText("Spring hello")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
   });
 });
 

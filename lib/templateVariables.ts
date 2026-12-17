@@ -362,3 +362,21 @@ export const unnumberedVariablesMessage = (found: string[]) =>
   found.length
     ? `Write each variable as a number in double curly brackets, like {{1}} and {{2}}. Change ${found.join(", ")}.`
     : null;
+
+/**
+ * A template's blanks, each from the saved values when there are some, else
+ * its default (the drip builder and a lead form's welcome message).
+ */
+export const mappingsForTemplate = (
+  components: TemplateComponent[],
+  saved?: Array<Record<string, unknown>>
+): Record<string, VariableMapping> => {
+  const slots = getTemplateVariableSlots(components);
+  const fromSaved = saved ? mappingsFromComponents(slots, saved) : {};
+  return Object.fromEntries(
+    slots.map((slot) => [
+      slot.id,
+      fromSaved[slot.id] || defaultMappingForSlot(slot)
+    ])
+  );
+};

@@ -114,6 +114,8 @@ export interface Drip {
   steps: DripStep[];
   sendWindow: DripSendWindow;
   trigger: DripTrigger;
+  /** A lead form's "Welcome message": the form it's for, else null. */
+  welcomeFormId?: string | null;
   /** Getting one of these tags ends the drip as "goal reached". */
   stopTags: string[];
   /** Placing a store order ends the drip as "goal reached". */

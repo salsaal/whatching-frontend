@@ -2,6 +2,8 @@ import api from "../axiosInstance";
 import { LEAD_FORM_ENDPOINTS } from "../endpoints";
 import type {
   LeadConnectResult,
+  LeadFormWelcome,
+  LeadFormWelcomeInput,
   LeadFormsOverview,
   LeadFormsReply,
   LeadPageResult,
@@ -75,5 +77,25 @@ export const addWaitingLeads = async () =>
   (
     await api.post<LeadFormsReply<{ queued: number }>>(
       LEAD_FORM_ENDPOINTS.ADD_WAITING
+    )
+  ).data;
+
+/** Set or change a form's welcome message (the same drip is kept). */
+export const setLeadFormWelcome = async (
+  formId: string,
+  input: LeadFormWelcomeInput
+) =>
+  (
+    await api.put<LeadFormsReply<{ welcome: LeadFormWelcome }>>(
+      LEAD_FORM_ENDPOINTS.WELCOME(formId),
+      input
+    )
+  ).data;
+
+/** Turn it off: the drip ends. */
+export const removeLeadFormWelcome = async (formId: string) =>
+  (
+    await api.delete<LeadFormsReply<{ welcome: null }>>(
+      LEAD_FORM_ENDPOINTS.WELCOME(formId)
     )
   ).data;
