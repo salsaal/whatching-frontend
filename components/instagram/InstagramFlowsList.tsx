@@ -7,15 +7,26 @@ import { toast } from "sonner";
 
 import { getApiErrorMessage } from "@/client-api/functions/bot";
 import {
-  createInstagramCanvas,
+  createInstagramCanvasFromStarter,
   deleteInstagramCanvas,
+  listInstagramCanvasStarters,
   getInstagramAutomationSettings,
   getInstagramCanvases,
   updateInstagramCanvas
 } from "@/client-api/functions/instagram";
-import { InstagramCanvasRecord } from "@/client-api/types/instagram.type";
+import {
+  InstagramCanvasRecord,
+  InstagramCanvasStarter
+} from "@/client-api/types/instagram.type";
+import {
+  NewFlowDialog,
+  type StarterSource
+} from "@/components/flows/NewFlowDialog";
 import { FlowStatusPill } from "@/components/flows/FlowStatusPill";
-import { getInstagramFlowStatus } from "@/components/instagram/flow-editor/instagramFlow";
+import {
+  getInstagramFlowStatus,
+  instagramStarterOutline
+} from "@/components/instagram/flow-editor/instagramFlow";
 import { InstagramDmsSwitchCard } from "@/components/instagram/InstagramDmsSwitchCard";
 import { InstagramStartSteps } from "@/components/instagram/InstagramStartSteps";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
@@ -42,11 +53,22 @@ import { Label } from "@/components/ui/label";
 import { CardGridLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { useOrganizationStore } from "@/stores/organizationStore";
 import { formatWhen } from "@/lib/displayFormat";
-import { isInstagramFlowApplied } from "@/lib/instagram";
+import { flowDisplayName } from "@/lib/flowBuilder";
+import {
+  answeringInstagramFlow,
+  INSTAGRAM_NOT_APPLIED_TEXT,
+  instagramDeleteBlockedText,
+  isInstagramFlowApplied
+} from "@/lib/instagram";
 
 const formatDate = (value?: string) => formatWhen(value);
 
-const isApplied = isInstagramFlowApplied;
+const INSTAGRAM_STARTERS: StarterSource<InstagramCanvasStarter> = {
+  key: ["instagram-canvas-starters"],
+  list: listInstagramCanvasStarters,
+  create: createInstagramCanvasFromStarter,
+  outline: instagramStarterOutline
+};
 
 /** The Flows tab of /instagram: every flow, and which one is switched on. */
 export function InstagramFlowsList({ username }: { username?: string | null }) {
@@ -56,6 +78,8 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
   const [renaming, setRenaming] = useState<InstagramCanvasRecord | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleting, setDeleting] = useState<InstagramCanvasRecord | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["instagram-canvases", orgId],
@@ -69,26 +93,23 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
     queryFn: getInstagramAutomationSettings,
     enabled: Boolean(orgId)
   });
+  const allCanvases = data?.data.canvases || [];
+  // One rule for "answering" on the whole page (switched on and applied).
+  const answeringId = answeringInstagramFlow(allCanvases)?._id;
   // The flow answering DMs comes first.
-  const canvases = [...(data?.data.canvases || [])].sort(
-    (a, b) => Number(b.status === "active") - Number(a.status === "active")
+  const canvases = [...allCanvases].sort(
+    (a, b) => Number(b._id === answeringId) - Number(a._id === answeringId)
   );
+  // Deleting the flow that's switched on is refused; say why in the dialog.
+  const deleteBlocked =
+    deleting?.status === "active"
+      ? instagramDeleteBlockedText(flowDisplayName(deleting.name))
+      : null;
   const automationEnabled =
     settingsData?.data.settings.isAutomationEnabled !== false;
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["instagram-canvases"] });
-
-  const { mutate: createFlow, isPending: isCreating } = useMutation({
-    mutationFn: () => createInstagramCanvas({ name: "Untitled flow" }),
-    meta: { showToast: false },
-    onSuccess: (response) => {
-      void invalidate();
-      router.push(`/instagram/${response.data.canvas._id}`);
-    },
-    onError: (error) =>
-      toast.error(getApiErrorMessage(error, "Couldn't add a flow. Try again."))
-  });
 
   const { mutate: renameFlow, isPending: isRenaming } = useMutation({
     mutationFn: updateInstagramCanvas,
@@ -111,7 +132,9 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
       void invalidate();
     },
     onError: (error) =>
-      toast.error(getApiErrorMessage(error, "Couldn't delete this flow."))
+      setDeleteError(
+        getApiErrorMessage(error, "Couldn't delete this flow. Try again.")
+      )
   });
 
   return (
@@ -128,14 +151,9 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
           <Button
             type="button"
             className="cursor-pointer"
-            disabled={isCreating}
-            onClick={() => createFlow()}
+            onClick={() => setIsAdding(true)}
           >
-            {isCreating ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Plus className="size-4" />
-            )}
+            <Plus className="size-4" />
             Add flow
           </Button>
         </div>
@@ -151,7 +169,8 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
             </div>
           ) : canvases.length ? (
             canvases.map((canvas) => {
-              const applied = isApplied(canvas);
+              const applied = isInstagramFlowApplied(canvas);
+              const name = flowDisplayName(canvas.name);
               const isOn = canvas.status === "active";
               const pending = canvas.pendingChangeCount || 0;
               const status = getInstagramFlowStatus({
@@ -166,16 +185,16 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
               return (
                 <div
                   key={canvas._id}
-                  className="space-y-4 rounded-lg border bg-white p-5 shadow-xs transition hover:border-primary/40 hover:shadow-md"
+                  className="flex h-full flex-col gap-4 rounded-lg border bg-white p-5 shadow-xs transition hover:border-primary/40 hover:shadow-md"
                 >
                   <div className="min-w-0">
                     <div className="flex items-start gap-2">
                       <Instagram className="mt-1.5 size-4 shrink-0 text-pink-600" />
                       <h3
                         className="line-clamp-2 break-words font-heading text-xl font-semibold"
-                        title={canvas.name}
+                        title={name}
                       >
-                        {canvas.name}
+                        {name}
                       </h3>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -197,21 +216,17 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
                       )}
                     </div>
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {blockCount} block{blockCount === 1 ? "" : "s"}
-                    {pending > 0 && (
-                      <span className="text-amber-800">
-                        {" "}
-                        · {pending} pending change{pending === 1 ? "" : "s"}
-                      </span>
+                  <div className="space-y-1 text-sm">
+                    {!applied && (
+                      <p className="text-xs text-muted-foreground">
+                        {INSTAGRAM_NOT_APPLIED_TEXT}
+                      </p>
                     )}
-                  </p>
-                  {!applied && (
-                    <p className="text-sm text-muted-foreground">
-                      Not answering yet. Open it and choose Activate.
+                    <p className="text-muted-foreground">
+                      {blockCount} block{blockCount === 1 ? "" : "s"}
                     </p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2">
+                  </div>
+                  <div className="mt-auto flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       className="cursor-pointer"
@@ -226,32 +241,29 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
                         variant="ghost"
                         size="icon"
                         className="cursor-pointer text-muted-foreground"
-                        aria-label={`Rename ${canvas.name}`}
+                        aria-label={`Rename ${name}`}
                         title="Rename"
                         onClick={() => {
-                          setRenameValue(canvas.name);
+                          setRenameValue(name);
                           setRenaming(canvas);
                         }}
                       >
                         <Pencil className="size-4" />
                       </Button>
-                      {/* Not disabled while on: a tap says why (a hover
-                          tooltip never shows on a phone). */}
+                      {/* Not disabled while on: the dialog says why (a
+                          hover tooltip never shows on a phone). */}
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
                         className="cursor-pointer text-muted-foreground hover:text-destructive"
-                        aria-label={`Delete ${canvas.name}`}
+                        aria-label={`Delete ${name}`}
                         title="Delete"
                         disabled={isDeleting}
-                        onClick={() =>
-                          isOn
-                            ? toast.info(
-                                "Switch this flow off before deleting it."
-                              )
-                            : setDeleting(canvas)
-                        }
+                        onClick={() => {
+                          setDeleteError("");
+                          setDeleting(canvas);
+                        }}
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -272,8 +284,7 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
                 </p>
                 <Button
                   className="mt-4 cursor-pointer"
-                  disabled={isCreating}
-                  onClick={() => createFlow()}
+                  onClick={() => setIsAdding(true)}
                 >
                   <Plus className="size-4" />
                   Add flow
@@ -336,28 +347,52 @@ export function InstagramFlowsList({ username }: { username?: string | null }) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this flow?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deleteBlocked
+                ? "Switch this flow off first"
+                : "Delete this flow?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This deletes &ldquo;{deleting?.name}&rdquo;. You can&apos;t undo
-              this.
+              {deleteBlocked ||
+                `This deletes “${flowDisplayName(deleting?.name)}”. You can't undo this.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteError && (
+            <p className="text-sm text-destructive" role="alert">
+              {deleteError}
+            </p>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              disabled={isDeleting || !deleting}
-              onClick={(event) => {
-                event.preventDefault();
-                if (deleting) deleteFlow(deleting._id);
-              }}
-            >
-              {isDeleting && <Loader2 className="size-4 animate-spin" />}
-              Delete flow
-            </AlertDialogAction>
+            <AlertDialogCancel disabled={isDeleting}>
+              {deleteBlocked ? "OK" : "Cancel"}
+            </AlertDialogCancel>
+            {!deleteBlocked && (
+              <AlertDialogAction
+                className="bg-destructive text-white hover:bg-destructive/90"
+                disabled={isDeleting || !deleting}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (deleting) deleteFlow(deleting._id);
+                }}
+              >
+                {isDeleting && <Loader2 className="size-4 animate-spin" />}
+                Delete flow
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <NewFlowDialog
+        open={isAdding}
+        onOpenChange={setIsAdding}
+        source={INSTAGRAM_STARTERS as unknown as StarterSource}
+        takenNames={allCanvases.map((canvas) => canvas.name)}
+        onCreated={async (canvasId) => {
+          await invalidate();
+          setIsAdding(false);
+          await router.push(`/instagram/${canvasId}`);
+        }}
+      />
     </>
   );
 }

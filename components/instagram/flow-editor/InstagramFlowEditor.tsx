@@ -22,14 +22,16 @@ import {
   Loader2,
   MoreHorizontal,
   Play,
-  Power,
-  PowerOff,
   Send,
   Trash2,
   Undo2
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import {
+  INSTAGRAM_APPLIED_NOT_ON_TEXT,
+  INSTAGRAM_TAB_HREFS
+} from "@/lib/instagram";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -175,7 +177,7 @@ type DraftConflict = {
   retry: ConflictRetry;
 };
 /** What to do once the owner agrees to switch the other flow off. */
-type SwitchConfirm = { kind: "activate" } | { kind: "switch-on" };
+type SwitchConfirm = { kind: "activate" };
 
 type ServerDraft = {
   draftState?: InstagramCanvasState;
@@ -297,9 +299,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
   const [conflict, setConflict] = useState<DraftConflict | null>(null);
   // Why the last save failed, in the server's words ("" when it gave none).
   const [saveError, setSaveError] = useState("");
-  const [switchOffOpen, setSwitchOffOpen] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
-  const [isSwitching, setIsSwitching] = useState(false);
   const [switchConfirm, setSwitchConfirm] = useState<SwitchConfirm | null>(
     null
   );
@@ -810,7 +810,9 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       if (
         (saveFailedRef.current || conflictRef.current) &&
         hasUnsaved() &&
-        !window.confirm("Your latest changes aren't saved. Leave anyway?")
+        !window.confirm(
+          "Your last edits to the flow couldn't be saved. Leave anyway?"
+        )
       ) {
         router.events.emit("routeChangeError");
         // Next.js only cancels a route change when this handler throws.
@@ -929,7 +931,6 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     });
 
   const switchOn = async (message?: string) => {
-    setIsSwitching(true);
     try {
       await updateInstagramCanvasStatus({ canvasId, status: "active" });
       if (automationOff) {
@@ -947,21 +948,6 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Couldn't switch this flow on."));
       return false;
-    } finally {
-      setIsSwitching(false);
-    }
-  };
-
-  const switchOff = async () => {
-    setIsSwitching(true);
-    try {
-      await updateInstagramCanvasStatus({ canvasId, status: "inactive" });
-      toast.success("Flow switched off.");
-      await refreshAfterStatusChange();
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Couldn't switch this flow off."));
-    } finally {
-      setIsSwitching(false);
     }
   };
 
@@ -1001,7 +987,12 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
         return;
       }
       if (!isActive) {
-        toast.success("Changes applied. Switch the flow on to use them.");
+        toast.success(INSTAGRAM_APPLIED_NOT_ON_TEXT, {
+          action: {
+            label: "Open DMs",
+            onClick: () => void router.push(INSTAGRAM_TAB_HREFS.dms)
+          }
+        });
       } else if (automationOff) {
         sayAutomationOff("Changes applied.");
       } else {
@@ -1054,14 +1045,6 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     } finally {
       setIsApplying(false);
     }
-  };
-
-  const requestSwitchOn = () => {
-    if (otherActiveFlow) {
-      setSwitchConfirm({ kind: "switch-on" });
-      return;
-    }
-    void switchOn();
   };
 
   // Discard changes, or copy an applied version into the editor.
@@ -1201,7 +1184,7 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
     if (previousOwner) {
       toast.info(
         start === "default"
-          ? `"${node.data.label}" is the main menu now, instead of "${previousOwner.data.label}".`
+          ? `"${node.data.label}" is the start block now, instead of "${previousOwner.data.label}".`
           : `"${node.data.label}" is the ${START_LABELS[start as IgStart].toLowerCase()} block now. "${previousOwner.data.label}" is only reached from other blocks.`
       );
     }
@@ -1376,7 +1359,9 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
       return node && !isMainMenu(node.data);
     });
     if (removable.length < ids.length) {
-      toast.error("Make another block the main menu before deleting this one.");
+      toast.error(
+        "Choose another block as the start block before deleting this one."
+      );
     }
     if (!removable.length) return;
     setDeletion({
@@ -1815,24 +1800,6 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
               <Play className="size-4" />
               Test
             </Button>
-            <Button variant="outline" onClick={() => setVersionsOpen(true)}>
-              <History className="size-4" />
-              History
-            </Button>
-            {hasLiveVersion && !isActive && (
-              <Button
-                variant="outline"
-                disabled={isSwitching || isCurrentView}
-                onClick={requestSwitchOn}
-              >
-                {isSwitching ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Power className="size-4" />
-                )}
-                Switch on
-              </Button>
-            )}
             <Button
               onClick={() => void apply()}
               disabled={
@@ -1877,15 +1844,10 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
                   <Undo2 className="size-4" />
                   Discard changes
                 </DropdownMenuItem>
-                {isActive && (
-                  <DropdownMenuItem
-                    disabled={isSwitching}
-                    onSelect={() => setSwitchOffOpen(true)}
-                  >
-                    <PowerOff className="size-4" />
-                    Switch off
-                  </DropdownMenuItem>
-                )}
+                <DropdownMenuItem onSelect={() => setVersionsOpen(true)}>
+                  <History className="size-4" />
+                  Version history
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -2179,7 +2141,6 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
                 const pending = switchConfirm;
                 setSwitchConfirm(null);
                 if (pending?.kind === "activate") void apply(true);
-                else void switchOn();
               }}
             >
               Use this flow
@@ -2222,28 +2183,6 @@ export function InstagramFlowEditor({ canvasId }: { canvasId: string }) {
               }}
             >
               Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog open={switchOffOpen} onOpenChange={setSwitchOffOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Stop answering{" "}
-              {username ? `@${username}` : "your Instagram messages"}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Nothing replies to DMs until a flow is switched on.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={() => void switchOff()}
-            >
-              Switch off
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

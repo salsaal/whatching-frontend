@@ -251,6 +251,14 @@ export interface InstagramCanvasState {
   updatedBy?: string;
 }
 
+/** GET /instagram/canvases/starters: the two ways to start a flow. */
+export interface InstagramCanvasStarter {
+  id: string;
+  name: string;
+  description: string;
+  state: InstagramCanvasState;
+}
+
 export type InstagramCanvasStatus = "active" | "inactive" | "archived";
 
 export interface InstagramCanvasRecord {
@@ -568,6 +576,7 @@ export interface InstagramOverviewResponse {
 
 export type InstagramActivityStatus =
   | "done"
+  | "waiting"
   | "failed"
   | "skipped"
   | "in_progress";

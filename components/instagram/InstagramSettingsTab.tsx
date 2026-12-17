@@ -1,52 +1,108 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Unlink } from "lucide-react";
+import { AxiosError } from "axios";
+import {
+  AlertTriangle,
+  BookOpen,
+  Headset,
+  ListOrdered,
+  OctagonPause,
+  ShieldCheck,
+  Sparkles,
+  Unlink
+} from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import { listKnowledgeSources } from "@/client-api/functions/bot";
 import {
   getInstagramAutomationSettings,
   updateInstagramAutomationSettings
 } from "@/client-api/functions/instagram";
 import { InstagramCanvasRecord } from "@/client-api/types/instagram.type";
+import { SwitchCard } from "@/components/bot/BotSwitches";
 import {
+  DEFAULT_HANDOFF_MESSAGE,
+  HandoffMessageField
+} from "@/components/bot/HandoffMessageField";
+import {
+  BUILT_IN_OPT_IN_KEYWORDS,
   BUILT_IN_OPT_OUT_KEYWORDS,
-  KeywordsSection
+  KeywordList,
+  normalizeKeyword
 } from "@/components/bot/KeywordsSection";
+import { KnowledgeTestButton } from "@/components/bot/KnowledgeTestDialog";
+import { SimpleCard, SimpleRow } from "@/components/bot/SimpleRows";
+import {
+  SpamProtectionPresets,
+  spamPresetLabel
+} from "@/components/bot/SpamProtectionPresets";
 import { InstagramDmsSwitchCard } from "@/components/instagram/InstagramDmsSwitchCard";
-import { HandoffMessageField } from "@/components/bot/HandoffMessageField";
-import { PausedNote, SettingRow } from "@/components/bot/SettingRow";
-import { SpamProtectionPresets } from "@/components/bot/SpamProtectionPresets";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
-} from "@/components/ui/tooltip";
-import { DISCONNECT_TEXT } from "@/lib/instagram";
+  answeringInstagramFlow,
+  getInstagramAiStatus,
+  knowledgeSummary,
+  STOP_START_TEXT
+} from "@/lib/instagram";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
-const PAUSED_LABEL = "Paused while automation is off";
+const PAUSED_LABEL = "Paused while Instagram DMs are off";
 
-// Instagram's counterpart of Bot → Settings: the DM automation switch, AI
-// replies, spam protection, keywords, and the disconnect danger zone. The
-// switch covers DMs only; comment replies have their own on/off (8 Dec).
+type OpenRow = "handoff" | "menu" | "spam" | null;
+
+// The words that win over menu words: STOP and START always apply on
+// Instagram (there's no list to edit, owner 8 Dec).
+const STOP_WORDS = new Set(BUILT_IN_OPT_OUT_KEYWORDS.map(normalizeKeyword));
+const START_WORDS = new Set(BUILT_IN_OPT_IN_KEYWORDS.map(normalizeKeyword));
+
+function EditButton({
+  open,
+  label = "Edit",
+  onClick
+}: {
+  open: boolean;
+  label?: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant={open ? "default" : "outline"}
+      className="h-8"
+      aria-expanded={open}
+      onClick={onClick}
+    >
+      {open ? "Done" : label}
+    </Button>
+  );
+}
+
+/**
+ * Instagram's Settings, laid out like Bot → Settings: the DMs and AI switch
+ * boxes, then short rows. The DMs switch covers DMs only; comment replies
+ * have their own on/off (8 Dec).
+ */
 export function InstagramSettingsTab({
   username,
   canvases,
-  onOpenMessageFlow,
   onDisconnect
 }: {
   username?: string | null;
   canvases: InstagramCanvasRecord[];
-  onOpenMessageFlow: () => void;
   onDisconnect: () => void;
 }) {
   const orgId = useOrganizationStore((state) => state.activeOrganization?._id);
   const queryClient = useQueryClient();
   const queryKey = ["instagram-automation-settings", orgId];
+  const [openRow, setOpenRow] = useState<OpenRow>(null);
+  const toggle = (row: Exclude<OpenRow, null>) =>
+    setOpenRow((current) => (current === row ? null : row));
 
   const { data, isLoading } = useQuery({
     queryKey,
@@ -54,10 +110,33 @@ export function InstagramSettingsTab({
     enabled: Boolean(orgId)
   });
 
+  // Knowledge is per workspace and lives with the bot (flows:manage). Same
+  // key as the bot's AI page, so they share one request; no access = no row.
+  const { can } = useCurrentMembership();
+  const canSeeKnowledge = can("flows:manage");
+  const sourcesQuery = useQuery({
+    queryKey: ["bot-knowledge-sources", orgId],
+    queryFn: listKnowledgeSources,
+    enabled: Boolean(orgId) && canSeeKnowledge,
+    retry: (count, error) =>
+      (error as AxiosError)?.response?.status !== 403 && count < 2
+  });
+  const isKnowledgeHidden =
+    !canSeeKnowledge ||
+    (sourcesQuery.error as AxiosError | null)?.response?.status === 403;
+  const readyCount = sourcesQuery.data
+    ? (sourcesQuery.data.data?.sources || []).filter(
+        (source) => source.status === "ready" && !source.disabledAt
+      ).length
+    : null;
+
   const { mutate: updateSettings, isPending: isUpdating } = useMutation({
     mutationFn: updateInstagramAutomationSettings,
     meta: { showToast: false },
-    onSuccess: (response) => queryClient.setQueryData(queryKey, response),
+    onSuccess: (response) => {
+      queryClient.setQueryData(queryKey, response);
+      void queryClient.invalidateQueries({ queryKey: ["instagram-overview"] });
+    },
     onError: () => toast.error("Couldn't update that setting. Try again.")
   });
 
@@ -65,159 +144,248 @@ export function InstagramSettingsTab({
 
   if (isLoading || !settings) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-36 rounded-lg" />
-        <Skeleton className="h-10 rounded-full" />
-        <Skeleton className="h-40 rounded-lg" />
-        <Skeleton className="h-64 rounded-lg" />
+      <div className="mx-auto max-w-4xl space-y-4">
+        <Skeleton className="h-24 rounded-lg" />
+        <Skeleton className="h-24 rounded-lg" />
+        <Skeleton className="h-48 rounded-lg" />
       </div>
     );
   }
 
   const isOn = Boolean(settings.isAutomationEnabled);
   const pausedLabel = isOn ? undefined : PAUSED_LABEL;
-  // Instagram runs the one published canvas marked active.
-  const hasLiveFlow = canvases.some(
-    (canvas) =>
-      canvas.status === "active" &&
-      Boolean(canvas.latestPublishedVersionId || canvas.publishedState)
-  );
+  const isAiOn = Boolean(settings.isAiEnabled);
+  const isSpamOn = Boolean(settings.spamProtectionEnabled);
+  const menuWords = (settings.greetingKeywords || []).map(normalizeKeyword);
+  const aiStatus = getInstagramAiStatus({
+    isAiOn,
+    isDmsOn: isOn,
+    hasAnsweringFlow: Boolean(answeringInstagramFlow(canvases)),
+    readyCount: isKnowledgeHidden || sourcesQuery.isLoading ? null : readyCount
+  });
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <InstagramDmsSwitchCard username={username} showFlowPicker={false} />
 
-      <SettingRow
+      <SwitchCard
+        icon={Sparkles}
         title="AI replies"
-        description={
-          <>
-            When a DM doesn&apos;t match anything in your live Instagram flow,
-            AI answers using your knowledge base.{" "}
-            <Link
-              href="/bot/ai#knowledge"
-              className="font-medium text-primary hover:underline"
-            >
-              Manage knowledge base →
-            </Link>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div className="flex items-center gap-3">
-            <Tooltip open={isOn ? false : undefined}>
-              {/* The trigger sets its own data-state, which would clobber the
-                  switch's checked/unchecked styling, so it wraps a span. */}
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <Switch
-                    checked={Boolean(settings.isAiEnabled)}
-                    disabled={isUpdating}
-                    aria-label="AI replies"
-                    className={cn(!isOn && "data-[state=checked]:bg-slate-500")}
-                    onCheckedChange={(checked) =>
-                      updateSettings({ isAiEnabled: checked })
-                    }
-                  />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                Saved, but paused while automation is off.
-              </TooltipContent>
-            </Tooltip>
-            <span className="text-sm font-medium">
-              {settings.isAiEnabled
-                ? "AI replies are on"
-                : "AI replies are off"}
-            </span>
-            {!isOn && <PausedNote label="Paused" />}
-          </div>
-          {!hasLiveFlow && (
-            <p className="flex flex-wrap items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              <AlertTriangle className="size-4 shrink-0" />
-              AI replies only run inside a live Instagram flow.
+        isActive={aiStatus.tone === "ok"}
+        muted={!isOn}
+        line={
+          <p
+            className={cn(
+              "flex flex-wrap items-center gap-x-2 text-sm",
+              aiStatus.tone === "warning"
+                ? "text-amber-800"
+                : "text-muted-foreground"
+            )}
+          >
+            {aiStatus.tone === "warning" && (
+              <AlertTriangle className="size-3.5 shrink-0" />
+            )}
+            <span>{aiStatus.text}</span>
+            {aiStatus.action === "turnOnDms" && (
               <button
                 type="button"
-                className="cursor-pointer font-medium underline"
-                onClick={onOpenMessageFlow}
+                className="cursor-pointer font-medium text-primary hover:underline disabled:cursor-default disabled:opacity-60"
+                disabled={isUpdating}
+                onClick={() => updateSettings({ isAutomationEnabled: true })}
               >
-                Go to Flows
+                {isUpdating ? "Turning on…" : "Turn on Instagram DMs"}
               </button>
-            </p>
-          )}
-        </div>
-      </SettingRow>
+            )}
+            {aiStatus.link && (
+              <Link
+                href={aiStatus.link.href}
+                className="font-medium text-primary hover:underline"
+              >
+                {aiStatus.link.label}
+              </Link>
+            )}
+          </p>
+        }
+        control={
+          <Switch
+            checked={isAiOn}
+            disabled={isUpdating}
+            aria-label="AI replies"
+            title={
+              isOn ? undefined : "Saved, but paused while Instagram DMs are off"
+            }
+            className={cn(
+              "h-7 w-12 [&>span]:size-6",
+              !isOn && "opacity-50 data-[state=checked]:bg-slate-400"
+            )}
+            onCheckedChange={(checked) =>
+              updateSettings({ isAiEnabled: checked })
+            }
+          />
+        }
+      />
 
-      <SettingRow
-        title="Spam protection"
-        description="When one contact sends too many DMs too fast, AI reviews what they sent. If it's clearly spam or abuse, automation stops replying to them for 24 hours. Your team can still reply."
-        pausedLabel={pausedLabel}
-      >
-        <div className="space-y-4">
-          <label className="flex items-center gap-3">
-            <Switch
-              checked={Boolean(settings.spamProtectionEnabled)}
-              disabled={isUpdating}
-              onCheckedChange={(checked) =>
-                updateSettings({ spamProtectionEnabled: checked })
-              }
+      {!isKnowledgeHidden && (
+        <SimpleCard>
+          <SimpleRow
+            icon={BookOpen}
+            title="What the AI knows"
+            summary={
+              readyCount === null ? "Checking…" : knowledgeSummary(readyCount)
+            }
+            summaryTone={readyCount === 0 && isAiOn ? "warning" : undefined}
+            action={
+              <>
+                {Boolean(readyCount) && (
+                  <span className="hidden sm:inline-flex">
+                    <KnowledgeTestButton label="Try a question" />
+                  </span>
+                )}
+                <Button asChild size="sm" variant="outline" className="h-8">
+                  <Link href="/bot/ai#knowledge">
+                    {readyCount ? "Manage" : "Add"}
+                  </Link>
+                </Button>
+              </>
+            }
+          />
+        </SimpleCard>
+      )}
+
+      <SimpleCard>
+        <SimpleRow
+          icon={Headset}
+          title="When a chat goes to your team"
+          summary={
+            <>
+              &ldquo;{settings.handoffMessage || DEFAULT_HANDOFF_MESSAGE}&rdquo;
+            </>
+          }
+          open={openRow === "handoff"}
+          action={
+            <EditButton
+              open={openRow === "handoff"}
+              onClick={() => toggle("handoff")}
             />
-            <span className="text-sm font-medium">
-              {settings.spamProtectionEnabled
-                ? "Spam protection is on"
-                : "Spam protection is off"}
-            </span>
-          </label>
-          {settings.spamProtectionEnabled && (
+          }
+        >
+          <HandoffMessageField
+            platform="Instagram"
+            value={settings.handoffMessage}
+            onSave={(next) => updateSettings({ handoffMessage: next })}
+          />
+        </SimpleRow>
+
+        <SimpleRow
+          icon={ListOrdered}
+          title="Words that open the menu"
+          summary={
+            menuWords.length
+              ? menuWords.join(", ")
+              : "None. No word opens the menu."
+          }
+          summaryTone={menuWords.length ? undefined : "warning"}
+          pausedLabel={pausedLabel}
+          open={openRow === "menu"}
+          action={
+            <EditButton
+              open={openRow === "menu"}
+              onClick={() => toggle("menu")}
+            />
+          }
+        >
+          <KeywordList
+            compact
+            title="Words that open the menu"
+            description=""
+            example="HI, HELLO, MENU"
+            list={{
+              value: settings.greetingKeywords || [],
+              onSave: (next) => updateSettings({ greetingKeywords: next })
+            }}
+            conflictsWith={{
+              words: new Set([...STOP_WORDS, ...START_WORDS]),
+              message: (word) =>
+                `${word} is also a ${STOP_WORDS.has(word) ? "stop" : "restart"} word, so it won't open the menu.`
+            }}
+          />
+          <p className="mt-2 text-xs text-muted-foreground">
+            The whole message has to be the word. Capitals don&apos;t matter.
+          </p>
+        </SimpleRow>
+
+        <SimpleRow
+          icon={ShieldCheck}
+          title="Spam protection"
+          summary={
+            isSpamOn
+              ? `On · ${spamPresetLabel(
+                  settings.spamFloodThreshold,
+                  settings.spamFloodWindowSeconds
+                )}`
+              : "Off"
+          }
+          pausedLabel={pausedLabel}
+          open={isSpamOn && openRow === "spam"}
+          action={
+            <>
+              {isSpamOn && (
+                <EditButton
+                  open={openRow === "spam"}
+                  label="Change"
+                  onClick={() => toggle("spam")}
+                />
+              )}
+              <Switch
+                checked={isSpamOn}
+                disabled={isUpdating}
+                aria-label="Spam protection"
+                onCheckedChange={(checked) =>
+                  updateSettings({ spamProtectionEnabled: checked })
+                }
+              />
+            </>
+          }
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              When someone sends a lot of DMs very fast, AI checks them. If
+              it&apos;s spam, nothing replies to that person for 24 hours. Your
+              team can still reply.
+            </p>
             <SpamProtectionPresets
               threshold={settings.spamFloodThreshold}
               windowSeconds={settings.spamFloodWindowSeconds}
               onSave={(patch) => updateSettings(patch)}
             />
-          )}
-        </div>
-      </SettingRow>
+          </div>
+        </SimpleRow>
 
-      {/* No opt-out list on Instagram (owner, 8 Dec): it has no broadcasts,
-          and the built-in STOP words always apply on the server. */}
-      <SettingRow
-        title="Keywords"
-        description="Words that open your main menu when someone sends exactly that word."
-      >
-        <KeywordsSection
-          greetingPausedLabel={pausedLabel}
-          greeting={{
-            value: settings.greetingKeywords || [],
-            onSave: (next) => updateSettings({ greetingKeywords: next })
-          }}
-          hiddenOptOutWords={BUILT_IN_OPT_OUT_KEYWORDS}
+        <SimpleRow
+          icon={OctagonPause}
+          title="Stop and restart words"
+          summary={STOP_START_TEXT}
         />
-      </SettingRow>
+      </SimpleCard>
 
-      <SettingRow
-        title="Handoff message"
-        description="Sent to the customer the moment a chat is handed to your team (Talk to team buttons, handoff blocks, or when they ask the AI for a person)."
-      >
-        <HandoffMessageField
-          platform="Instagram"
-          value={settings.handoffMessage}
-          onSave={(next) => updateSettings({ handoffMessage: next })}
+      <SimpleCard>
+        <SimpleRow
+          icon={Unlink}
+          title="Disconnect Instagram"
+          summary="Nothing replies on Instagram until you connect again."
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-destructive hover:text-destructive"
+              onClick={onDisconnect}
+            >
+              Disconnect
+            </Button>
+          }
         />
-      </SettingRow>
-
-      <SettingRow
-        title="Connection"
-        description={DISCONNECT_TEXT}
-        className="border border-destructive/20"
-      >
-        <Button
-          variant="outline"
-          className="text-destructive hover:text-destructive"
-          onClick={onDisconnect}
-        >
-          <Unlink className="size-4" />
-          Disconnect Instagram
-        </Button>
-      </SettingRow>
+      </SimpleCard>
     </div>
   );
 }

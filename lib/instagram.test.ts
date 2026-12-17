@@ -291,3 +291,78 @@ describe("Instagram pages and the DM switch", () => {
     );
   });
 });
+
+describe("Instagram AI replies line", () => {
+  it("says why the AI isn't answering, in order", async () => {
+    const { getInstagramAiStatus, knowledgeSummary } = await import(
+      "@/lib/instagram"
+    );
+    const on = {
+      isAiOn: true,
+      isDmsOn: true,
+      hasAnsweringFlow: true,
+      readyCount: 2
+    };
+    expect(getInstagramAiStatus({ ...on, isAiOn: false }).tone).toBe("muted");
+    expect(getInstagramAiStatus({ ...on, isDmsOn: false }).action).toBe(
+      "turnOnDms"
+    );
+    expect(getInstagramAiStatus({ ...on, hasAnsweringFlow: false })).toEqual(
+      expect.objectContaining({
+        text: "On, but no flow is switched on.",
+        link: { href: "/instagram/dms", label: "Go to DMs" }
+      })
+    );
+    expect(getInstagramAiStatus({ ...on, readyCount: 0 }).text).toBe(
+      "Add something for the AI to read first."
+    );
+    expect(getInstagramAiStatus(on).text).toBe(
+      "On. Answers from 2 sources when your flow has no reply."
+    );
+    expect(getInstagramAiStatus({ ...on, readyCount: null }).tone).toBe("ok");
+    expect(knowledgeSummary(1)).toBe("1 source, shared with WhatsApp");
+  });
+});
+
+describe("Instagram pass, batch 2 words", () => {
+  it("labels a reply that will be tried again", async () => {
+    const { ACTIVITY_STATUS_LABELS } = await import("@/lib/instagram");
+    expect(ACTIVITY_STATUS_LABELS.waiting?.label).toBe("Waiting to try again");
+  });
+
+  it("names the plan you're on, with free from Whatching", async () => {
+    const { instagramPlanLine } = await import("@/lib/instagram");
+    const now = Date.parse("2026-12-18T00:00:00.000Z");
+    expect(
+      instagramPlanLine(
+        { planTier: "basic", subscriptionStatus: "active" } as never,
+        now
+      )
+    ).toContain("Basic");
+    expect(
+      instagramPlanLine(
+        {
+          planTier: "basic",
+          subscriptionStatus: "active",
+          freePlan: { tier: "basic", until: "2027-01-31T00:00:00.000Z" }
+        } as never,
+        now
+      )
+    ).toMatch(/^Your Basic plan is free from Whatching until/);
+    expect(instagramPlanLine({ planTier: "none" } as never, now)).toBe(
+      "Choose the Pro plan to reply to comments and DMs."
+    );
+  });
+
+  it("says why the flow answering DMs can't be deleted", async () => {
+    const { instagramDeleteBlockedText, commentRuleOffTitle } = await import(
+      "@/lib/instagram"
+    );
+    expect(instagramDeleteBlockedText("Shop assistant")).toContain(
+      "“Shop assistant” is answering your DMs."
+    );
+    expect(commentRuleOffTitle("Linen Shirt price")).toBe(
+      "Stop replying to comments for “Linen Shirt price”?"
+    );
+  });
+});

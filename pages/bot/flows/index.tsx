@@ -306,7 +306,7 @@ function FlowsPageContent() {
                       )}
                       {!hasPublishedVersion && (
                         <p className="text-xs text-muted-foreground">
-                          Open it and click Activate to start using it
+                          Open it and click Activate to start using it.
                         </p>
                       )}
                       <p className="text-muted-foreground">

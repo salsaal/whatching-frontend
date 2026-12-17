@@ -63,6 +63,7 @@ vi.mock("sonner", () => ({
   }
 }));
 
+const disableRule = vi.fn();
 const api = {
   getInstagramStatus: vi.fn(),
   getInstagramCanvases: vi.fn(),
@@ -91,7 +92,7 @@ vi.mock("@/client-api/functions/instagram", () => ({
   connectInstagramLogin: vi.fn(),
   disconnectInstagram: vi.fn(),
   enableInstagramCommentRule: vi.fn(),
-  disableInstagramCommentRule: vi.fn(),
+  disableInstagramCommentRule: (id: string) => disableRule(id),
   deleteInstagramCommentRule: vi.fn()
 }));
 
@@ -451,5 +452,25 @@ describe("Instagram comment replies", () => {
     expect(
       screen.getByRole("button", { name: "Done" }).hasAttribute("disabled")
     ).toBe(false);
+  });
+
+  it("asks before switching a comment reply off", async () => {
+    disableRule.mockReset();
+    disableRule.mockResolvedValue({ data: {} });
+    show("comments");
+    fireEvent.click(
+      await screen.findByRole("switch", {
+        name: "Switch off Linen Shirt price"
+      })
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByText(
+        "Stop replying to comments for “Linen Shirt price”?"
+      )
+    ).toBeTruthy();
+    expect(disableRule).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Switch off" }));
+    await waitFor(() => expect(disableRule).toHaveBeenCalledWith("r1"));
   });
 });

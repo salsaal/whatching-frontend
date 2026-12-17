@@ -8,7 +8,9 @@ import type {
   InstagramHealth,
   InstagramMedia
 } from "@/client-api/types/instagram.type";
+import { formatDate, getFreePlan, getPlanByTier } from "@/lib/billing";
 import { formatCount, formatWhen } from "@/lib/displayFormat";
+import type { Organization } from "@/stores/organizationStore";
 
 /** "Photo", "Reel", "Video", "Carousel", never Instagram's codes. */
 export const mediaTypeLabel = (
@@ -225,6 +227,96 @@ export const showInstagramStartSteps = (input: {
   hasCommentReply: boolean;
 }) => !(input.hasAnsweringFlow && input.hasCommentReply);
 
+/** The one line under Instagram's "AI replies": answering or why not. */
+export const getInstagramAiStatus = ({
+  isAiOn,
+  isDmsOn,
+  hasAnsweringFlow,
+  readyCount
+}: {
+  isAiOn: boolean;
+  isDmsOn: boolean;
+  hasAnsweringFlow: boolean;
+  /** null when the sources can't be read (no access): don't guess. */
+  readyCount: number | null;
+}): {
+  text: string;
+  tone: "ok" | "muted" | "warning";
+  link?: { href: string; label: string };
+  action?: "turnOnDms";
+} => {
+  if (!isAiOn) {
+    return { text: "Off. People only get your flow's replies.", tone: "muted" };
+  }
+  if (!isDmsOn) {
+    return {
+      text: "Paused while Instagram DMs are off.",
+      tone: "warning",
+      action: "turnOnDms"
+    };
+  }
+  // The AI only answers inside a switched-on flow, as on WhatsApp.
+  if (!hasAnsweringFlow) {
+    return {
+      text: "On, but no flow is switched on.",
+      tone: "warning",
+      link: { href: INSTAGRAM_TAB_HREFS.dms, label: "Go to DMs" }
+    };
+  }
+  if (readyCount === 0) {
+    return { text: "Add something for the AI to read first.", tone: "warning" };
+  }
+  return {
+    text:
+      readyCount === null
+        ? "On. Answers when your flow has no reply."
+        : `On. Answers from ${readyCount} source${readyCount === 1 ? "" : "s"} when your flow has no reply.`,
+    tone: "ok"
+  };
+};
+
+/** "What the AI knows": knowledge is per workspace, shared with WhatsApp. */
+export const knowledgeSummary = (readyCount: number) =>
+  readyCount
+    ? `${readyCount} source${readyCount === 1 ? "" : "s"}, shared with WhatsApp`
+    : "Nothing yet. Add a website, file or text; it's shared with WhatsApp.";
+
+export const STOP_START_TEXT = "STOP and START already work.";
+
+/** Under a flow that has never been applied (the same line as the bot's). */
+export const INSTAGRAM_NOT_APPLIED_TEXT =
+  "Open it and click Activate to start using it.";
+
+/** Why the flow answering DMs can't be deleted. */
+export const instagramDeleteBlockedText = (name: string) =>
+  `“${name}” is answering your DMs. Choose another flow under “Answering now”, or No flow, then delete it.`;
+
+export const commentRuleOffTitle = (name: string) =>
+  `Stop replying to comments for “${name}”?`;
+
+/** After Apply changes on a flow that isn't switched on. */
+export const INSTAGRAM_APPLIED_NOT_ON_TEXT =
+  "Changes applied. Switch this flow on under DMs to use it.";
+
+/** The plan card's line: the plan you're on, in the billing pages' words. */
+export const instagramPlanLine = (
+  organization: Organization | null | undefined,
+  now = Date.now()
+) => {
+  const tier = organization?.planTier || "none";
+  const plan = getPlanByTier(tier);
+  if (!plan || tier === "none") {
+    return "Choose the Pro plan to reply to comments and DMs.";
+  }
+  const free = getFreePlan(organization, now);
+  if (free) {
+    return free.until
+      ? `Your ${plan.name} plan is free from Whatching until ${formatDate(free.until)}. Instagram needs Pro.`
+      : `Your ${plan.name} plan is free from Whatching. Instagram needs Pro.`;
+  }
+  return `You're on the ${plan.name} plan. Instagram needs Pro.`;
+};
+
 export const DISCONNECT_TEXT =
   "Nothing replies on Instagram until you connect again: not your DM flow, AI replies or comment replies. Conversations and contacts are kept.";
 
@@ -299,6 +391,10 @@ export const answerSamePersonOptions = (current: number) =>
         }
       ];
 
+/** What the server answers: thread replies need words; live videos never. */
+export const WHICH_COMMENTS_NOTE =
+  "Answers inside a comment thread only get a reply from comment replies with words. Comments on live videos are skipped, and each person gets one answer per post.";
+
 export const ONE_REPLY_PER_COMMENT_TEXT =
   "Words match whole words, in any case: “price” matches “Price?” but not “priceless”. One automation answers each comment: chosen posts come before all posts, words come before any comment, and longer words win.";
 
@@ -371,7 +467,12 @@ export const ACTIVITY_STATUS_LABELS: Partial<
 > = {
   failed: { label: "Didn't go out", className: "bg-red-50 text-red-800" },
   skipped: { label: "Skipped", className: "bg-muted text-muted-foreground" },
-  in_progress: { label: "Sending", className: "bg-sky-50 text-sky-800" }
+  in_progress: { label: "Sending", className: "bg-sky-50 text-sky-800" },
+  // It will be tried again; "failed" is final.
+  waiting: {
+    label: "Waiting to try again",
+    className: "bg-amber-50 text-amber-800"
+  }
 };
 
 /** A bot message sent by a comment reply (payload.commentReply). */

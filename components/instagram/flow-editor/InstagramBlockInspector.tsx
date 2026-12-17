@@ -1089,7 +1089,7 @@ function NextStepsTab({
 
 const startOptions: Array<{ value: IgStart | "none"; label: string }> = [
   { value: "none", label: "Only from other blocks" },
-  { value: "default", label: "Main menu" },
+  { value: "default", label: "Start block" },
   { value: "first_dm", label: "Welcome message" },
   { value: "keyword", label: "Keyword" },
   { value: "story_reply", label: "Story reply" },
@@ -1227,8 +1227,8 @@ function StartTab({
         </RadioGroup>
         {mainMenu && !readOnly && (
           <p className="text-[11px] text-muted-foreground">
-            Every flow has one main menu. To move it, open another block and
-            pick Main menu there.
+            Every flow has one start block. To change it, open another block and
+            make that the start block.
           </p>
         )}
       </div>
@@ -1491,7 +1491,7 @@ export function InstagramBlockInspector({
                 </div>
                 {mainMenu && (
                   <p className="text-xs text-muted-foreground">
-                    Make another block the main menu to delete this one.
+                    Make another block the start block to delete this one.
                   </p>
                 )}
               </div>

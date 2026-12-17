@@ -147,7 +147,7 @@ export const BLOCK_LABELS: Record<InstagramBlockType, string> = {
 };
 
 export const START_LABELS: Record<IgStart, string> = {
-  default: "Main menu",
+  default: "Start block",
   first_dm: "Welcome",
   keyword: "Keyword",
   story_reply: "Story reply",
@@ -957,8 +957,8 @@ export const describeInstagramEntryPoint = (entry: InstagramFlowEntryPoint) => {
   switch (entry.kind) {
     case "start":
       return entry.greetings.length
-        ? `Main menu: when someone says ${joinWithOr(entry.greetings)}`
-        : "Main menu";
+        ? `Start block: when someone says ${joinWithOr(entry.greetings)}`
+        : "Start block";
     case "welcome":
       return "First message from a new person";
     case "keyword":
@@ -1040,3 +1040,25 @@ export const getEditorFlowStatus = (
       : 0,
     username: live?.account?.username
   });
+
+/** The Starter template card's preview: its first block and its options. */
+export const instagramStarterOutline = (starter: {
+  state: { nodes: InstagramCanvasNode[]; defaultTriggerKey?: string };
+}) => {
+  const nodes = (starter.state?.nodes || []).map((node) => ({
+    ...node,
+    ...(node.data || {})
+  }));
+  const first =
+    nodes.find((node) => node.triggerKey === starter.state.defaultTriggerKey) ||
+    nodes[0];
+  if (!first) return null;
+  const content = (first.content || {}) as {
+    quickReplies?: { title?: string; label?: string }[];
+    buttons?: { title?: string; label?: string }[];
+  };
+  const options = [...(content.quickReplies || []), ...(content.buttons || [])]
+    .map((option) => (option.title || option.label || "").trim())
+    .filter(Boolean);
+  return { first: first.name?.trim() || "First message", options };
+};

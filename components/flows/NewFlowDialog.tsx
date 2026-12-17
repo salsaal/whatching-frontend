@@ -21,9 +21,29 @@ import { cn } from "@/lib/utils";
 
 export const BOT_CANVAS_STARTERS_KEY = ["bot-canvas-starters"];
 
+type Starter = Pick<BotCanvasStarter, "id" | "name" | "description"> & {
+  state: unknown;
+};
+type Outline = { first: string; options: string[] } | null;
+
+/** Where the ways to start come from: the bot's by default, or Instagram's. */
+export type StarterSource<T extends Starter = Starter> = {
+  key: unknown[];
+  list: () => Promise<T[]>;
+  create: (args: { name?: string; starter: T }) => Promise<string>;
+  outline: (starter: T) => Outline;
+};
+
+const BOT_STARTERS: StarterSource<BotCanvasStarter> = {
+  key: BOT_CANVAS_STARTERS_KEY,
+  list: listBotCanvasStarters,
+  create: createBotCanvasFromStarter,
+  outline: starterOutline
+};
+
 // Starter template first, Blank second, whatever order the server sends.
 const ORDER = ["starter", "blank"];
-const orderOf = (starter: BotCanvasStarter) => {
+const orderOf = (starter: Starter) => {
   const index = ORDER.indexOf(starter.id);
   return index === -1 ? ORDER.length : index;
 };
@@ -36,8 +56,11 @@ export function NewFlowDialog({
   open,
   onOpenChange,
   onCreated,
-  takenNames = []
+  takenNames = [],
+  source = BOT_STARTERS as unknown as StarterSource
 }: {
+  /** Instagram passes its own; WhatsApp uses the bot's. */
+  source?: StarterSource;
   open: boolean;
   /** The flows' names now, so the new one gets a name of its own. */
   takenNames?: string[];
@@ -46,14 +69,14 @@ export function NewFlowDialog({
 }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const startersQuery = useQuery({
-    queryKey: BOT_CANVAS_STARTERS_KEY,
-    queryFn: listBotCanvasStarters,
+    queryKey: source.key,
+    queryFn: source.list,
     enabled: open,
     staleTime: 10 * 60 * 1000,
     meta: { showToast: false }
   });
   const create = useMutation({
-    mutationFn: createBotCanvasFromStarter,
+    mutationFn: source.create,
     meta: { showToast: false },
     onSuccess: (canvasId) => onCreated(canvasId)
   });
@@ -61,7 +84,7 @@ export function NewFlowDialog({
   const starters = [...(startersQuery.data || [])].sort(
     (a, b) => orderOf(a) - orderOf(b)
   );
-  const choose = (starter: BotCanvasStarter) => {
+  const choose = (starter: Starter) => {
     setChosenId(starter.id);
     create.mutate({ starter, name: newFlowName(starter.id, takenNames) });
   };
@@ -112,7 +135,7 @@ export function NewFlowDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             {starters.map((starter) => {
               const isBlank = starter.id === "blank";
-              const outline = isBlank ? null : starterOutline(starter);
+              const outline = isBlank ? null : source.outline(starter);
               const isCreating = create.isPending && chosenId === starter.id;
               return (
                 <button

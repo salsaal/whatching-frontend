@@ -300,7 +300,7 @@ describe("describeInstagramEntryPoint", () => {
         kind: "start",
         greetings: ["hi", "hello", "menu", "start"]
       })
-    ).toBe("Main menu: when someone says hi, hello, menu or start");
+    ).toBe("Start block: when someone says hi, hello, menu or start");
     expect(
       describeInstagramEntryPoint({
         kind: "keyword",

@@ -42,6 +42,7 @@ import {
   commentRuleProblem,
   mediaShortLabel,
   ONE_REPLY_PER_COMMENT_TEXT,
+  WHICH_COMMENTS_NOTE,
   overlappingRules,
   PRIVATE_MESSAGE_TIP
 } from "@/lib/instagram";
@@ -460,6 +461,9 @@ export function CommentRuleDialog({
                 )}
                 <p className="text-xs text-muted-foreground">
                   {ONE_REPLY_PER_COMMENT_TEXT}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {WHICH_COMMENTS_NOTE}
                 </p>
                 {overlaps.map((overlap) => (
                   <p

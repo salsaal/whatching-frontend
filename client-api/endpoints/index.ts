@@ -334,6 +334,7 @@ export const INSTAGRAM_ENDPOINTS = {
   MEDIA: `${INSTAGRAM_BASE}/media`,
   MEDIA_SYNC: `${INSTAGRAM_BASE}/media/sync`,
   CANVASES: `${INSTAGRAM_BASE}/canvases`,
+  CANVAS_STARTERS: `${INSTAGRAM_BASE}/canvases/starters`,
   CANVAS_BY_ID: (canvasId: string) => `${INSTAGRAM_BASE}/canvases/${canvasId}`,
   CANVAS_DRAFT_BY_ID: (canvasId: string) =>
     `${INSTAGRAM_BASE}/canvases/${canvasId}/draft`,

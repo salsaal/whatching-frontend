@@ -9,6 +9,7 @@ import {
   InstagramCanvasDraftSaveResponse,
   InstagramCanvasPublishResponse,
   InstagramCanvasRecord,
+  InstagramCanvasStarter,
   InstagramCanvasState,
   InstagramCanvasValidationResponse,
   InstagramCanvasVersionsResponse,
@@ -116,13 +117,42 @@ export const getInstagramCanvases =
   };
 
 export const createInstagramCanvas = async (
-  payload: { name?: string } = {}
+  payload: { name?: string; starter?: "starter" | "blank" } = {}
 ): Promise<{ status: string; data: { canvas: InstagramCanvasRecord } }> => {
   const res = await api.post<{
     status: string;
     data: { canvas: InstagramCanvasRecord };
   }>(INSTAGRAM_ENDPOINTS.CANVASES, payload);
   return res.data;
+};
+
+/** "Starter template" and "Blank" for a new flow, like the bot's. */
+export const listInstagramCanvasStarters = async (): Promise<
+  InstagramCanvasStarter[]
+> => {
+  const res = await api.get<{
+    status: string;
+    data: InstagramCanvasStarter[] | { starters: InstagramCanvasStarter[] };
+  }>(INSTAGRAM_ENDPOINTS.CANVAS_STARTERS);
+  const data = res.data.data;
+  return Array.isArray(data) ? data : data?.starters || [];
+};
+
+/** Creates a flow from a starter; the server builds its blocks. */
+export const createInstagramCanvasFromStarter = async ({
+  name,
+  starter
+}: {
+  name?: string;
+  starter: InstagramCanvasStarter;
+}): Promise<string> => {
+  const created = await createInstagramCanvas({
+    ...(name ? { name } : {}),
+    starter: starter.id === "blank" ? "blank" : "starter"
+  });
+  const canvasId = created.data?.canvas?._id;
+  if (!canvasId) throw new Error("The flow wasn't created. Please try again.");
+  return canvasId;
 };
 
 export const getInstagramCanvas = async (

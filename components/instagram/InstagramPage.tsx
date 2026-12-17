@@ -419,7 +419,6 @@ export function InstagramPage({ tab: activeTab }: { tab: InstagramTab }) {
           <InstagramSettingsTab
             username={instagram?.username}
             canvases={canvasesData?.data.canvases || []}
-            onOpenMessageFlow={() => openTab("dms")}
             onDisconnect={() => setIsDisconnectOpen(true)}
           />
         )}

@@ -234,7 +234,7 @@ Meta instant forms (lead ads): people who fill one become WhatsApp contacts tagg
   - Reconnect needed: "Reconnect Instagram" (the same sign-in) and "Check again" (`/sync`, which also re-subscribes and clears alerts).
   - Three cards with this week's numbers: Comment replies, DM flows and AI replies. A chosen flow with the DMs off says "{flow} is chosen, but Instagram DMs are off."
   - Connect warnings show on Home in an amber list with "Got it" (not toasts), and "Check connection" sits on the connection card.
-  - Recent activity: the server's sentence, what they commented, when, the rule, and Didn't go out / Skipped / Sending. Filters are All, Comments and DMs. "Open chat" goes to the contact's chats (`/conversations?contact=<person.subscriberId>`, backend 647f616), or to `/conversations?search=<username>` when an item has no contact id. "Show more" passes `before=nextBefore`.
+  - Recent activity: the server's sentence, what they commented, when, the rule, and Didn't go out / Skipped / Sending / Waiting to try again (`waiting`: it will be tried again; `failed` is final). Filters are All, Comments and DMs. "Open chat" goes to the contact's chats (`/conversations?contact=<person.subscriberId>`, backend 647f616), or to `/conversations?search=<username>` when an item has no contact id. "Show more" passes `before=nextBefore`.
 - **Other pages:** a health notice linking to Home when the connection isn't working.
 - **Connecting:** Instagram Login with `NEXT_PUBLIC_INSTAGRAM_APP_ID` and three permissions (basic, manage messages, manage comments). `instagram_business_content_publish` was dropped on 8 Dec. The account the person signs in with is the one connected.
 - **Plain messages** (`lib/instagram.ts`):
@@ -242,7 +242,12 @@ Meta instant forms (lead ads): people who fill one become WhatsApp contacts tagg
   - Connect errors show the server's sentence only for 404/409.
   - Warnings are matched by `code`: `instagram_webhook_subscription_failed`, `instagram_missing_permissions`.
   - "Check connection" says when the profile couldn't be read (`profileSyncError`).
-- **Settings:** the Instagram DMs switch box (above). Turning it off stops DM flows, AI replies and spam protection; comment replies keep their own on/off (owner decision, 8 Dec). Disconnect: "Nothing replies on Instagram until you connect again…". Keywords has the menu words only: there's no opt-out list on Instagram (owner, 8 Dec), because it has no broadcasts and the server always applies the built-in STOP / UNSUBSCRIBE / OPT OUT / OPTOUT. Adding one of those as a menu word still shows the "never starts the menu" warning.
+- **Settings** (`InstagramSettingsTab`, laid out like Bot → Settings):
+  - The Instagram DMs switch box (no picker) and an "AI replies" switch box with one status line (`getInstagramAiStatus`): Off / "Paused while Instagram DMs are off." with Turn on Instagram DMs / "On, but no flow is switched on." with Go to DMs (the AI only answers inside a switched-on flow) / "Add something for the AI to read first." / "On. Answers from N sources…".
+  - "What the AI knows": the ready knowledge sources, "shared with WhatsApp" (knowledge is per workspace), Try a question (the bot's test dialog) and Manage/Add (`/bot/ai#knowledge`). Uses `/bot/knowledge-sources`; hidden without `flows:manage` or on a 403.
+  - One card of short rows: When a chat goes to your team (Edit), Words that open the menu (Edit; warns when a word is also STOP/START), Spam protection (On · preset, Change, switch), and "STOP and START already work." (read-only: no opt-out list on Instagram, owner 8 Dec). Rows say "Paused while Instagram DMs are off" while the DMs are off.
+  - Disconnect Instagram as a plain row; the confirm says "Nothing replies on Instagram until you connect again…".
+- **Plan card** (no Instagram on the plan): "Instagram comes with the Pro plan" and the plan you're on, with "free from Whatching until …" for given plans (`instagramPlanLine`, `getFreePlan`).
 - **Inbox:**
   - An Instagram chat past 24 hours says "Instagram only lets you reply within 24 hours of their last message. You can reply again when they message you."
   - A comment reply's private message (`payload.commentReply`) is marked "About their comment", with the rule's name on hover.
@@ -251,9 +256,9 @@ Meta instant forms (lead ads): people who fill one become WhatsApp contacts tagg
 
 ## Instagram Message Flows
 
-The DMs page (`/instagram/dms`): the Instagram DMs switch box, Where to start, then "DM flows" with Add flow: every flow with its status, block count and pending changes, with the one that's switched on listed first. Only one flow is switched on per account. The editor (`/instagram/[canvasId]`) works like the WhatsApp editor: Outline/Add rail, canvas, and a Content / Next steps / Start inspector with a floating preview. It autosaves with `baseRevision`, shows a blocking banner on a 409 conflict, checks the on-screen draft after each save, and lists every issue in the header.
+The DMs page (`/instagram/dms`): the Instagram DMs switch box, Where to start, then "DM flows" with Add flow: every flow (`flowDisplayName`) with its status and block count, the one answering listed first, and "Open it and click Activate to start using it." under a flow never applied (the bot's line too). Add flow opens the bot's `NewFlowDialog` with Instagram's starters (`GET /instagram/canvases/starters`, `POST /instagram/canvases {name, starter}`); the starter's placeholder text can't be applied until replaced (the server's sentence names the block). Deleting the flow answering DMs says why in the dialog instead of deleting. Only one flow is switched on per account. The editor (`/instagram/[canvasId]`) works like the WhatsApp editor: Outline/Add rail, canvas, and a Content / Next steps / Start inspector with a floating preview. It autosaves with `baseRevision`, shows a blocking banner on a 409 conflict, checks the on-screen draft after each save, and lists every issue in the header.
 
-Statuses, first match wins: Paused · Instagram DMs are off (links to DMs), Draft (never applied), Ready · switched off, Active · N pending changes, Answering DMs. The header's main button is Activate (never applied: apply, then switch on), Apply changes, or Up to date.
+Statuses, first match wins: Paused · Instagram DMs are off (links to DMs), Draft (never applied), Ready · switched off, Active · N pending changes, Answering DMs. The header's main button is Activate (never applied: apply, then switch on), Apply changes, or Up to date; Apply changes on a flow that isn't on says "Changes applied. Switch this flow on under DMs to use it." with Open DMs. Switching on and off lives on DMs only; Version history is in the ⋯ menu, as on WhatsApp. The editor says "start block" (never "main menu"), and leaving after a failed save asks "Your last edits to the flow couldn't be saved. Leave anyway?"
 
 Starts (one per block):
 
@@ -275,15 +280,16 @@ Preview is intentionally not shown for control blocks such as the follower check
 
 ## Instagram Comment Replies
 
-- The Comments tab lists the backend's `comment-rules`. Each shows:
+- The Comments page lists the backend's `comment-rules` under a plain header row (like DM flows). Each card, like a flow card, shows:
+  - the name, its switch, this week's line and a Replying / Off pill
   - its sentence and words
-  - its own on/off (only that switch waits while it saves)
+  - switching off asks "Stop replying to comments for “X”?"; a refused on/off or delete shows the server's reason in a dialog
   - this week's numbers from `stats` ("124 replies this week · 2 didn't go out · last reply 6 min ago")
-  - Edit and Delete (the backend archives it)
+  - Edit and a delete icon (the backend archives it)
 - **The form** (`CommentRuleDialog`), with a live preview of the comment, the reply under it and the private message:
   1. Name.
   2. Which posts? All my posts, or only the posts I choose (thumbnails, Choose/Change posts).
-  3. Which comments? Any comment, or comments with these words. With two or more words: any one of them, or all of them. It says that words match whole words in any case, and which automation answers when two match. It warns when another switched-on automation shares a word on the same posts (`overlappingRules`).
+  3. Which comments? Any comment, or comments with these words. With two or more words: any one of them, or all of them. It says that words match whole words in any case, and which automation answers when two match. It warns when another switched-on automation shares a word on the same posts (`overlappingRules`). One line says thread answers only reach comment replies with words, live video comments are skipped, and each person gets one answer per post.
   4. Reply under the comment: on/off, the text, and up to two more versions (`publicReplyAlternatives`; empty ones aren't sent).
   5. Send a private message: on/off, the text (1000 characters), and a tip to end with a question so the DM assistant can carry on, with "Set it up in DMs" (the live flow's editor).
   6. Answer the same person: every time / once a day / only once (`cooldownSeconds` 0 / 86400 / 315360000). An older rule's own wait shows as "At most once every …".
