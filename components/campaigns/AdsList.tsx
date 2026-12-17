@@ -191,10 +191,12 @@ function RowMenu({
   onUseMetaName
 }: {
   ad: CampaignSource;
-  onRename: () => void;
-  onResults: () => void;
-  onUseMetaName: () => void;
+  /** Missing when this person can't do it (the menu leaves it out). */
+  onRename?: () => void;
+  onResults?: () => void;
+  onUseMetaName?: () => void;
 }) {
+  if (!onRename && !onResults) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -208,9 +210,13 @@ function RowMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={onResults}>See results</DropdownMenuItem>
-        <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
-        {canUseMetaName(ad) && (
+        {onResults && (
+          <DropdownMenuItem onSelect={onResults}>See results</DropdownMenuItem>
+        )}
+        {onRename && (
+          <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
+        )}
+        {onUseMetaName && canUseMetaName(ad) && (
           <DropdownMenuItem onSelect={onUseMetaName}>
             Use Meta&apos;s name
           </DropdownMenuItem>
@@ -291,9 +297,10 @@ export function AdsList({
   flows: BotCanvasTrigger[];
   allAds: AdReplySetting | null | undefined;
   onReply: (ad: CampaignSource) => void;
-  onRename: (ad: CampaignSource) => void;
-  onResults: (ad: CampaignSource) => void;
-  onUseMetaName: (ad: CampaignSource) => void;
+  /** Left out for people who can't (agents: results are owner/admin). */
+  onRename?: (ad: CampaignSource) => void;
+  onResults?: (ad: CampaignSource) => void;
+  onUseMetaName?: (ad: CampaignSource) => void;
   /** Lead forms are on: a "Form leads" number once an ad has brought one. */
   showFormLeads?: boolean;
 }) {
@@ -306,9 +313,9 @@ export function AdsList({
   const hasAnyAds = filter !== "all" || ads.length > 0;
   const rowProps = (ad: CampaignSource) => ({
     onReply: () => onReply(ad),
-    onRename: () => onRename(ad),
-    onResults: () => onResults(ad),
-    onUseMetaName: () => onUseMetaName(ad)
+    onRename: onRename && (() => onRename(ad)),
+    onResults: onResults && (() => onResults(ad)),
+    onUseMetaName: onUseMetaName && (() => onUseMetaName(ad))
   });
 
   return (

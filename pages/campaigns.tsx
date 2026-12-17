@@ -49,6 +49,7 @@ function AdsPageContent() {
   const metaConfig = activeOrganization?.metaConfig;
   // Ad replies are bot work (flows:manage) and need a WhatsApp account.
   const canManageReplies = can("flows:manage");
+  const canRenameAds = can("contacts:manage");
   const showAdReply =
     canManageReplies &&
     Boolean(metaConfig?.wabaId || metaConfig?.phoneNumberId);
@@ -244,9 +245,13 @@ function AdsPageContent() {
               flows={flows}
               allAds={botSettings?.adReply}
               onReply={setReplyAd}
-              onRename={setRenameAd}
-              onResults={setResultsAd}
-              onUseMetaName={(ad) => restoreMetaName(ad)}
+              // The server allows results to owners and admins, and
+              // renaming to people who can manage contacts.
+              onRename={canRenameAds ? setRenameAd : undefined}
+              onResults={isOwnerOrAdmin ? setResultsAd : undefined}
+              onUseMetaName={
+                canRenameAds ? (ad) => restoreMetaName(ad) : undefined
+              }
               showFormLeads={showLeadForms}
             />
           </>
