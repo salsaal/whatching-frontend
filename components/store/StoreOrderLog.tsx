@@ -132,9 +132,10 @@ export function StoreOrderLog({
           No orders yet. New orders from your store show up here.
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead>
+        <div className="md:overflow-x-auto">
+          {/* Phones: each order is a stacked card; wider: a table. */}
+          <table className="block w-full text-sm md:table md:min-w-[760px]">
+            <thead className="hidden md:table-header-group">
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Order</th>
                 <th className="px-4 py-2 font-medium">Customer</th>
@@ -144,10 +145,13 @@ export function StoreOrderLog({
                 <th className="px-4 py-2 font-medium">Messages</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block md:table-row-group">
               {orders.map((order) => (
-                <tr key={order.id} className="border-b align-top last:border-0">
-                  <td className="px-4 py-3">
+                <tr
+                  key={order.id}
+                  className="grid grid-cols-2 gap-x-4 gap-y-2 border-b px-4 py-3 align-top last:border-0 md:table-row md:p-0"
+                >
+                  <td className="md:px-4 md:py-3">
                     <p className="font-medium">
                       {formatOrderNumber(order.orderNumber)}
                     </p>
@@ -155,7 +159,7 @@ export function StoreOrderLog({
                       {statusName(order.status)}
                     </p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="md:px-4 md:py-3">
                     {api.opensChats ? (
                       <StoreContactLink
                         name={order.customerName || "Customer"}
@@ -165,20 +169,32 @@ export function StoreOrderLog({
                       <span>{order.customerName || "Customer"}</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                  <td className="whitespace-nowrap tabular-nums md:px-4 md:py-3">
+                    <span className="block text-xs text-muted-foreground md:hidden">
+                      Total
+                    </span>
                     {formatOrderTotal(order.total, order.currency)}
                   </td>
-                  <td className="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground">
+                  <td className="text-xs whitespace-nowrap text-muted-foreground md:px-4 md:py-3">
+                    <span className="block text-xs text-muted-foreground md:hidden">
+                      Placed
+                    </span>
                     {formatWhen(order.placedAt)}
                   </td>
-                  <td className="px-4 py-3 text-xs">
+                  <td className="text-xs md:px-4 md:py-3">
+                    <span className="block text-xs text-muted-foreground md:hidden">
+                      Cash on delivery
+                    </span>
                     {order.cod?.state ? (
                       <span>{COD_STATE_LABELS[order.cod.state]}</span>
                     ) : (
                       <span className="text-muted-foreground">-</span>
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="col-span-2 md:px-4 md:py-3">
+                    <span className="block text-xs text-muted-foreground md:hidden">
+                      Messages
+                    </span>
                     <OrderMessages
                       order={order}
                       customRules={customRules}

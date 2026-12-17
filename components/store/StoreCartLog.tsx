@@ -129,12 +129,13 @@ export function StoreCartsTable({
   }
   return (
     <div className="overflow-hidden rounded-lg border">
-      <div className="relative overflow-x-auto">
+      <div className="relative md:overflow-x-auto">
         {isFetching && (
           <Loader2 className="absolute top-2.5 right-3 size-4 animate-spin text-muted-foreground" />
         )}
-        <table className="w-full min-w-[760px] text-sm">
-          <thead>
+        {/* Phones: each cart is a stacked card; wider: a table. */}
+        <table className="block w-full text-sm md:table md:min-w-[760px]">
+          <thead className="hidden md:table-header-group">
             <tr className="bg-muted/40 text-left text-xs text-muted-foreground">
               <th className="px-4 py-2.5 font-medium">Shopper</th>
               <th className="px-4 py-2.5 font-medium">Cart</th>
@@ -142,12 +143,15 @@ export function StoreCartsTable({
               <th className="px-4 py-2.5 font-medium">Reminders</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block md:table-row-group">
             {carts.map((cart) => {
               const status = storeCartStatusPresentation(cart);
               return (
-                <tr key={cart.id} className="border-t align-top">
-                  <td className="px-4 py-3">
+                <tr
+                  key={cart.id}
+                  className="block space-y-2 border-t px-4 py-3 align-top first:border-t-0 md:table-row md:space-y-0 md:p-0 md:first:border-t"
+                >
+                  <td className="block md:table-cell md:px-4 md:py-3">
                     <StoreContactLink
                       name={cart.customerName || "Shopper"}
                       subscriberId={cart.subscriberId}
@@ -157,7 +161,7 @@ export function StoreCartsTable({
                       {formatRelative(cart.lastActivityAt)}
                     </p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="block md:table-cell md:px-4 md:py-3">
                     <p className="max-w-xs">{cart.items || "-"}</p>
                     {cart.total && (
                       <p className="text-xs text-muted-foreground tabular-nums">
@@ -168,7 +172,7 @@ export function StoreCartsTable({
                       </p>
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="block md:table-cell md:px-4 md:py-3">
                     <span
                       className={cn(
                         "inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium",
@@ -188,7 +192,7 @@ export function StoreCartsTable({
                       </p>
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="block md:table-cell md:px-4 md:py-3">
                     <CartReminders cart={cart} />
                   </td>
                 </tr>
