@@ -1,4 +1,5 @@
 import { Clock3, Pencil, UserRound, X } from "lucide-react";
+import { useLiveReplyWindow } from "@/hooks/useLiveReplyWindow";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
@@ -124,7 +125,8 @@ export function ConversationDetails({
       );
     }
   });
-  const windowChip = replyWindowChip(conversation.replyWindow);
+  const liveWindow = useLiveReplyWindow(conversation.replyWindow);
+  const windowChip = replyWindowChip(liveWindow);
   const handoffAt = conversation.takeoverState?.handoffRequestedAt;
   const isWaiting =
     conversation.status === "pending" ||

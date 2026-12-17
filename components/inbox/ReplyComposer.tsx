@@ -226,6 +226,9 @@ export function ReplyComposer({
         error.response?.data?.message ||
           "Reply could not be sent. Check your connection and try again."
       );
+      // A 409 means the chat changed (the window closed, someone else
+      // took it): reload it so the screen shows why.
+      if (error.response?.status === 409) void onSent();
     }
   });
 

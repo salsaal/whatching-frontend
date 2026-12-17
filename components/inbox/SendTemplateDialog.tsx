@@ -1,4 +1,5 @@
 import { Loader2, Search, Send, X, FileText } from "lucide-react";
+import { useLiveReplyWindow } from "@/hooks/useLiveReplyWindow";
 import {
   Ref,
   useEffect,
@@ -165,7 +166,7 @@ export function SendTemplateDialog({
 
   const conversationSenderPhoneNumberId =
     contextConversation?.whatsappSender?.phoneNumberId;
-  const replyWindow = contextConversation?.replyWindow;
+  const replyWindow = useLiveReplyWindow(contextConversation?.replyWindow);
 
   const { data: templatesData, isLoading: isTemplatesLoading } = useQuery({
     // Same org-scoped key as the Templates page, refetched on open so a

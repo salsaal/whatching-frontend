@@ -33,6 +33,7 @@ import {
 } from "@tanstack/react-query";
 import { Socket } from "socket.io-client";
 import Link from "next/link";
+import { useLiveReplyWindow } from "@/hooks/useLiveReplyWindow";
 import { useRouter } from "next/router";
 import { toast } from "sonner";
 
@@ -1192,7 +1193,8 @@ function ConversationsPageContent() {
       "whatsapp_business_app"
       ? botPausedUntil(contextConversation)
       : null;
-  const replyWindow = contextConversation?.replyWindow;
+  // Closes on screen when expiresAt passes, not only on the next reload.
+  const replyWindow = useLiveReplyWindow(contextConversation?.replyWindow);
   const isReplyWindowClosed = Boolean(replyWindow && !replyWindow.isOpen);
   const canReply = Boolean(
     hasReplyAccess && replyWindow?.isOpen && selectedId && !isPaused
