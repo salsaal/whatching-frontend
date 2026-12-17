@@ -346,6 +346,20 @@ export const importResultMessage = ({
   return `Imported ${parts.join(", ")}.`;
 };
 
+/** A big import that stopped part way: what's saved and what to do. */
+export const importStoppedText = (
+  done: number,
+  total: number,
+  reason: string
+) => {
+  const why = reason.trim();
+  return [
+    `The import stopped after ${formatCount(done)} of ${formatCount(total)} rows. Those are saved.`,
+    /[.!?]$/.test(why) ? why : `${why}.`,
+    "Import the same file again to add the rest. Saved contacts won't be added twice."
+  ].join(" ");
+};
+
 export const IMPORT_SKIP_REASON_TEXT: Record<string, string> = {
   invalid_phone_number: "Not a phone number WhatsApp can use",
   duplicate_in_batch: "In the file more than once",

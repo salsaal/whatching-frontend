@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Download,
@@ -35,6 +36,7 @@ import {
   importResultMessage,
   ImportTotals,
   readImportRows,
+  importStoppedText,
   skippedByReason
 } from "@/lib/contacts";
 import { importContactLimitNote } from "@/lib/contactLimit";
@@ -67,18 +69,24 @@ const runBatches = async (
   const replies: ImportSubscribersResponse[] = [];
   let done = 0;
   for (const batch of importBatches(rows)) {
-    replies.push(
-      await importSubscribers({
-        dryRun,
-        subscribers: batch,
-        countryIso,
-        ...(consentConfirmed === undefined ? {} : { consentConfirmed })
-      })
-    );
+    try {
+      replies.push(
+        await importSubscribers({
+          dryRun,
+          subscribers: batch,
+          countryIso,
+          ...(consentConfirmed === undefined ? {} : { consentConfirmed })
+        })
+      );
+    } catch (error) {
+      // Earlier batches are already saved: say so instead of "nothing".
+      if (dryRun || !replies.length) throw error;
+      return { ...combineImportResults(replies), stoppedAfter: done, error };
+    }
     done += batch.length;
     onProgress?.(done);
   }
-  return combineImportResults(replies);
+  return { ...combineImportResults(replies), stoppedAfter: null, error: null };
 };
 
 function StepDots({ step }: { step: Step }) {
@@ -139,6 +147,8 @@ export default function ImportSubscribersModal({
   const [checkError, setCheckError] = useState("");
   const [isChecking, setIsChecking] = useState(false);
   const [result, setResult] = useState<ImportTotals | null>(null);
+  // Set when a big import stopped part way (the first part is saved).
+  const [stoppedNote, setStoppedNote] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [progress, setProgress] = useState(0);
   // Safe sending: unticked, new contacts can chat but get no broadcasts.
@@ -155,6 +165,7 @@ export default function ImportSubscribersModal({
     setCheckError("");
     setIsChecking(false);
     setResult(null);
+    setStoppedNote("");
     setIsImporting(false);
     setProgress(0);
     setConsentConfirmed(false);
@@ -222,11 +233,24 @@ export default function ImportSubscribersModal({
         setProgress,
         consentConfirmed
       );
+      const { stoppedAfter, error, ...counts } = sent;
       // Rows without a number never went to the server; count them too.
-      const totals = { ...sent, skipped: sent.skipped + withoutNumber };
+      const totals = {
+        ...counts,
+        skipped: counts.skipped + (stoppedAfter === null ? withoutNumber : 0)
+      };
       setResult(totals);
+      setStoppedNote(
+        stoppedAfter === null
+          ? ""
+          : importStoppedText(
+              stoppedAfter,
+              rows.length,
+              messageOf(error, "Something went wrong.")
+            )
+      );
       setStep("done");
-      toast.success(importResultMessage(totals));
+      if (stoppedAfter === null) toast.success(importResultMessage(totals));
       onImported?.(totals);
     } catch (error) {
       toast.error(messageOf(error, "The contacts couldn't be imported."));
@@ -454,8 +478,15 @@ export default function ImportSubscribersModal({
 
         {step === "done" && result && (
           <div className="space-y-3 text-center">
-            <CheckCircle2 className="mx-auto size-10 text-primary" />
+            {stoppedNote ? (
+              <AlertTriangle className="mx-auto size-10 text-amber-600" />
+            ) : (
+              <CheckCircle2 className="mx-auto size-10 text-primary" />
+            )}
             <p className="font-medium">{importResultMessage(result)}</p>
+            {stoppedNote && (
+              <p className="text-sm text-amber-700">{stoppedNote}</p>
+            )}
             {resultSkipped.length > 0 && (
               <ul className="space-y-1 text-sm text-muted-foreground">
                 {resultSkipped.map((item) => (

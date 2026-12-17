@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Subscriber } from "@/client-api/types/subscribers.type";
 import type { Tag } from "@/client-api/types/tags.type";
 import {
+  importStoppedText,
   bulkFilterFrom,
   combineImportResults,
   broadcastStatusOf,
@@ -248,5 +249,13 @@ describe("reading an import file", () => {
         count: 1
       }
     ]);
+  });
+});
+
+describe("a big import that stopped part way", () => {
+  it("says what was saved, why it stopped and what to do", () => {
+    expect(importStoppedText(1000, 2500, "Contact limit reached")).toBe(
+      "The import stopped after 1,000 of 2,500 rows. Those are saved. Contact limit reached. Import the same file again to add the rest. Saved contacts won't be added twice."
+    );
   });
 });
