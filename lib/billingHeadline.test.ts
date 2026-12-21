@@ -1,10 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { describeUpgradePrice } from "@/lib/planChangePreview";
 import { getBillingHeadline } from "@/lib/planStatus";
 import type { Organization } from "@/stores/organizationStore";
 
 const NOW = new Date("2026-12-14T10:00:00Z").getTime();
+
+// Some helpers read the clock themselves (getPlanStatus as the default plan),
+// so pin it too, or these fixtures go stale once their dates pass.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const org = (extra: Partial<Organization>) =>
   ({
