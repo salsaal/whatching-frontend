@@ -262,6 +262,8 @@ export interface StoreOrder {
   id: string;
   orderNumber: string;
   status: string;
+  /** The store's own name for the status ("Partly shipped" on Shopify). */
+  statusLabel?: string | null;
   isCod: boolean;
   total?: string;
   currency?: string;

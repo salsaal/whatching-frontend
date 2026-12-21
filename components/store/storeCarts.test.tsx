@@ -519,7 +519,7 @@ describe("Cart reminders on the Store page", () => {
     savedWith(current);
     renderStore(current, CARTS_TAB);
     expect(screen.getByText(/get up to 3 WhatsApp reminders/)).toBeTruthy();
-    expect(screen.getByText(/charges its marketing rate/)).toBeTruthy();
+    expect(screen.getByText(/charges its\s+own marketing rate/)).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole("switch", { name: "Send cart reminders" })

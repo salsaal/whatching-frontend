@@ -392,7 +392,7 @@ describe("Store screens", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        /a small fee for each order message and cart reminder delivered; it.s billed to your WhatsApp account/
+        /Meta, which runs WhatsApp, charges its own small fee for each order message and cart reminder delivered. Meta bills it to your WhatsApp Business account; Whatching doesn.t charge or collect it./
       )
     ).toBeTruthy();
   });

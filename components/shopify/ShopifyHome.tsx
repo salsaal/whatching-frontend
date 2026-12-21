@@ -44,6 +44,8 @@ import {
 } from "@/lib/shopifyBilling";
 import { badgeToneClass } from "@/lib/statusPresentation";
 import {
+  ORDER_MESSAGE_FEE_TEXT,
+  SHOPIFY_BILLS_WHATCHING_TEXT,
   storeErrorMessage,
   storeStatusPresentation,
   storeTemplatesState
@@ -196,7 +198,7 @@ export function ShopifyHome({
   connection: StoreConnection;
   shop: ShopifyShopInfo;
   /** The Shopify subscription, once loaded: unlinking cancels it. */
-  billing?: Pick<ShopifyBilling, "current"> | null;
+  billing?: Pick<ShopifyBilling, "current" | "billedBy"> | null;
   /** The Billing tab, where a plan is chosen. */
   onOpenBilling: () => void;
   /** The Orders tab, to see what happened to a test order. */
@@ -331,9 +333,9 @@ export function ShopifyHome({
           <StoreCheckNote result={checkResult} className="border-t px-5 py-3" />
         )}
         <p className="border-t px-5 py-3 text-xs text-muted-foreground">
-          WhatsApp charges a small fee for each order message delivered;
-          it&apos;s billed to your WhatsApp account. Whatching doesn&apos;t add
-          a charge.
+          {ORDER_MESSAGE_FEE_TEXT}
+          {billing?.billedBy === "shopify" &&
+            ` ${SHOPIFY_BILLS_WHATCHING_TEXT}`}
         </p>
       </section>
 

@@ -22,6 +22,7 @@ import {
   formatOrderNumber,
   formatOrderTotal,
   humanizeStatus,
+  orderStatusText,
   storeErrorMessage,
   storeMessageStatusPresentation,
   storeMessageTitle
@@ -156,7 +157,7 @@ export function StoreOrderLog({
                       {formatOrderNumber(order.orderNumber)}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {statusName(order.status)}
+                      {orderStatusText(order, statusName)}
                     </p>
                   </td>
                   <td className="md:px-4 md:py-3">

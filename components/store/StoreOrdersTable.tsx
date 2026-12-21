@@ -23,6 +23,7 @@ import {
   formatOrderNumber,
   formatOrderTotal,
   humanizeStatus,
+  orderStatusText,
   storeErrorMessage,
   storeMessageStatusPresentation
 } from "@/lib/store";
@@ -205,7 +206,10 @@ export function StoreOrdersTable({
                       {formatOrderNumber(order.orderNumber)}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {[statusName(order.status), formatWhen(order.placedAt)]
+                      {[
+                        orderStatusText(order, statusName),
+                        formatWhen(order.placedAt)
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>

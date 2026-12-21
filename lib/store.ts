@@ -265,3 +265,23 @@ export const isNotFoundError = (error: unknown) =>
 export const storeErrorMessage = (error: unknown, fallback: string) =>
   (error as AxiosError<{ message?: string }> | null)?.response?.data?.message ||
   fallback;
+
+/**
+ * An order's status as the store names it: the server's label ("Partly
+ * shipped", "Shipped" on Shopify), else the status list's name, else the slug.
+ */
+export const orderStatusText = (
+  order: { status: string; statusLabel?: string | null },
+  statusName: (slug: string) => string = humanizeStatus
+) => order.statusLabel?.trim() || statusName(order.status);
+
+/** Meta's fee for the messages: never Whatching's (Shopify App Store 1.2.1). */
+export const ORDER_MESSAGE_FEE_TEXT =
+  "Meta, which runs WhatsApp, charges its own small fee for each order message delivered. Meta bills it to your WhatsApp Business account; Whatching doesn't charge or collect it.";
+
+export const ORDER_AND_CART_FEE_TEXT =
+  "Meta, which runs WhatsApp, charges its own small fee for each order message and cart reminder delivered. Meta bills it to your WhatsApp Business account; Whatching doesn't charge or collect it.";
+
+/** Only for workspaces Shopify bills (the app inside Shopify admin). */
+export const SHOPIFY_BILLS_WHATCHING_TEXT =
+  "Everything Whatching charges is billed through Shopify.";

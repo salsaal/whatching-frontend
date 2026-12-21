@@ -30,6 +30,7 @@ import {
   storeSetupSteps
 } from "@/lib/storePage";
 import { formatPhoneNumber } from "@/lib/inbox";
+import { ORDER_AND_CART_FEE_TEXT, ORDER_MESSAGE_FEE_TEXT } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export const numberLabel = (number: WhatsAppPhoneNumber) =>
@@ -299,8 +300,8 @@ export function StoreOverviewTab({
         <p className="flex gap-2 px-1 text-xs leading-relaxed text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" />
           {connection.platform !== "shopify"
-            ? "WhatsApp charges a small fee for each order message and cart reminder delivered; it's billed to your WhatsApp account. Whatching doesn't add a charge."
-            : "WhatsApp charges a small fee for each order message delivered; it's billed to your WhatsApp account. Whatching doesn't add a charge."}
+            ? ORDER_AND_CART_FEE_TEXT
+            : ORDER_MESSAGE_FEE_TEXT}
         </p>
       </aside>
 

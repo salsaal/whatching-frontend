@@ -619,8 +619,9 @@ export function StoreCartRemindersTab({
         Shoppers who type their phone number at checkout and leave without
         ordering get up to 3 WhatsApp reminders, each with a button that brings
         back their cart. Reminders stop when they order, reply, or opt out. Cart
-        reminders are marketing messages: WhatsApp charges its marketing rate
-        for each one delivered, billed to your WhatsApp account.
+        reminders are marketing messages: Meta, which runs WhatsApp, charges its
+        own marketing rate for each one delivered. Meta bills it to your
+        WhatsApp Business account; Whatching doesn&apos;t charge or collect it.
       </p>
       <p className="text-sm text-muted-foreground">{CART_RULES_TEXT}</p>
 

@@ -11,6 +11,7 @@ import {
   formatOrderNumber,
   formatOrderTotal,
   humanizeStatus,
+  orderStatusText,
   parseTemplateChoiceKey,
   storeMessageCopy,
   storeMessageStatusPresentation,
@@ -219,5 +220,28 @@ describe("store formatting", () => {
     expect(formatOrderNumber("1201")).toBe("#1201");
     expect(formatOrderNumber("#1201")).toBe("#1201");
     expect(displayStoreUrl("https://mystore.com/")).toBe("mystore.com");
+  });
+});
+
+describe("an order's status as the store names it", () => {
+  it("uses Shopify's label over the raw status", () => {
+    expect(
+      orderStatusText({ status: "completed", statusLabel: "Shipped" })
+    ).toBe("Shipped");
+    expect(
+      orderStatusText({
+        status: "partially_shipped",
+        statusLabel: "Partly shipped"
+      })
+    ).toBe("Partly shipped");
+  });
+
+  it("falls back to the status list's name, then the slug", () => {
+    expect(
+      orderStatusText({ status: "wc-packed" }, () => "Packed for delivery")
+    ).toBe("Packed for delivery");
+    expect(orderStatusText({ status: "wc-packed", statusLabel: "" })).toBe(
+      "Packed"
+    );
   });
 });
