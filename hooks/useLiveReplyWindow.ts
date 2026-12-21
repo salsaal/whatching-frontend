@@ -13,6 +13,9 @@ export function useLiveReplyWindow<T extends ReplyWindow | undefined | null>(
   const [now, setNow] = useState(() => Date.now());
   const expiresAt = window?.isOpen ? window.expiresAt : null;
 
+  // Runs only when the window's end changes: once to catch up (a new chat),
+  // then the timer re-renders once when the window closes. `now` must not be
+  // a dependency, or setting it here would re-run this forever.
   useEffect(() => {
     setNow(Date.now());
     const wait = msUntilWindowCloses(
@@ -24,7 +27,7 @@ export function useLiveReplyWindow<T extends ReplyWindow | undefined | null>(
       Math.min(wait + 250, MAX_TIMER_MS)
     );
     return () => clearTimeout(timer);
-  }, [expiresAt, now]);
+  }, [expiresAt]);
 
   return liveReplyWindow(window, now);
 }
