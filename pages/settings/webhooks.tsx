@@ -11,7 +11,7 @@ import {
   Webhook as WebhookIcon
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -69,12 +69,15 @@ import { useCurrentMembership } from "@/hooks/useCurrentMembership";
 import AppLayout from "@/layouts/AppLayout";
 import {
   DELIVERY_STATUS,
+  isConnectedAppWebhook,
   MAX_WEBHOOKS,
+  settingsWebhookCount,
   WebhookTone,
   deliveryAnswerText,
   eventDescription,
   testResultText,
   triesText,
+  webhookAddedByText,
   webhookEventsText,
   webhookStatusLine,
   webhookUrlProblem
@@ -121,7 +124,11 @@ function WebhooksContent() {
   const allowed = hooksQuery.data?.data?.allowed;
   const webhooks = hooksQuery.data?.data?.webhooks || [];
   const events = hooksQuery.data?.data?.events || [];
-  const canAdd = Boolean(allowed) && webhooks.length < MAX_WEBHOOKS;
+  // Connected apps (Zapier, Make…) have their own limit on the server.
+  const ownCount = settingsWebhookCount(webhooks);
+  const canAdd = Boolean(allowed) && ownCount < MAX_WEBHOOKS;
+  const ownHooks = webhooks.filter((hook) => !isConnectedAppWebhook(hook));
+  const appHooks = webhooks.filter(isConnectedAppWebhook);
 
   const [form, setForm] = useState<FormState | null>(null);
   const [showFormProblem, setShowFormProblem] = useState(false);
@@ -339,27 +346,38 @@ function WebhooksContent() {
             <section className="overflow-hidden rounded-lg bg-white shadow-xs">
               {webhooks.length ? (
                 <ul className="divide-y">
-                  {webhooks.map((hook) => (
-                    <WebhookRow
-                      key={hook.id}
-                      hook={hook}
-                      events={events}
-                      allowed={Boolean(allowed)}
-                      testing={testingId === hook.id}
-                      switching={switchingId === hook.id}
-                      testResult={testResults[hook.id]}
-                      onSwitch={(on) =>
-                        setStatus({
-                          id: hook.id,
-                          status: on ? "active" : "paused"
-                        })
-                      }
-                      onTest={() => sendTest(hook.id)}
-                      onDeliveries={() => setViewing(hook)}
-                      onEdit={() => openEdit(hook)}
-                      onRotate={() => setRotating(hook)}
-                      onDelete={() => setDeleting(hook)}
-                    />
+                  {[...ownHooks, ...appHooks].map((hook, index) => (
+                    <Fragment key={hook.id}>
+                      {appHooks.length > 0 && index === ownHooks.length && (
+                        <li className="bg-muted/30 px-4 py-2.5">
+                          <p className="text-sm font-medium">Connected apps</p>
+                          <p className="text-xs text-muted-foreground">
+                            Apps like Zapier add these for you. Delete one here
+                            and that app stops getting events.
+                          </p>
+                        </li>
+                      )}
+                      <WebhookRow
+                        key={hook.id}
+                        hook={hook}
+                        events={events}
+                        allowed={Boolean(allowed)}
+                        testing={testingId === hook.id}
+                        switching={switchingId === hook.id}
+                        testResult={testResults[hook.id]}
+                        onSwitch={(on) =>
+                          setStatus({
+                            id: hook.id,
+                            status: on ? "active" : "paused"
+                          })
+                        }
+                        onTest={() => sendTest(hook.id)}
+                        onDeliveries={() => setViewing(hook)}
+                        onEdit={() => openEdit(hook)}
+                        onRotate={() => setRotating(hook)}
+                        onDelete={() => setDeleting(hook)}
+                      />
+                    </Fragment>
                   ))}
                 </ul>
               ) : (
@@ -378,7 +396,7 @@ function WebhooksContent() {
               <p className="border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
                 Every event is signed with the webhook&apos;s signing secret, so
                 your server can check it came from us.
-                {allowed && webhooks.length >= MAX_WEBHOOKS
+                {allowed && ownCount >= MAX_WEBHOOKS
                   ? ` You can have up to ${MAX_WEBHOOKS} webhooks.`
                   : ""}
               </p>
@@ -659,10 +677,17 @@ function WebhookRow({
   const status = webhookStatusLine(hook);
   const isOn = hook.status === "active";
   const switchId = `webhook-on-${hook.id}`;
+  // The app manages its own address and events; changing them here breaks it.
+  const isAppHook = isConnectedAppWebhook(hook);
   return (
     <li className="space-y-3 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
+          {isAppHook && (
+            <p className="text-xs font-medium text-primary">
+              {webhookAddedByText(hook)}
+            </p>
+          )}
           <p className="break-all font-mono text-sm font-medium">{hook.url}</p>
           <p className="text-xs text-muted-foreground">
             {webhookEventsText(hook.events, events)}
@@ -725,13 +750,17 @@ function WebhookRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuItem disabled={!allowed} onSelect={onEdit}>
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!allowed} onSelect={onRotate}>
-              New signing secret
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {!isAppHook && (
+              <>
+                <DropdownMenuItem disabled={!allowed} onSelect={onEdit}>
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!allowed} onSelect={onRotate}>
+                  New signing secret
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
               Delete
             </DropdownMenuItem>

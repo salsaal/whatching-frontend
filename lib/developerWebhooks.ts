@@ -123,3 +123,16 @@ export const webhookUrlProblem = (url: string) => {
   }
   return null;
 };
+
+/** Added by a connected app (Zapier, Make, Pabbly), not in Settings. */
+export const isConnectedAppWebhook = (hook: Pick<DeveloperWebhook, "source">) =>
+  hook.source === "api";
+
+/** Only webhooks made in Settings count towards MAX_WEBHOOKS. */
+export const settingsWebhookCount = (
+  hooks: Array<Pick<DeveloperWebhook, "source">>
+) => hooks.filter((hook) => !isConnectedAppWebhook(hook)).length;
+
+/** "Added by Zapier", or "Added by a connected app" without a name. */
+export const webhookAddedByText = (hook: Pick<DeveloperWebhook, "label">) =>
+  `Added by ${hook.label?.trim() || "a connected app"}`;

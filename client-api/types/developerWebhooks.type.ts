@@ -11,6 +11,10 @@ export interface DeveloperWebhook {
   lastFailureAt: string | null;
   lastError: string | null;
   createdAt: string;
+  /** "api": added by a connected app (Zapier, Make…). Missing on older servers. */
+  source?: "settings" | "api";
+  /** The connected app's name, e.g. "Zapier". */
+  label?: string | null;
 }
 
 /** An event a webhook can get, with what it means in plain words. */

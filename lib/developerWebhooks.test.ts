@@ -10,7 +10,9 @@ import {
   triesText,
   webhookEventsText,
   webhookStatusLine,
-  webhookUrlProblem
+  webhookUrlProblem,
+  settingsWebhookCount,
+  webhookAddedByText
 } from "./developerWebhooks";
 
 const now = new Date("2026-12-14T12:00:00Z");
@@ -120,5 +122,20 @@ describe("results", () => {
       "The address must start with https://"
     );
     expect(webhookUrlProblem("https://example.com/hooks")).toBeNull();
+  });
+});
+
+describe("connected apps' webhooks", () => {
+  it("count only Settings' own, treating a missing source as Settings", () => {
+    expect(
+      settingsWebhookCount([{}, { source: "settings" }, { source: "api" }])
+    ).toBe(2);
+  });
+
+  it("say which app added them", () => {
+    expect(webhookAddedByText({ label: "Zapier" })).toBe("Added by Zapier");
+    expect(webhookAddedByText({ label: null })).toBe(
+      "Added by a connected app"
+    );
   });
 });

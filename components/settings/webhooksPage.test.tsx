@@ -243,4 +243,67 @@ describe("the Webhooks page", () => {
       within(dialog).getByText("Your server answered 500. · 5 tries")
     ).toBeTruthy();
   });
+  it("lists connected apps' webhooks apart, without counting them towards 5", async () => {
+    const own = [1, 2, 3, 4].map((n) =>
+      hook({ id: `s${n}`, url: `https://example.com/own-${n}` })
+    );
+    api.listDeveloperWebhooks.mockResolvedValue(
+      listReply([
+        hook({
+          id: "a1",
+          url: "https://hooks.zapier.test/1",
+          source: "api",
+          label: "Zapier"
+        }),
+        ...own,
+        hook({
+          id: "a2",
+          url: "https://hooks.other.test/2",
+          source: "api",
+          label: null
+        }),
+        hook({ id: "a3", url: "https://hooks.make.test/3", source: "api" })
+      ])
+    );
+    renderPage();
+    expect(await screen.findByText("Added by Zapier")).toBeTruthy();
+    expect(screen.getAllByText("Added by a connected app")).toHaveLength(2);
+    // 4 made in Settings (older servers send no source): one more fits.
+    expect(screen.getByRole("button", { name: "Add webhook" })).toBeTruthy();
+    // Settings' own first, then the "Connected apps" group.
+    const order = screen
+      .getAllByText(/^https:\/\//)
+      .map((node) => node.textContent);
+    expect(order.slice(0, 4)).toEqual(own.map((item) => item.url));
+    const heading = screen.getByText("Connected apps");
+    expect(
+      heading.compareDocumentPosition(
+        screen.getByText("https://hooks.zapier.test/1")
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // Their menu has no Edit or new secret: the app manages those.
+    const trigger = screen.getByRole("button", {
+      name: "More for hooks.zapier.test"
+    });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    expect(
+      await screen.findByRole("menuitem", { name: "Delete" })
+    ).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull();
+  });
+
+  it("stops adding at 5 made in Settings", async () => {
+    api.listDeveloperWebhooks.mockResolvedValue(
+      listReply(
+        [1, 2, 3, 4, 5].map((n) =>
+          hook({ id: `s${n}`, url: `https://example.com/own-${n}` })
+        )
+      )
+    );
+    renderPage();
+    expect(await screen.findByText("https://example.com/own-1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add webhook" })).toBeNull();
+    expect(screen.getByText(/You can have up to 5 webhooks/)).toBeTruthy();
+  });
 });
