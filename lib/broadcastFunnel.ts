@@ -68,3 +68,30 @@ export const recipientsCleared = ({
   const age = now - new Date(startedAt).getTime();
   return age > RECIPIENT_ROWS_KEPT_DAYS * 24 * 60 * 60 * 1000;
 };
+
+/** How long to wait after typing before searching a broadcast's people. */
+export const RECIPIENT_SEARCH_DELAY_MS = 300;
+
+/**
+ * One page of a broadcast's people: the server searches and filters the whole
+ * broadcast, not just the rows already loaded.
+ */
+export const recipientPageParams = ({
+  page,
+  limit,
+  status,
+  search
+}: {
+  page: number;
+  limit: number;
+  status?: string;
+  search?: string;
+}) => {
+  const q = (search || "").trim();
+  return {
+    page,
+    limit,
+    ...(status ? { recipientStatus: status } : {}),
+    ...(q ? { q } : {})
+  };
+};

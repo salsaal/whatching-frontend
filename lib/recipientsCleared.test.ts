@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { recipientsCleared } from "@/lib/broadcastFunnel";
+import { recipientPageParams, recipientsCleared } from "@/lib/broadcastFunnel";
 
 const now = Date.parse("2026-12-18T00:00:00Z");
 
@@ -24,5 +24,29 @@ describe("an old broadcast's cleared recipient list", () => {
     expect(
       recipientsCleared({ startedAt: old, statsTotal: 0, listTotal: 0, now })
     ).toBe(false);
+  });
+});
+
+describe("recipientPageParams", () => {
+  it("sends the search text to the server, trimmed", () => {
+    expect(
+      recipientPageParams({
+        page: 2,
+        limit: 50,
+        status: "failed",
+        search: "  +91 98000 "
+      })
+    ).toEqual({
+      page: 2,
+      limit: 50,
+      recipientStatus: "failed",
+      q: "+91 98000"
+    });
+  });
+
+  it("leaves out an empty search and the All filter", () => {
+    expect(
+      recipientPageParams({ page: 1, limit: 50, status: "", search: "   " })
+    ).toEqual({ page: 1, limit: 50 });
   });
 });

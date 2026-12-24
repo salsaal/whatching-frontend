@@ -23,7 +23,11 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery
+} from "@tanstack/react-query";
 import { AxiosError } from "axios";
 
 import { getBroadcastById } from "@/client-api/functions/broadcasts";
@@ -74,9 +78,12 @@ import AppLayout from "@/layouts/AppLayout";
 import { describeAudience } from "@/lib/broadcastAudience";
 import {
   computeBroadcastFunnel,
+  RECIPIENT_SEARCH_DELAY_MS,
+  recipientPageParams,
   RECIPIENTS_CLEARED_TEXT,
   recipientsCleared
 } from "@/lib/broadcastFunnel";
+import { useDebounce } from "@/hooks/utils/useDebounce";
 import {
   formatCount,
   formatCountdown,
@@ -260,6 +267,8 @@ function BroadcastDetailsPageContent() {
       : "";
   const [recipientStatus, setRecipientStatus] = useState("");
   const [search, setSearch] = useState("");
+  // The server searches the whole broadcast; wait for a pause in typing.
+  const searchQuery = useDebounce(search.trim(), RECIPIENT_SEARCH_DELAY_MS);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [isRestOpen, setIsRestOpen] = useState(false);
@@ -277,14 +286,20 @@ function BroadcastDetailsPageContent() {
     hasNextPage,
     fetchNextPage
   } = useInfiniteQuery({
-    queryKey: ["broadcast-detail", broadcastId, recipientStatus],
+    queryKey: ["broadcast-detail", broadcastId, recipientStatus, searchQuery],
     queryFn: ({ pageParam }) =>
-      getBroadcastById(broadcastId, {
-        page: pageParam,
-        limit: RECIPIENTS_PAGE_SIZE,
-        ...(recipientStatus ? { recipientStatus } : {})
-      }),
+      getBroadcastById(
+        broadcastId,
+        recipientPageParams({
+          page: pageParam,
+          limit: RECIPIENTS_PAGE_SIZE,
+          status: recipientStatus,
+          search: searchQuery
+        })
+      ),
     initialPageParam: 1,
+    // Keep the page on screen while a new search or filter loads.
+    placeholderData: keepPreviousData,
     getNextPageParam: (lastPage) => {
       const pagination = lastPage.data.recipientsPagination;
       return pagination && pagination.page < pagination.totalPages
@@ -330,21 +345,14 @@ function BroadcastDetailsPageContent() {
     data?.pages
       .flatMap((page) => page.data.recipients || [])
       .forEach((recipient) => unique.set(recipient._id, recipient));
-    const query = search.trim().toLowerCase();
-    return Array.from(unique.values()).filter(
-      (recipient) =>
-        !query ||
-        recipientName(recipient).toLowerCase().includes(query) ||
-        recipientContactLine(recipient).toLowerCase().includes(query) ||
-        (recipient.phoneNumber || "").includes(query)
-    );
-  }, [data?.pages, search]);
+    return Array.from(unique.values());
+  }, [data?.pages]);
   const recipientsTotal =
     data?.pages[data.pages.length - 1]?.data.recipientsPagination?.total || 0;
   // Unfiltered and still empty on an old broadcast: the list was cleared.
   const isRecipientListCleared =
     Boolean(data) &&
-    !search &&
+    !searchQuery &&
     !recipientStatus &&
     recipientsCleared({
       startedAt: broadcast?.startedAt || broadcast?.createdAt,

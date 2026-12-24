@@ -25,7 +25,13 @@ export const getAllBroadcasts = async (
 
 export const getBroadcastById = async (
   broadcastId: string,
-  params: { page?: number; limit?: number; recipientStatus?: string } = {}
+  params: {
+    page?: number;
+    limit?: number;
+    recipientStatus?: string;
+    /** Name, WhatsApp name, or 3+ digits of the number, across the whole broadcast. */
+    q?: string;
+  } = {}
 ): Promise<BroadcastResponse> => {
   const res = await api.get<BroadcastResponse>(
     BROADCAST_ENDPOINTS.GET_BY_ID(broadcastId),
