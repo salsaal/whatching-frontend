@@ -25,15 +25,23 @@ export const storeAddonPriceLabel = (access?: PriceFields | null) =>
     access?.priceIncludesGst === false ? "+ GST" : "incl. GST"
   }`;
 
+/** The Whatching app's listing on the Shopify App Store. */
+export const DEFAULT_SHOPIFY_LISTING_URL =
+  "https://apps.shopify.com/whatching-1";
+
 /**
- * The Whatching app's Shopify App Store listing. Empty until the listing is
- * public (the app is in Shopify's review): the Store page then says
- * "Coming soon" and never claims Shopify is available. Written out in full
- * so Next.js inlines it at build time.
+ * Where "Install from the Shopify App Store" goes: NEXT_PUBLIC_SHOPIFY_LISTING_URL
+ * if Shopify ever renames the listing (the older _APP_STORE_URL name still
+ * works), else the live listing. Written out in full so Next.js inlines it
+ * at build time.
  */
 export const shopifyAppStoreUrl = () => {
-  const value = (process.env.NEXT_PUBLIC_SHOPIFY_APP_STORE_URL || "").trim();
-  return /^https:\/\//.test(value) ? value : "";
+  const value = (
+    process.env.NEXT_PUBLIC_SHOPIFY_LISTING_URL ||
+    process.env.NEXT_PUBLIC_SHOPIFY_APP_STORE_URL ||
+    ""
+  ).trim();
+  return /^https:\/\//.test(value) ? value : DEFAULT_SHOPIFY_LISTING_URL;
 };
 
 /** What the add-on does, in one line (both store types). */

@@ -11,7 +11,10 @@ import {
 import { type FormEvent, useState } from "react";
 
 import { connectWooCommerce } from "@/client-api/functions/stores";
-import type { StoreConnection } from "@/client-api/types/stores.type";
+import type {
+  StoreConnection,
+  StorePlatform
+} from "@/client-api/types/stores.type";
 import type { TemplateComponent } from "@/client-api/types/templates.type";
 import { StoreAddonButton } from "@/components/store/StoreAddonButton";
 import { Button } from "@/components/ui/button";
@@ -29,6 +32,7 @@ import {
   storeAddonPriceLabel
 } from "@/lib/storeAddon";
 import { disconnectedByOwner, formatDayMonth } from "@/lib/storePage";
+import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
 const WHAT_IT_DOES = [
@@ -118,7 +122,11 @@ export function StorePlanNotice() {
   const linked = isShopifyLinked(organization);
   const needsPlan = needsPlanForStoreAddon(organization);
   const price = storeAddonPriceLabel(organization?.storeAccess);
-  const appStoreUrl = shopifyAppStoreUrl();
+  const [platform, setPlatform] = useState<StorePlatform>(
+    organization?.shopifyBilling?.shopDomain ? "shopify" : "woocommerce"
+  );
+  // Linked to Shopify already: its own button says where to go.
+  const isShopify = platform === "shopify" && !linked;
 
   return (
     <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -137,43 +145,20 @@ export function StorePlanNotice() {
           ))}
         </ul>
 
-        <div>
-          <p className="text-sm font-medium">Works with</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            <div className="rounded-md border p-3 text-sm">
-              <p className="font-medium">WooCommerce</p>
-              <p className="text-muted-foreground">
-                Connect it here once the Store add-on is on.
-              </p>
-            </div>
-            <div className="rounded-md border p-3 text-sm">
-              <p className="font-medium">Shopify</p>
-              {appStoreUrl ? (
-                <>
-                  <p className="text-muted-foreground">
-                    Install Whatching from the Shopify App Store; Shopify bills
-                    it with your plan.
-                  </p>
-                  <a
-                    href={appStoreUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1 inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                  >
-                    Open Shopify App Store
-                    <ExternalLink className="size-3.5" />
-                  </a>
-                </>
-              ) : (
-                <p className="text-muted-foreground">
-                  Coming soon to the Shopify App Store.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
         {!linked && (
+          <StorePlatformChoice
+            value={platform}
+            onChange={setPlatform}
+            hints={{
+              woocommerce: "Connect it here once the Store add-on is on.",
+              shopify: "Install Whatching from the Shopify App Store."
+            }}
+          />
+        )}
+
+        {isShopify && <ShopifyInstall billedByShopify />}
+
+        {!linked && !isShopify && (
           <div className="rounded-md bg-muted/50 p-3 text-sm">
             <p className="font-medium">Store add-on: {price}</p>
             <p className="text-muted-foreground">
@@ -184,7 +169,7 @@ export function StorePlanNotice() {
           </div>
         )}
 
-        {needsPlan && !linked && (
+        {needsPlan && !linked && !isShopify && (
           <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <li>
               <span className="font-medium text-foreground">1</span> Choose a
@@ -201,7 +186,7 @@ export function StorePlanNotice() {
           </ol>
         )}
 
-        <StoreAddonButton />
+        {!isShopify && <StoreAddonButton />}
       </div>
 
       <aside className="self-start rounded-lg border bg-[#efeae2] p-4 shadow-xs">
@@ -214,12 +199,127 @@ export function StorePlanNotice() {
   );
 }
 
+/** "Which store do you have?": WooCommerce or Shopify, as two cards. */
+function StorePlatformChoice({
+  value,
+  onChange,
+  hints
+}: {
+  value: StorePlatform;
+  onChange: (platform: StorePlatform) => void;
+  hints?: Record<StorePlatform, string>;
+}) {
+  const options: { value: StorePlatform; label: string }[] = [
+    { value: "woocommerce", label: "WooCommerce" },
+    { value: "shopify", label: "Shopify" }
+  ];
+  return (
+    <div>
+      <p className="text-sm font-medium">Which store do you have?</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "cursor-pointer rounded-md border p-3 text-left text-sm transition",
+              value === option.value
+                ? "border-primary bg-primary/5 ring-1 ring-primary"
+                : "hover:border-foreground/30"
+            )}
+          >
+            <span className="block font-medium">{option.label}</span>
+            {hints && (
+              <span className="mt-0.5 block text-muted-foreground">
+                {hints[option.value]}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /**
- * Screen B: connect a WooCommerce store. Shown with no store, an earlier
- * attempt that wasn't finished (pending) or one that was removed or failed
- * to set up (disconnected; its message explains why).
+ * A Shopify store: install Whatching from the Shopify App Store (new tab).
+ * Shopify then opens Whatching inside the store's admin, where it's linked
+ * to this workspace.
+ */
+function ShopifyInstall({
+  billedByShopify = false
+}: {
+  /** Before the Store add-on: say Shopify bills it. */
+  billedByShopify?: boolean;
+}) {
+  const workspaceName = useOrganizationStore(
+    (state) => state.activeOrganization?.name || ""
+  );
+  return (
+    <div className="space-y-3 rounded-md border bg-muted/30 p-4 text-sm">
+      <p>
+        Install Whatching from the Shopify App Store. It takes a minute, and
+        your orders start getting WhatsApp messages.
+      </p>
+      <Button asChild>
+        <a href={shopifyAppStoreUrl()} target="_blank" rel="noreferrer">
+          Install from the Shopify App Store
+          <ExternalLink className="size-4" />
+        </a>
+      </Button>
+      <p className="text-muted-foreground">
+        After you install, Whatching opens inside your Shopify admin. Log in
+        there and choose{" "}
+        {workspaceName ? `“${workspaceName}”` : "this workspace"} to link your
+        store.
+        {billedByShopify &&
+          " Shopify adds the Store add-on to your Shopify bill."}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Screen B: connect a store. WooCommerce connects here; Shopify installs
+ * from the Shopify App Store (picked when the last store was Shopify).
  */
 export function StoreConnectForm({
+  previous
+}: {
+  previous: StoreConnection | null;
+}) {
+  const [platform, setPlatform] = useState<StorePlatform>(
+    previous?.platform === "shopify" ? "shopify" : "woocommerce"
+  );
+  return (
+    <div className="space-y-4">
+      <StorePlatformChoice value={platform} onChange={setPlatform} />
+      {platform === "shopify" ? (
+        <section className="rounded-lg border bg-white shadow-xs">
+          <div className="border-b p-5 sm:p-6">
+            <h2 className="font-heading text-xl font-semibold">
+              Connect your Shopify store
+            </h2>
+          </div>
+          <div className="p-5 sm:p-6">
+            <ShopifyInstall />
+          </div>
+        </section>
+      ) : (
+        <WooCommerceConnectForm previous={previous} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Connect a WooCommerce store. Shown with no store, an earlier attempt that
+ * wasn't finished (pending) or one that was removed or failed to set up
+ * (disconnected; its message explains why).
+ */
+function WooCommerceConnectForm({
   previous
 }: {
   previous: StoreConnection | null;

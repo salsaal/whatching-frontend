@@ -697,6 +697,26 @@ describe("Store screens", () => {
     expect(screen.getByText(/sign in to your WordPress admin/)).toBeTruthy();
   });
 
+  it("connects a Shopify store from the Shopify App Store", () => {
+    render(
+      <StoreConnectForm
+        previous={connection("disconnected", { platform: "shopify" })}
+      />,
+      { wrapper }
+    );
+    // The last store was Shopify: Shopify is picked.
+    expect(screen.getByText("Connect your Shopify store")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: /Install from the Shopify App Store/ })
+        .getAttribute("href")
+    ).toBe("https://apps.shopify.com/whatching-1");
+    expect(screen.queryByPlaceholderText("https://yourstore.com")).toBe(null);
+    // WooCommerce is one tap away.
+    fireEvent.click(screen.getByRole("button", { name: "WooCommerce" }));
+    expect(screen.getByPlaceholderText("https://yourstore.com")).toBeTruthy();
+  });
+
   it("keeps a disconnected store's past orders for 30 days", async () => {
     const disconnectedAt = new Date(Date.now() - 3 * 86_400_000);
     const previous = connection("disconnected", {
@@ -762,10 +782,12 @@ describe("Store screens", () => {
     expect(screen.getByText("Order updates")).toBeTruthy();
     expect(screen.getByText("Cash on delivery")).toBeTruthy();
     expect(screen.getByText("WooCommerce")).toBeTruthy();
-    // The listing isn't public yet: no claim that Shopify works.
+    // WooCommerce is picked first; Shopify is the other choice.
     expect(
-      screen.getByText("Coming soon to the Shopify App Store.")
-    ).toBeTruthy();
+      screen
+        .getByRole("button", { name: /WooCommerce/ })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
     expect(screen.getByText("Store add-on: ₹499/month incl. GST")).toBeTruthy();
     expect(await screen.findByText(OFFER_LINE)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add Store add-on" }));
@@ -774,9 +796,44 @@ describe("Store screens", () => {
     expect(screen.queryByRole("link", { name: /Billing/ })).toBe(null);
   });
 
-  it("links to the Shopify App Store once the listing is set", () => {
+  it("picking Shopify makes installing from the Shopify App Store the main step", async () => {
+    getStoreAddonOffer.mockResolvedValue(offer());
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Emma's Shop",
+        planTier: "basic",
+        storeAccess: {
+          available: false,
+          reason: null,
+          priceMonthly: 499,
+          priceIncludesGst: true,
+          addon: { status: "none" }
+        }
+      }
+    } as never);
+    render(<StorePlanNotice />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Shopify/ }));
+    const install = screen.getByRole("link", {
+      name: /Install from the Shopify App Store/
+    });
+    expect(install.getAttribute("href")).toBe(
+      "https://apps.shopify.com/whatching-1"
+    );
+    expect(install.getAttribute("target")).toBe("_blank");
+    expect(
+      screen.getByText(/choose “Emma's Shop” to link your store/)
+    ).toBeTruthy();
+    // Shopify bills it: no Whatching add-on to buy here.
+    expect(screen.queryByRole("button", { name: "Add Store add-on" })).toBe(
+      null
+    );
+    expect(screen.queryByText("Store add-on: ₹499/month incl. GST")).toBe(null);
+  });
+
+  it("uses the listing address from the environment when set", () => {
     vi.stubEnv(
-      "NEXT_PUBLIC_SHOPIFY_APP_STORE_URL",
+      "NEXT_PUBLIC_SHOPIFY_LISTING_URL",
       "https://apps.shopify.com/whatching"
     );
     try {
@@ -784,13 +841,15 @@ describe("Store screens", () => {
         activeOrganization: {
           _id: "org-1",
           name: "Emma's Shop",
-          planTier: "none"
+          planTier: "none",
+          shopifyBilling: { shopDomain: "emma.myshopify.com" }
         }
       } as never);
       render(<StorePlanNotice />, { wrapper });
+      // A Shopify store we know of starts on Shopify.
       expect(
         screen
-          .getByRole("link", { name: /Open Shopify App Store/ })
+          .getByRole("link", { name: /Install from the Shopify App Store/ })
           .getAttribute("href")
       ).toBe("https://apps.shopify.com/whatching");
     } finally {
