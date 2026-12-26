@@ -29,11 +29,17 @@ const errorText = (error: unknown) =>
  */
 export const useContactPacksPicker = create<{
   isOpen: boolean;
+  /** Packs to add on top of the ones renewing now; null: one more. */
+  add: number | null;
   open: () => void;
+  /** Opens with this many packs added (adding back stopped packs). */
+  openToAdd: (add: number) => void;
   setOpen: (open: boolean) => void;
 }>((set) => ({
   isOpen: false,
-  open: () => set({ isOpen: true }),
+  add: null,
+  open: () => set({ isOpen: true, add: null }),
+  openToAdd: (add) => set({ isOpen: true, add }),
   setOpen: (isOpen) => set({ isOpen })
 }));
 

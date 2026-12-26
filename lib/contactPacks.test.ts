@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { ContactPackOffer } from "@/client-api/types/organizations.type";
 import {
   addContactsLabel,
+  addOnsToRestoreText,
+  addPacksLabel,
   contactPacksEndText,
   contactPacksIntro,
   contactPacksLine,
@@ -88,5 +90,24 @@ describe("contact packs in plain words", () => {
     expect(
       fewerPacksWarning({ limit: null, counted: 1 }, offer({ inForce: 2 }), 0)
     ).toBe("");
+  });
+});
+
+describe("adding back what cancelling stopped", () => {
+  it("words it for what applies", () => {
+    expect(addOnsToRestoreText({ storeAddon: true, contactPacks: 3 })).toBe(
+      "Your Store add-on and 3 contact packs stopped when you cancelled. Add them back?"
+    );
+    expect(addOnsToRestoreText({ storeAddon: true, contactPacks: 1 })).toBe(
+      "Your Store add-on and 1 contact pack stopped when you cancelled. Add them back?"
+    );
+    expect(addOnsToRestoreText({ storeAddon: true, contactPacks: 0 })).toBe(
+      "Your Store add-on stopped when you cancelled. Add it back?"
+    );
+    expect(addOnsToRestoreText({ storeAddon: false, contactPacks: 4 })).toBe(
+      "Your 4 contact packs stopped when you cancelled. Add them back?"
+    );
+    expect(addPacksLabel(1)).toBe("Add contact pack");
+    expect(addPacksLabel(2)).toBe("Add 2 contact packs");
   });
 });

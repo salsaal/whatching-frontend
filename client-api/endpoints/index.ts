@@ -92,6 +92,7 @@ export const ORGANIZATION_ENDPOINTS = {
   BILLING_STORE_ADDON_SYNC: `${ORGANIZATIONS_BASE}/billing/store-addon/sync`,
   BILLING_CONTACT_PACKS: `${ORGANIZATIONS_BASE}/billing/contact-packs`,
   BILLING_CONTACT_PACKS_SYNC: `${ORGANIZATIONS_BASE}/billing/contact-packs/sync`,
+  BILLING_ADD_ONS_TO_RESTORE_DISMISS: `${ORGANIZATIONS_BASE}/billing/add-ons-to-restore/dismiss`,
   BILLING_INVOICES: `${ORGANIZATIONS_BASE}/billing/invoices`,
   BILLING_INVOICE_PDF: (invoiceId: string) =>
     `${ORGANIZATIONS_BASE}/billing/invoices/${invoiceId}/pdf`,

@@ -560,6 +560,17 @@ export const syncStoreAddon = async (): Promise<SyncStoreAddonResponse> => {
   return res.data;
 };
 
+// "Not now" on the offer to add back what cancelling the plan stopped.
+export const dismissAddOnsToRestore = async (): Promise<{
+  status: string;
+  data: { addOnsToRestore: null };
+}> => {
+  const res = await api.post(
+    ORGANIZATION_ENDPOINTS.BILLING_ADD_ONS_TO_RESTORE_DISMISS
+  );
+  return res.data;
+};
+
 // Contact packs: +5,000 contacts each, renewing with the plan (owners).
 export const getContactPackOffer = async (
   quantity?: number

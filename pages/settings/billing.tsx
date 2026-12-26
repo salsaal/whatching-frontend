@@ -24,6 +24,7 @@ import type {
 import { ApproveByCardButton } from "@/components/billing/ApproveByCardButton";
 import { InvoiceDetailsLine } from "@/components/billing/InvoiceDetails";
 import { OwnerOnlyNotice } from "@/components/billing/OwnerOnlyNotice";
+import { AddOnsToRestore } from "@/components/billing/AddOnsToRestore";
 import { ContactPacksRow } from "@/components/billing/ContactPacks";
 import { StoreAddonCard } from "@/components/billing/StoreAddonCard";
 import { SettingsBackLink } from "@/components/settings/SettingsBackLink";
@@ -783,6 +784,8 @@ export default function PlanAndBillingPage() {
           onKeepCurrent={planActions.keepCurrent}
           isBusy={planActions.isBusy}
         />
+
+        <AddOnsToRestore />
 
         {summary.isError && hasPlan && (
           <Section title="What you pay">

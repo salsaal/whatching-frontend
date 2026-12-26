@@ -57,7 +57,7 @@ const Warning = ({ text }: { text: string }) => (
  * list would go over. Opened from Plan & billing, Make room and the banner.
  */
 export function ContactPacksDialog() {
-  const { isOpen, setOpen } = useContactPacksPicker();
+  const { isOpen, setOpen, add } = useContactPacksPicker();
   const { data, isLoading } = useContactPackOffer({ enabled: isOpen });
   const offer = data?.data;
   const { data: limitData } = useContactLimit({ enabled: isOpen });
@@ -69,7 +69,8 @@ export function ContactPacksDialog() {
   const [checkNote, setCheckNote] = useState("");
   const [isChecking, setIsChecking] = useState(false);
 
-  // Start from one more than now (or the most there can be).
+  // Start from one more than now, or the packs being added back (never
+  // more than the plan allows).
   const current = offer?.renewing ?? 0;
   const max = offer?.max ?? 0;
   useEffect(() => {
@@ -78,8 +79,8 @@ export function ContactPacksDialog() {
     setCheckNote("");
   }, [isOpen, reset]);
   useEffect(() => {
-    if (isOpen && max) setQuantity(Math.min(max, current + 1));
-  }, [current, isOpen, max]);
+    if (isOpen && max) setQuantity(Math.min(max, current + (add || 1)));
+  }, [add, current, isOpen, max]);
   // Paid in the payment window: done.
   useEffect(() => {
     if (purchase.isDone) setOpen(false);

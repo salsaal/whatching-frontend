@@ -96,6 +96,13 @@ export interface OrganizationShopifyBilling {
   currentPeriodEnd?: string | null;
 }
 
+export interface AddOnsToRestore {
+  storeAddon: boolean;
+  /** How many contact packs to add back. */
+  contactPacks: number;
+  stoppedAt: string;
+}
+
 export interface Organization {
   _id: string;
   /** The contact limit banner (backend 5c40565). */
@@ -175,6 +182,11 @@ export interface Organization {
   trialStartedBy?: string | null;
   billingProfile?: OrganizationBillingProfile | null;
   storeAccess?: OrganizationStoreAccess;
+  /**
+   * After a cancelled plan is resumed: the Store add-on and contact packs
+   * the cancel stopped, to offer back for 60 days. null: nothing to offer.
+   */
+  addOnsToRestore?: AddOnsToRestore | null;
   /**
    * "shopify": the plan, Store add-on and AI tokens are billed through the
    * Whatching app inside Shopify admin, so no Razorpay checkout may show.

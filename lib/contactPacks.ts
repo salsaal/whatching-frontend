@@ -89,3 +89,30 @@ export const fewerPacksWarning = (
   if (limit.counted <= after) return "";
   return `Your sending list has ${formatCount(limit.counted)} contacts; after this it includes ${formatCount(after)}. You'll have 7 days to set aside ${formatCount(limit.counted - after)}.`;
 };
+
+/**
+ * After Resume: what cancelling the plan stopped, offered back.
+ * "Your Store add-on and 2 contact packs stopped when you cancelled. Add them back?"
+ */
+export const addOnsToRestoreText = ({
+  storeAddon,
+  contactPacks
+}: {
+  storeAddon: boolean;
+  contactPacks: number;
+}) => {
+  const packs = contactPacks > 0 ? packWord(contactPacks) : "";
+  if (storeAddon && packs) {
+    return `Your Store add-on and ${packs} stopped when you cancelled. Add them back?`;
+  }
+  if (storeAddon) {
+    return "Your Store add-on stopped when you cancelled. Add it back?";
+  }
+  return contactPacks === 1
+    ? "Your contact pack stopped when you cancelled. Add it back?"
+    : `Your ${packs} stopped when you cancelled. Add them back?`;
+};
+
+/** "Add 2 contact packs" / "Add contact pack". */
+export const addPacksLabel = (count: number) =>
+  count === 1 ? "Add contact pack" : `Add ${packWord(count)}`;
