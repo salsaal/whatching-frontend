@@ -717,6 +717,34 @@ describe("Store screens", () => {
     expect(screen.getByPlaceholderText("https://yourstore.com")).toBeTruthy();
   });
 
+  it("says a Store add-on paid here moves to Shopify billing once linked", () => {
+    useOrganizationStore.setState({
+      activeOrganization: {
+        _id: "org-1",
+        name: "Emma's Shop",
+        planTier: "pro",
+        storeAccess: {
+          available: true,
+          reason: null,
+          priceMonthly: 499,
+          priceIncludesGst: true,
+          addon: { status: "active", source: "razorpay" }
+        }
+      }
+    } as never);
+    render(
+      <StoreConnectForm
+        previous={connection("disconnected", { platform: "shopify" })}
+      />,
+      { wrapper }
+    );
+    expect(
+      screen.getByText(
+        "Once your Shopify store is linked, Shopify bills the Store add-on and your current one here stops renewing. The days you've paid are kept."
+      )
+    ).toBeTruthy();
+  });
+
   it("keeps a disconnected store's past orders for 30 days", async () => {
     const disconnectedAt = new Date(Date.now() - 3 * 86_400_000);
     const previous = connection("disconnected", {
@@ -822,7 +850,9 @@ describe("Store screens", () => {
     );
     expect(install.getAttribute("target")).toBe("_blank");
     expect(
-      screen.getByText(/choose “Emma's Shop” to link your store/)
+      screen.getByText(
+        /Choose “I already use Whatching”, sign in, and pick “Emma's Shop” to link your store/
+      )
     ).toBeTruthy();
     // Shopify bills it: no Whatching add-on to buy here.
     expect(screen.queryByRole("button", { name: "Add Store add-on" })).toBe(

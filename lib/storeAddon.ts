@@ -44,6 +44,14 @@ export const shopifyAppStoreUrl = () => {
   return /^https:\/\//.test(value) ? value : DEFAULT_SHOPIFY_LISTING_URL;
 };
 
+/** A Store add-on paid on the Whatching website that still renews. */
+export const paysStoreAddonOnWebsite = (
+  access?: Pick<OrganizationStoreAccess, "addon"> | null
+) =>
+  access?.addon?.source === "razorpay" &&
+  ["authenticated", "active", "past_due"].includes(access.addon.status) &&
+  !access.addon.cancelAtPeriodEnd;
+
 /** What the add-on does, in one line (both store types). */
 export const STORE_ADDON_WHAT =
   "Order updates, cash-on-delivery confirmations and cart reminders on WhatsApp for your online store.";

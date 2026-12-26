@@ -28,6 +28,7 @@ import { isShopifyLinked } from "@/lib/shopifyBilling";
 import { storeErrorMessage } from "@/lib/store";
 import {
   needsPlanForStoreAddon,
+  paysStoreAddonOnWebsite,
   shopifyAppStoreUrl,
   storeAddonPriceLabel
 } from "@/lib/storeAddon";
@@ -254,9 +255,12 @@ function ShopifyInstall({
   /** Before the Store add-on: say Shopify bills it. */
   billedByShopify?: boolean;
 }) {
-  const workspaceName = useOrganizationStore(
-    (state) => state.activeOrganization?.name || ""
+  const organization = useOrganizationStore(
+    (state) => state.activeOrganization
   );
+  const workspaceName = organization?.name || "";
+  // A Store add-on paid on the website moves to Shopify billing.
+  const paidHere = paysStoreAddonOnWebsite(organization?.storeAccess);
   return (
     <div className="space-y-3 rounded-md border bg-muted/30 p-4 text-sm">
       <p>
@@ -270,13 +274,20 @@ function ShopifyInstall({
         </a>
       </Button>
       <p className="text-muted-foreground">
-        After you install, Whatching opens inside your Shopify admin. Log in
-        there and choose{" "}
+        After you install, Whatching opens inside your Shopify admin. Choose
+        &ldquo;I already use Whatching&rdquo;, sign in, and pick{" "}
         {workspaceName ? `“${workspaceName}”` : "this workspace"} to link your
         store.
         {billedByShopify &&
           " Shopify adds the Store add-on to your Shopify bill."}
       </p>
+      {paidHere && (
+        <p className="text-muted-foreground">
+          Once your Shopify store is linked, Shopify bills the Store add-on and
+          your current one here stops renewing. The days you&apos;ve paid are
+          kept.
+        </p>
+      )}
     </div>
   );
 }
