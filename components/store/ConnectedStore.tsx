@@ -66,7 +66,12 @@ import {
   shopifyManageUrl,
   shopifyUnlinkWarning
 } from "@/lib/shopifyBilling";
-import { hasStorePlugin, isCartReminderTemplate } from "@/lib/storeCarts";
+import {
+  cartRemindersMode,
+  cartRemindersReady,
+  hasStorePlugin,
+  isCartReminderTemplate
+} from "@/lib/storeCarts";
 import {
   STORE_TABS,
   type StoreTab,
@@ -170,7 +175,7 @@ function EndConnectionDialog({
                 ? "Order messages and cart reminders will stop. Your order history here is kept for 30 days."
                 : connection.platform === "shopify"
                   ? // No past-orders view for Shopify: say why it's kept.
-                    "Order messages will stop. Your order history is kept for 30 days in case you link the store again."
+                    `Order messages${connection.settings?.cartReminders?.enabled ? " and cart reminders" : ""} will stop. Your order history is kept for 30 days in case you link the store again.`
                   : "Order messages will stop. Your order history here is kept for 30 days."}
             {shopifyWarning && ` ${shopifyWarning}`}
             {/* A reconnect of the same store keeps the plugin's link. */}
@@ -288,9 +293,9 @@ export function ConnectedStore({
     () => storeTemplateOptions(allTemplates, sender?.wabaId),
     [allTemplates, sender?.wabaId]
   );
-  // Cart reminders: WooCommerce with the backend's plugin support.
-  const showPlugin =
-    features.cartReminders && features.plugin && hasStorePlugin(connection);
+  // Cart reminders: WooCommerce through the plugin, Shopify without one.
+  const cartMode = cartRemindersMode(features, connection);
+  const showCarts = cartMode !== null;
   const cartTemplateOptions = useMemo(
     () => templateOptions.filter(isCartReminderTemplate),
     [templateOptions]
@@ -321,9 +326,9 @@ export function ConnectedStore({
   const checked = checkedAt
     ? formatRelative(checkedAt).replace(/^Just now$/, "just now")
     : null;
-  const tabs = STORE_TABS.filter((tab) => tab.id !== "carts" || showPlugin);
+  const tabs = STORE_TABS.filter((tab) => tab.id !== "carts" || showCarts);
   const tab: StoreTab =
-    view.tab === "carts" && !showPlugin ? "overview" : view.tab;
+    view.tab === "carts" && !showCarts ? "overview" : view.tab;
   const openTab = (next: StoreTab) => setView({ tab: next });
   const needsAttention = connection.status === "needs_attention";
   const attentionText =
@@ -534,7 +539,7 @@ export function ConnectedStore({
 
         <StoreSummaryRow
           connectionId={connection.id}
-          pluginLinked={connection.plugin?.connected === true}
+          pluginLinked={cartRemindersReady(connection)}
           showCarts={features.cartReminders}
           onOpenActivity={setView}
         />
@@ -568,7 +573,7 @@ export function ConnectedStore({
             templatesLoaded={templatesLoaded}
             numbers={numbers}
             canManage={canManage}
-            showCarts={showPlugin}
+            showCarts={showCarts}
             paused={!enabledForPlan || needsAttention}
             onOpenTab={openTab}
             onCreateTemplates={() => setIsTemplatesOpen(true)}
@@ -591,7 +596,7 @@ export function ConnectedStore({
           />
         </TabsContent>
 
-        {showPlugin && (
+        {showCarts && (
           // Kept mounted, so unsaved reminder changes survive other tabs.
           <TabsContent
             value="carts"
@@ -606,6 +611,7 @@ export function ConnectedStore({
               templatesLoaded={templatesLoaded}
               currency={currency}
               canManage={canManage}
+              usesPlugin={cartMode === "plugin"}
             />
           </TabsContent>
         )}
@@ -616,7 +622,7 @@ export function ConnectedStore({
             statuses={statuses}
             view={view}
             onChange={setView}
-            showCarts={showPlugin}
+            showCarts={showCarts}
           />
         </TabsContent>
       </Tabs>

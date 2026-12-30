@@ -7,6 +7,7 @@ import {
 import { StoreGate } from "@/components/store/StoreGate";
 import { StorePastOrders } from "@/components/store/StorePastOrders";
 import { storeScreen } from "@/lib/store";
+import { storeFeaturesOf } from "@/lib/storePage";
 
 export default function StorePage() {
   return (
@@ -21,10 +22,11 @@ export default function StorePage() {
                 WhatsApp for your online store
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                {/* Cart reminders are WooCommerce only (the plugin). */}
+                {/* Only what this store has: cart reminders per the backend. */}
                 {screen === "connected" &&
-                data.connection?.platform === "shopify"
-                  ? "Order updates and cash-on-delivery checks for your Shopify store."
+                !storeFeaturesOf(data.features, data.connection?.platform)
+                  .cartReminders
+                  ? "Order updates and cash-on-delivery checks for your store."
                   : "Order updates, cash-on-delivery checks and cart reminders for your online store."}
               </p>
             </section>

@@ -50,7 +50,7 @@ const WHAT_IT_DOES = [
   {
     icon: ShoppingCart,
     title: "Cart reminders",
-    text: "Up to three reminders when a shopper leaves (WooCommerce)."
+    text: "Up to three reminders when a shopper leaves checkout."
   }
 ];
 

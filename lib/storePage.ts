@@ -23,6 +23,7 @@ import {
   formatOrderTotal,
   humanizeStatus
 } from "@/lib/store";
+import { cartRemindersReady } from "@/lib/storeCarts";
 
 // ---- Tabs and filters (kept in the URL) -----------------------------------
 
@@ -408,7 +409,7 @@ export const storeSummaryTiles = (
     showCarts = true
   }: {
     pluginLinked: boolean;
-    /** Cart reminders exist for this platform (WooCommerce, not Shopify). */
+    /** Cart reminders exist for this store (the backend's features). */
     showCarts?: boolean;
   }
 ): SummaryTile[] => {
@@ -587,7 +588,7 @@ export const storeSetupSteps = ({
   }
 
   if (showCarts) {
-    const linked = connection.plugin?.connected === true;
+    const linked = cartRemindersReady(connection);
     steps.push({
       id: "carts",
       label: "Cart reminders",

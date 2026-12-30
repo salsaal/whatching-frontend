@@ -10,6 +10,7 @@ import { StoreOrdersTable } from "@/components/store/StoreOrdersTable";
 import { useStoreSummary } from "@/components/store/StoreSummaryRow";
 import type { StoreView } from "@/hooks/useStoreView";
 import { formatCount } from "@/lib/displayFormat";
+import { cartRemindersReady } from "@/lib/storeCarts";
 import { STORE_ORDER_FILTERS, recoveredThisMonth } from "@/lib/storePage";
 import { cn } from "@/lib/utils";
 
@@ -25,12 +26,12 @@ export function StoreActivityTab({
   statuses: StoreOrderStatus[];
   view: StoreView;
   onChange: (next: Partial<StoreView>) => void;
-  /** WooCommerce stores with the cart plugin field; never Shopify. */
+  /** Stores with cart reminders (WooCommerce's plugin, or Shopify). */
   showCarts: boolean;
 }) {
   const summary = useStoreSummary(connection.id).data?.data;
   const notSentOrders = summary?.notSent.orders || 0;
-  const linked = connection.plugin?.connected === true;
+  const linked = cartRemindersReady(connection);
   const isCarts = showCarts && view.view === "carts";
 
   return (

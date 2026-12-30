@@ -60,7 +60,8 @@ import {
   cartReminderVariables,
   cartTemplateNote,
   delayDraftFromMinutes,
-  delayDraftMinutes
+  delayDraftMinutes,
+  SHOPIFY_CART_REMINDERS_TEXT
 } from "@/lib/storeCarts";
 
 export const CART_CONSENT_TEXT =
@@ -523,8 +524,9 @@ function ReminderSteps({
 }
 
 /**
- * The Cart reminders tab (WooCommerce): install and link the plugin, or,
- * once linked, the switch, up to three reminders and their templates.
+ * The Cart reminders tab. WooCommerce: install and link the plugin, or, once
+ * linked, the switch, up to three reminders and their templates. Shopify has
+ * no plugin: a line on how it works, then the switch and reminders.
  */
 export function StoreCartRemindersTab({
   connection,
@@ -533,7 +535,8 @@ export function StoreCartRemindersTab({
   templates,
   templatesLoaded,
   currency,
-  canManage
+  canManage,
+  usesPlugin = true
 }: {
   connection: StoreConnection;
   readyMadeCartTemplate?: ReadyMadeCartTemplate;
@@ -542,6 +545,8 @@ export function StoreCartRemindersTab({
   templatesLoaded: boolean;
   currency?: string;
   canManage: boolean;
+  /** WooCommerce's WordPress plugin; false for Shopify, which needs none. */
+  usesPlugin?: boolean;
 }) {
   const { save } = useStoreSettings(connection.id);
   const plugin = connection.plugin || { connected: false };
@@ -565,7 +570,7 @@ export function StoreCartRemindersTab({
     currency
   });
 
-  if (!plugin.connected) {
+  if (usesPlugin && !plugin.connected) {
     return (
       <StorePluginInstallCard
         flow={flow}
@@ -585,30 +590,46 @@ export function StoreCartRemindersTab({
     setIsSwitching(false);
   };
 
+  const reminderSwitch = (
+    <div className="shrink-0 sm:max-w-56 sm:text-right">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium sm:min-h-0 sm:justify-end">
+        Cart reminders on
+        <Switch
+          checked={enabled}
+          disabled={!canManage || isSwitching}
+          aria-label="Send cart reminders"
+          onCheckedChange={turn}
+        />
+      </label>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Shopper details are collected only once WhatsApp approves your reminder
+        message.
+      </p>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
-      <StorePluginLinkedCard
-        connection={connection}
-        flow={flow}
-        canManage={canManage}
-        reminderSwitch={
-          <div className="shrink-0 sm:max-w-56 sm:text-right">
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium sm:min-h-0 sm:justify-end">
-              Cart reminders on
-              <Switch
-                checked={enabled}
-                disabled={!canManage || isSwitching}
-                aria-label="Send cart reminders"
-                onCheckedChange={turn}
-              />
-            </label>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Shopper details are collected only once WhatsApp approves your
-              reminder message.
+      {usesPlugin ? (
+        <StorePluginLinkedCard
+          connection={connection}
+          flow={flow}
+          canManage={canManage}
+          reminderSwitch={reminderSwitch}
+        />
+      ) : (
+        <div className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <ShoppingCart className="size-4" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {SHOPIFY_CART_REMINDERS_TEXT}
             </p>
           </div>
-        }
-      />
+          {reminderSwitch}
+        </div>
+      )}
       {switchError && (
         <p className="text-sm text-destructive" role="alert">
           {switchError}
@@ -625,7 +646,7 @@ export function StoreCartRemindersTab({
       </p>
       <p className="text-sm text-muted-foreground">{CART_RULES_TEXT}</p>
 
-      {plugin.phoneFieldNote && (
+      {usesPlugin && plugin.phoneFieldNote && (
         <div className="flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cartRemindersMode,
+  cartRemindersReady,
   CART_DELAY_RANGE_MESSAGE,
   cartDelaysProblem,
   cartReminderSteps,
@@ -34,6 +36,49 @@ describe("hasStorePlugin", () => {
       false
     );
     expect(hasStorePlugin(null)).toBe(false);
+  });
+});
+
+describe("how a store gets cart reminders", () => {
+  const woo = { platform: "woocommerce", plugin: { connected: false } };
+  const shopify = { platform: "shopify", plugin: null };
+  it("is the plugin for WooCommerce, direct for Shopify", () => {
+    expect(
+      cartRemindersMode({ cartReminders: true, plugin: true }, woo as never)
+    ).toBe("plugin");
+    expect(
+      cartRemindersMode(
+        { cartReminders: true, plugin: false },
+        shopify as never
+      )
+    ).toBe("direct");
+    // Not offered, or WooCommerce without the plugin field: none.
+    expect(
+      cartRemindersMode(
+        { cartReminders: false, plugin: false },
+        shopify as never
+      )
+    ).toBe(null);
+    expect(
+      cartRemindersMode({ cartReminders: true, plugin: true }, {
+        platform: "woocommerce"
+      } as never)
+    ).toBe(null);
+  });
+
+  it("is ready once the plugin is linked, or straight away without one", () => {
+    expect(cartRemindersReady(woo as never)).toBe(false);
+    expect(
+      cartRemindersReady({
+        platform: "woocommerce",
+        plugin: { connected: true }
+      } as never)
+    ).toBe(true);
+    expect(cartRemindersReady(shopify as never)).toBe(true);
+    // WooCommerce without the plugin field isn't ready.
+    expect(cartRemindersReady({ platform: "woocommerce" } as never)).toBe(
+      false
+    );
   });
 });
 

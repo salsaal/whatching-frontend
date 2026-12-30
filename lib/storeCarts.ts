@@ -1,6 +1,6 @@
-// Pure helpers for the Store page's cart reminders and WordPress plugin
-// (WooCommerce only). Wording follows the backend's
-// docs/STORE_CART_FRONTEND_SPEC.md.
+// Pure helpers for the Store page's cart reminders (WooCommerce through the
+// WordPress plugin, Shopify through its own checkout). Wording follows the
+// backend's docs/STORE_CART_FRONTEND_SPEC.md.
 
 import type {
   StoreCart,
@@ -39,6 +39,31 @@ const PLUGIN_QUIET_AFTER_MS = 24 * 60 * 60 * 1000;
  */
 export const hasStorePlugin = (connection?: StoreConnection | null) =>
   connection?.platform === "woocommerce" && Boolean(connection.plugin);
+
+/**
+ * How a store gets cart reminders: through the WordPress plugin (WooCommerce:
+ * install and link it first), straight away (Shopify: no plugin), or not at
+ * all.
+ */
+export const cartRemindersMode = (
+  features: { cartReminders: boolean; plugin: boolean },
+  connection?: StoreConnection | null
+): "plugin" | "direct" | null => {
+  if (!features.cartReminders) return null;
+  if (!features.plugin) return "direct";
+  return hasStorePlugin(connection) ? "plugin" : null;
+};
+
+/**
+ * Ready to send cart reminders: the plugin is linked, or the store needs no
+ * plugin (Shopify).
+ */
+export const cartRemindersReady = (connection?: StoreConnection | null) =>
+  connection?.platform === "shopify" || connection?.plugin?.connected === true;
+
+/** Cart reminders on the Cart reminders tab for a Shopify store. */
+export const SHOPIFY_CART_REMINDERS_TEXT =
+  "Works with your Shopify checkout: when a shopper enters a phone number and leaves, reminders go out with a link back to their checkout.";
 
 /** "3 h ago" for the plugin's last check-in; "just now" mid-sentence. */
 export const pluginLastSeenText = (

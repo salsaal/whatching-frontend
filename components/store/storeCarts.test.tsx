@@ -234,6 +234,46 @@ describe("Cart reminders on the Store page", () => {
     ).toBeTruthy();
   });
 
+  it("works for a Shopify store with no plugin", () => {
+    const shopify = connection({ platform: "shopify", plugin: null });
+    render(
+      <ConnectedStore
+        data={{
+          ...storeData(shopify),
+          features: {
+            cartReminders: true,
+            customStatuses: false,
+            shippedStatusChoice: false,
+            codAutoCancel: true,
+            codPaymentNames: false,
+            plugin: false
+          }
+        }}
+        enabledForPlan
+      />,
+      { wrapper: wrapperWith(newClient()) }
+    );
+    // Overview: the step is done, nothing about a plugin.
+    expect(
+      screen.queryByText("Install and link the plugin to turn them on")
+    ).toBe(null);
+    expect(screen.queryByRole("button", { name: "Link the cart plugin" })).toBe(
+      null
+    );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Cart reminders" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Cart reminders" }));
+    expect(
+      screen.getByText(
+        "Works with your Shopify checkout: when a shopper enters a phone number and leaves, reminders go out with a link back to their checkout."
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("switch", { name: "Send cart reminders" })
+    ).toBeTruthy();
+    expect(screen.queryByText("Cart reminders plugin")).toBe(null);
+    expect(screen.queryByRole("button", { name: "Get code" })).toBe(null);
+  });
+
   it("says Disconnect also stops cart reminders", async () => {
     renderStore(connection());
     await chooseFromMenu("Disconnect store");
