@@ -61,9 +61,9 @@ export const cartRemindersMode = (
 export const cartRemindersReady = (connection?: StoreConnection | null) =>
   connection?.platform === "shopify" || connection?.plugin?.connected === true;
 
-/** Cart reminders on the Cart reminders tab for a Shopify store. */
+/** Added to the Cart reminders explanation for a Shopify store. */
 export const SHOPIFY_CART_REMINDERS_TEXT =
-  "Works with your Shopify checkout: when a shopper enters a phone number and leaves, reminders go out with a link back to their checkout.";
+  "No plugin needed: it works with your Shopify checkout.";
 
 /** "3 h ago" for the plugin's last check-in; "just now" mid-sentence. */
 export const pluginLastSeenText = (

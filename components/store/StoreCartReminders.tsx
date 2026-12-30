@@ -618,17 +618,26 @@ export function StoreCartRemindersTab({
           reminderSwitch={reminderSwitch}
         />
       ) : (
-        <div className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-              <ShoppingCart className="size-4" />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {SHOPIFY_CART_REMINDERS_TEXT}
-            </p>
+        // No plugin card: the switch on its own row, its note at full width.
+        <label className="flex cursor-pointer items-start gap-3 rounded-md border p-4">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <ShoppingCart className="size-4" />
           </div>
-          {reminderSwitch}
-        </div>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">Cart reminders on</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">
+              Shopper details are collected only once WhatsApp approves your
+              reminder message.
+            </span>
+          </span>
+          <Switch
+            checked={enabled}
+            disabled={!canManage || isSwitching}
+            aria-label="Send cart reminders"
+            onCheckedChange={turn}
+            className="mt-1"
+          />
+        </label>
       )}
       {switchError && (
         <p className="text-sm text-destructive" role="alert">
@@ -643,6 +652,7 @@ export function StoreCartRemindersTab({
         reminders are marketing messages: Meta, which runs WhatsApp, charges its
         own marketing rate for each one delivered. Meta bills it to your
         WhatsApp Business account; Whatching doesn&apos;t charge or collect it.
+        {!usesPlugin && ` ${SHOPIFY_CART_REMINDERS_TEXT}`}
       </p>
       <p className="text-sm text-muted-foreground">{CART_RULES_TEXT}</p>
 

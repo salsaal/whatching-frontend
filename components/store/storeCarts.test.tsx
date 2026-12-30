@@ -262,9 +262,16 @@ describe("Cart reminders on the Store page", () => {
     );
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Cart reminders" }));
     fireEvent.click(screen.getByRole("tab", { name: "Cart reminders" }));
+    // One explanation, with the Shopify sentence in it.
     expect(
       screen.getByText(
-        "Works with your Shopify checkout: when a shopper enters a phone number and leaves, reminders go out with a link back to their checkout."
+        /No plugin needed: it works with your Shopify checkout\./
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/Works with your Shopify checkout:/)).toBe(null);
+    expect(
+      screen.getByText(
+        "Shopper details are collected only once WhatsApp approves your reminder message."
       )
     ).toBeTruthy();
     expect(
