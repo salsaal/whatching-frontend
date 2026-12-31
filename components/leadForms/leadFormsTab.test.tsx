@@ -95,6 +95,14 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 Element.prototype.scrollIntoView ??= () => undefined;
 
+const openMenu = async (label: string) => {
+  fireEvent.pointerDown(await screen.findByRole("button", { name: label }), {
+    button: 0,
+    ctrlKey: false
+  });
+  return screen.findByRole("menu");
+};
+
 const overview = (changes: Record<string, unknown> = {}) => ({
   status: "success",
   data: {
@@ -314,25 +322,70 @@ describe("the Lead forms tab", () => {
     expect(screen.getByRole("link", { name: "See plans" })).toBeTruthy();
   });
 
-  it("shows forms, their tag and a way to make a drip, and the leads", async () => {
+  it("shows forms in short lines, the tag in the menu, and compact leads", async () => {
     api.getLeadFormsOverview.mockResolvedValue(overview());
     renderTab();
     expect(await screen.findByText("Spring offer")).toBeTruthy();
-    expect(screen.getByText(/tagged “Lead: Spring offer”/)).toBeTruthy();
     expect(
-      screen.getByRole("link", { name: "Make one" }).getAttribute("href")
+      screen.getByText(
+        "Leads from your Facebook and Instagram forms arrive here as WhatsApp contacts."
+      )
+    ).toBeTruthy();
+    // Just the count: no "added to contacts", no warning chip at 0.
+    expect(screen.getAllByText("3 leads").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/added to contacts/)).toBeNull();
+    expect(screen.queryByText(/phone check/)).toBeNull();
+    expect(screen.queryByText(/tagged/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Add a drip" }).getAttribute("href")
     ).toBe("/drips/new?trigger=lead_form&form=9");
 
+    // One line per lead; the details open below.
+    expect(
+      (await screen.findByRole("link", { name: "James Carter" })).getAttribute(
+        "href"
+      )
+    ).toBe("/conversations?contact=c1");
+    expect(screen.getByText("Added")).toBeTruthy();
+    expect(screen.queryByText("Added to contacts")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show details for James Carter" })
+    );
     // The server's own sentences, and the ad's name (never its number).
-    expect(await screen.findByText("Added to contacts")).toBeTruthy();
+    expect(screen.getByText("Added to contacts")).toBeTruthy();
     expect(
       screen.getByText("Not messaged: no drip starts on this form")
     ).toBeTruthy();
-    expect(screen.getByText(/Winter sale ad/)).toBeTruthy();
+    expect(screen.getByText(/From Winter sale ad/)).toBeTruthy();
+    // One form: its name isn't repeated on the lead.
+    expect(screen.queryByText(/From Spring offer/)).toBeNull();
     expect(screen.queryByText(/555/)).toBeNull();
+    expect(screen.getByText("Your budget")).toBeTruthy();
+
+    const menu = await openMenu("More for Spring offer");
     expect(
-      screen.getByRole("link", { name: "James Carter" }).getAttribute("href")
-    ).toBe("/conversations?contact=c1");
+      within(menu).getByText("Leads are tagged “Lead: Spring offer”")
+    ).toBeTruthy();
+    expect(within(menu).getByText("Import past leads")).toBeTruthy();
+  });
+
+  it("warns in the Forms header only when something needs a look", async () => {
+    api.getLeadFormsOverview.mockResolvedValue(
+      overview({
+        counts: {
+          total: 7,
+          added: 6,
+          waiting: 0,
+          failed: 0,
+          checkPhone: 1,
+          noPhone: 0
+        }
+      })
+    );
+    renderTab();
+    expect(await screen.findByText("7 leads")).toBeTruthy();
+    expect(screen.getByText("1 needs a phone check")).toBeTruthy();
+    expect(screen.queryByText(/6 added/)).toBeNull();
   });
 
   it("asks to connect again when a Page stopped", async () => {
@@ -430,8 +483,8 @@ describe("a form's Welcome message", () => {
     api.getLeadFormsOverview.mockResolvedValue(overview());
     renderTab();
     await screen.findByText("Spring offer");
-    expect(screen.queryByText(/Welcome message/)).toBeNull();
-    expect(screen.getByText(/No drip yet/)).toBeTruthy();
+    expect(screen.queryByText(/[Ww]elcome/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Add a drip" })).toBeTruthy();
   });
 
   it("sets one up: a template, the tick the first time, and the number", async () => {
@@ -441,8 +494,9 @@ describe("a form's Welcome message", () => {
       data: { welcome: welcome() }
     });
     renderTab();
-    expect(await screen.findByText("none")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Choose a template" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add welcome message" })
+    );
 
     const dialog = await screen.findByRole("dialog");
     expect(
@@ -500,9 +554,12 @@ describe("a form's Welcome message", () => {
     expect(
       screen.getByRole("link", { name: "+ 2 follow-ups" }).getAttribute("href")
     ).toBe("/drips/d1");
-    expect(screen.getByText(/No follow-up drip yet/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Add follow-up" }).getAttribute("href")
+    ).toBe("/drips/new?trigger=lead_form&form=9");
 
-    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const menu = await openMenu("More for Spring offer");
+    fireEvent.click(within(menu).getByText("Change welcome message"));
     const dialog = await screen.findByRole("dialog");
     expect(
       await within(dialog).findByText("Hello from spring_hello")
@@ -554,7 +611,8 @@ describe("a form's Welcome message", () => {
       data: { welcome: null }
     });
     renderTab();
-    fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+    const menu = await openMenu("More for Spring offer");
+    fireEvent.click(within(menu).getByText("Turn off welcome message"));
     const confirm = await screen.findByRole("alertdialog");
     expect(
       within(confirm).getByText(
@@ -574,8 +632,8 @@ describe("a form's Welcome message", () => {
     );
     renderTab();
     expect(await screen.findByText("Spring hello")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More for/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /welcome/ })).toBeNull();
   });
 });
 

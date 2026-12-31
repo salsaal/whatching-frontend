@@ -20,7 +20,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPhoneNumber } from "@/lib/inbox";
 import { formatDateTime, formatWhen } from "@/lib/displayFormat";
-import { LEAD_STATUS_FILTERS } from "@/lib/leadForms";
+import { LEAD_STATUS_FILTERS, LEAD_STATUS_SHORT } from "@/lib/leadForms";
 import { cn } from "@/lib/utils";
 import { useOrganizationStore } from "@/stores/organizationStore";
 
@@ -36,16 +36,42 @@ const STATUS_DOT: Partial<Record<LeadStatus, string>> = {
   skipped: "bg-muted-foreground/40"
 };
 
-/** One lead: who, from which form and ad, and what happened. */
-export function LeadRow({ lead }: { lead: Lead }) {
-  const [showAnswers, setShowAnswers] = useState(false);
+const STATUS_TEXT: Partial<Record<LeadStatus, string>> = {
+  waiting: "text-amber-700",
+  check_phone: "text-amber-700",
+  failed: "text-red-700"
+};
+
+/**
+ * One lead on one line: name, phone, a short status and the date. The
+ * server's sentences, the form and ad, and the answers open below.
+ */
+export function LeadRow({
+  lead,
+  showForm = true
+}: {
+  lead: Lead;
+  /** Off when the workspace has only one form. */
+  showForm?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
   const name = lead.name || lead.phone || lead.email || "No name given";
-  const where = [lead.formName, lead.adName].filter(Boolean).join(" · ");
+  const phone = lead.phone && lead.name ? formatPhoneNumber(lead.phone) : "";
+  const where = [showForm ? lead.formName : null, lead.adName]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <li className="py-3">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="min-w-0">
-          <p className="truncate font-medium">
+    <li>
+      <div className="flex items-center gap-3 py-2.5">
+        <span
+          aria-hidden
+          className={cn(
+            "size-2 shrink-0 rounded-full",
+            STATUS_DOT[lead.status] || "bg-muted-foreground/40"
+          )}
+        />
+        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-2">
+          <p className="truncate text-sm font-medium">
             {lead.contactId ? (
               <Link
                 href={`/conversations?contact=${lead.contactId}`}
@@ -57,53 +83,52 @@ export function LeadRow({ lead }: { lead: Lead }) {
               name
             )}
           </p>
-          <p className="truncate text-xs text-muted-foreground">
-            {[
-              lead.phone && lead.name ? formatPhoneNumber(lead.phone) : "",
-              where
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
+          {phone && (
+            <p className="truncate text-xs text-muted-foreground">{phone}</p>
+          )}
         </div>
-        <p
-          className="shrink-0 text-xs text-muted-foreground"
+        <span
+          className={cn(
+            "shrink-0 text-xs",
+            STATUS_TEXT[lead.status] || "text-muted-foreground"
+          )}
+        >
+          {LEAD_STATUS_SHORT[lead.status] || lead.statusText}
+        </span>
+        <span
+          className="hidden shrink-0 text-xs text-muted-foreground sm:inline"
           title={formatDateTime(lead.createdAt)}
         >
           {formatWhen(lead.createdAt)}
-        </p>
-      </div>
-      <p className="mt-1.5 flex items-start gap-2 text-sm">
-        <span
-          aria-hidden
-          className={cn(
-            "mt-1.5 size-2 shrink-0 rounded-full",
-            STATUS_DOT[lead.status] || "bg-muted-foreground/40"
-          )}
-        />
-        <span>
-          {lead.statusText}
-          {lead.messagingText && (
-            <span className="block text-xs text-muted-foreground">
-              {lead.messagingText}
-            </span>
-          )}
         </span>
-      </p>
-      {lead.answers.length > 0 && (
-        <div className="mt-1.5">
-          <button
-            type="button"
-            aria-expanded={showAnswers}
-            onClick={() => setShowAnswers((open) => !open)}
-            className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline"
-          >
-            {showAnswers ? "Hide answers" : `Answers (${lead.answers.length})`}
-            <ChevronDown
-              className={cn("size-3 transition", showAnswers && "rotate-180")}
-            />
-          </button>
-          {showAnswers && <LeadAnswers lead={lead} className="mt-2" />}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${open ? "Hide" : "Show"} details for ${name}`}
+          onClick={() => setOpen((value) => !value)}
+          className="-mr-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+        >
+          <ChevronDown
+            className={cn("size-4 transition", open && "rotate-180")}
+          />
+        </button>
+      </div>
+      {open && (
+        <div className="mb-3 ml-5 space-y-2 text-xs">
+          <p>
+            {lead.statusText}
+            {lead.messagingText && (
+              <span className="block text-muted-foreground">
+                {lead.messagingText}
+              </span>
+            )}
+          </p>
+          <p className="text-muted-foreground">
+            {[where && `From ${where}`, formatWhen(lead.createdAt)]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {lead.answers.length > 0 && <LeadAnswers lead={lead} />}
         </div>
       )}
     </li>
@@ -169,9 +194,9 @@ export function LeadsList({
 
   return (
     <section className="rounded-lg bg-white p-5 shadow-xs">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-heading text-lg font-semibold">Leads</h2>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Select
             value={status}
             onValueChange={(value) => setStatus(value as LeadStatus | "all")}
@@ -225,7 +250,7 @@ export function LeadsList({
         <>
           <ul className="mt-2 divide-y">
             {leads.map((lead) => (
-              <LeadRow key={lead.id} lead={lead} />
+              <LeadRow key={lead.id} lead={lead} showForm={forms.length > 1} />
             ))}
           </ul>
           {query.hasNextPage && (
@@ -243,9 +268,7 @@ export function LeadsList({
         </>
       ) : (
         <p className="mt-4 text-sm text-muted-foreground">
-          {filtered
-            ? "No leads match these filters."
-            : "No leads yet. When someone fills your form, they show up here."}
+          {filtered ? "No leads match these filters." : "No leads yet."}
         </p>
       )}
     </section>

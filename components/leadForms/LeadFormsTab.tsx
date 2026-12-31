@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  BellOff,
   ClipboardList,
+  MessageSquareText,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -46,6 +48,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -61,8 +65,11 @@ import {
   disconnectText,
   formStateNote,
   importText,
+  leadCountText,
+  leadWarningChips,
   LOCKED_TEXT,
   newLeadDripHref,
+  PAGES_INTRO_TEXT,
   waitingLine,
   WELCOME_OFF_TEXT,
   welcomeFollowUpsText
@@ -165,8 +172,7 @@ function PagesCard({
         <div>
           <h2 className="font-heading text-lg font-semibold">Facebook Pages</h2>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            People who fill an instant form on your Facebook or Instagram ads
-            become WhatsApp contacts here, with their answers.
+            {PAGES_INTRO_TEXT}
           </p>
         </div>
         {canManage && pages.length > 0 && (
@@ -199,7 +205,7 @@ function PagesCard({
           <p className="text-sm text-muted-foreground">
             {canManage
               ? "Connect the Facebook Page your lead ads run on."
-              : "No Facebook Page is connected yet. The workspace owner or an admin can connect one."}
+              : "No Page connected yet. An owner or admin can connect one."}
           </p>
           {canManage && (
             <Button
@@ -258,14 +264,14 @@ function PageRow({
   });
 
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <li className="flex items-center justify-between gap-3 py-3">
       <div className="min-w-0">
         <p className="truncate font-medium">{page.name}</p>
         {connected ? (
           <p className="text-xs text-muted-foreground">
             {page.lastLeadAt
               ? `Last lead ${formatWhen(page.lastLeadAt)}`
-              : "Connected. No leads yet."}
+              : "No leads yet"}
           </p>
         ) : (
           <p className="flex items-start gap-1.5 text-sm text-amber-800">
@@ -389,22 +395,26 @@ function FormsCard({
   const [importForm, setImportForm] = useState<LeadForm | null>(null);
   const [welcomeForm, setWelcomeForm] = useState<LeadForm | null>(null);
   const [offForm, setOffForm] = useState<LeadForm | null>(null);
-  const totals = [
-    `${formatCount(counts.total)} ${counts.total === 1 ? "lead" : "leads"}`,
-    counts.added > 0 && `${formatCount(counts.added)} added to contacts`,
-    counts.checkPhone > 0 &&
-      `${formatCount(counts.checkPhone)} to check the phone number`,
-    counts.noPhone > 0 && `${formatCount(counts.noPhone)} without a phone`,
-    counts.failed > 0 && `${formatCount(counts.failed)} couldn't be read`
-  ].filter(Boolean);
+  const warnings = leadWarningChips(counts);
 
   return (
     <section className="rounded-lg bg-white p-5 shadow-xs">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 className="font-heading text-lg font-semibold">Forms</h2>
         {counts.total > 0 && (
-          <p className="text-sm text-muted-foreground">{totals.join(" · ")}</p>
+          <span className="text-sm text-muted-foreground">
+            {leadCountText(counts.total)}
+          </span>
         )}
+        {warnings.map((warning) => (
+          <span
+            key={warning}
+            className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800"
+          >
+            <AlertCircle className="size-3" />
+            {warning}
+          </span>
+        ))}
       </div>
       {forms.length ? (
         <ul className="mt-3 divide-y border-t">
@@ -421,8 +431,7 @@ function FormsCard({
         </ul>
       ) : (
         <p className="mt-3 text-sm text-muted-foreground">
-          No forms on your Pages yet. Forms you make in Meta Ads Manager show up
-          here.
+          No forms yet. Forms you make in Meta Ads Manager show up here.
         </p>
       )}
       <ImportDialog
@@ -453,8 +462,9 @@ function FormRow({
   onTurnOffWelcome: () => void;
 }) {
   const note = formStateNote(form);
+  const canChange = canManage && !form.missing;
   // Only servers with the welcome message send the key.
-  const hasWelcomeLine = "welcome" in form;
+  const hasWelcome = "welcome" in form;
   const welcome = form.welcome || null;
   return (
     <li className="flex items-start justify-between gap-3 py-3">
@@ -463,12 +473,12 @@ function FormRow({
           <ClipboardList className="size-4" />
         </span>
         <div className="min-w-0 space-y-1">
-          <p className="flex flex-wrap items-center gap-x-2 font-medium">
-            <span className="truncate">{form.name}</span>
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="truncate font-medium">{form.name}</span>
             {note && (
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-xs font-normal",
+                  "rounded-full px-2 py-0.5 text-xs",
                   form.missing
                     ? "bg-red-50 text-red-700"
                     : "bg-muted text-muted-foreground"
@@ -477,54 +487,27 @@ function FormRow({
                 {note}
               </span>
             )}
+            <span className="text-xs text-muted-foreground">
+              {leadCountText(form.leadCount)}
+              {form.lastLeadAt && ` · last ${formatWhen(form.lastLeadAt)}`}
+            </span>
           </p>
-          <p className="text-xs text-muted-foreground">
-            {formatCount(form.leadCount)}{" "}
-            {form.leadCount === 1 ? "lead" : "leads"}
-            {form.lastLeadAt && ` · last ${formatWhen(form.lastLeadAt)}`}
-            {` · tagged “${form.tag}”`}
-          </p>
-          {hasWelcomeLine && (
-            <WelcomeLine
-              form={form}
-              canManage={canManage && !form.missing}
-              onChoose={onChooseWelcome}
-              onTurnOff={onTurnOffWelcome}
-            />
+          <FormMessages
+            form={form}
+            hasWelcome={hasWelcome}
+            canChange={canChange}
+            onChooseWelcome={onChooseWelcome}
+          />
+          {welcome?.needsFix && (
+            <p className="flex items-start gap-1.5 text-xs text-amber-800">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+              {welcome.pausedReasonText ||
+                "The welcome message is paused. Choose another template."}
+            </p>
           )}
-          <p className="text-xs">
-            {form.drips.length ? (
-              <>
-                <span className="text-muted-foreground">Starts </span>
-                {form.drips.map((drip, index) => (
-                  <span key={drip.id}>
-                    {index > 0 && ", "}
-                    <Link
-                      href={`/drips/${drip.id}`}
-                      className="font-medium text-primary hover:underline"
-                    >
-                      {drip.name}
-                    </Link>
-                  </span>
-                ))}
-              </>
-            ) : (
-              <>
-                <span className="text-muted-foreground">
-                  {welcome ? "No follow-up drip yet. " : "No drip yet. "}
-                </span>
-                <Link
-                  href={newLeadDripHref(form.formId)}
-                  className="font-medium text-primary hover:underline"
-                >
-                  Make one
-                </Link>
-              </>
-            )}
-          </p>
         </div>
       </div>
-      {canManage && !form.missing && (
+      {canChange && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -537,6 +520,28 @@ function FormRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+              Leads are tagged “{form.tag}”
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {welcome && (
+              <>
+                <DropdownMenuItem onSelect={onChooseWelcome}>
+                  <MessageSquareText className="size-4" />
+                  Change welcome message
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onTurnOffWelcome}>
+                  <BellOff className="size-4" />
+                  Turn off welcome message
+                </DropdownMenuItem>
+              </>
+            )}
+            <DropdownMenuItem asChild>
+              <Link href={newLeadDripHref(form.formId)}>
+                <Plus className="size-4" />
+                New drip from this form
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={onImport}>
               <Upload className="size-4" />
               Import past leads
@@ -548,67 +553,101 @@ function FormRow({
   );
 }
 
-/** "Welcome message: Spring hello", with Change and Turn off. */
-function WelcomeLine({
+/**
+ * One short line: "Welcome: Spring hello · + 2 follow-ups", then the drips
+ * the form starts, or a single link to add one.
+ */
+function FormMessages({
   form,
-  canManage,
-  onChoose,
-  onTurnOff
+  hasWelcome,
+  canChange,
+  onChooseWelcome
 }: {
   form: LeadForm;
-  canManage: boolean;
-  onChoose: () => void;
-  onTurnOff: () => void;
+  hasWelcome: boolean;
+  canChange: boolean;
+  onChooseWelcome: () => void;
 }) {
   const welcome = form.welcome || null;
   const followUps = welcome ? welcomeFollowUpsText(welcome.followUps) : "";
-  const linkButton = "cursor-pointer font-medium text-primary hover:underline";
-  return (
-    <div className="space-y-1 text-xs">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+  const link = "font-medium text-primary hover:underline";
+  const parts: ReactNode[] = [];
+
+  if (welcome) {
+    parts.push(
+      <span key="welcome" className="inline-flex items-center gap-1.5">
         <span>
-          <span className="text-muted-foreground">Welcome message: </span>
-          {welcome
-            ? humanizeTemplateName(welcome.templateName || "") || "A template"
-            : "none"}
+          <span className="text-muted-foreground">Welcome: </span>
+          {humanizeTemplateName(welcome.templateName || "") || "A template"}
         </span>
-        {welcome?.status === "paused" && !welcome.needsFix && (
+        {welcome.status === "paused" && !welcome.needsFix && (
           <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
             Paused
           </span>
         )}
-        {welcome && followUps && (
-          <Link
-            href={`/drips/${welcome.dripId}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {followUps}
-          </Link>
-        )}
-        {canManage &&
-          (welcome ? (
-            <>
-              <button type="button" className={linkButton} onClick={onChoose}>
-                Change
-              </button>
-              <button type="button" className={linkButton} onClick={onTurnOff}>
-                Turn off
-              </button>
-            </>
-          ) : (
-            <button type="button" className={linkButton} onClick={onChoose}>
-              Choose a template
-            </button>
-          ))}
-      </p>
-      {welcome?.needsFix && (
-        <p className="flex items-start gap-1.5 text-amber-800">
-          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-          {welcome.pausedReasonText ||
-            "The welcome message is paused. Choose another template."}
-        </p>
-      )}
-    </div>
+      </span>
+    );
+    if (followUps)
+      parts.push(
+        <Link
+          key="follow-ups"
+          href={`/drips/${welcome.dripId}`}
+          className={link}
+        >
+          {followUps}
+        </Link>
+      );
+  } else if (hasWelcome && canChange) {
+    parts.push(
+      <button
+        key="welcome"
+        type="button"
+        className={cn(link, "cursor-pointer")}
+        onClick={onChooseWelcome}
+      >
+        Add welcome message
+      </button>
+    );
+  }
+
+  if (form.drips.length) {
+    parts.push(
+      <span key="drips">
+        <span className="text-muted-foreground">
+          {form.drips.length === 1 ? "Drip: " : "Drips: "}
+        </span>
+        {form.drips.map((drip, index) => (
+          <span key={drip.id}>
+            {index > 0 && ", "}
+            <Link href={`/drips/${drip.id}`} className={link}>
+              {drip.name}
+            </Link>
+          </span>
+        ))}
+      </span>
+    );
+  } else if (!form.missing && (welcome || !hasWelcome || !canChange)) {
+    parts.push(
+      <Link key="drips" href={newLeadDripHref(form.formId)} className={link}>
+        {welcome ? "Add follow-up" : "Add a drip"}
+      </Link>
+    );
+  }
+
+  if (!parts.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+      {parts.map((part, index) => (
+        <span key={index} className="inline-flex items-center gap-1.5">
+          {index > 0 && (
+            <span aria-hidden className="text-muted-foreground">
+              ·
+            </span>
+          )}
+          {part}
+        </span>
+      ))}
+    </p>
   );
 }
 

@@ -113,3 +113,35 @@ export const WELCOME_OFF_TEXT =
 /** "+ 1 follow-up", "+ 3 follow-ups"; empty for none. */
 export const welcomeFollowUpsText = (count: number) =>
   count > 0 ? `+ ${count} ${count === 1 ? "follow-up" : "follow-ups"}` : "";
+
+// ---- The short words of the compact tab (31 Dec) ---------------------------
+
+export const PAGES_INTRO_TEXT =
+  "Leads from your Facebook and Instagram forms arrive here as WhatsApp contacts.";
+
+/** A lead's status in a word or two, for its row; the server's sentence is in the details. */
+export const LEAD_STATUS_SHORT: Record<LeadStatus, string> = {
+  added: "Added",
+  waiting: "Waiting",
+  check_phone: "Check phone",
+  no_phone: "No phone",
+  failed: "Couldn't read",
+  received: "Adding",
+  skipped: "Skipped"
+};
+
+/** "7 leads". */
+export const leadCountText = (count: number) =>
+  `${count.toLocaleString("en-IN")} ${count === 1 ? "lead" : "leads"}`;
+
+/** The Forms header's warnings, only for what needs a look. */
+export const leadWarningChips = (counts: {
+  checkPhone: number;
+  failed: number;
+}) =>
+  [
+    counts.checkPhone > 0 &&
+      `${counts.checkPhone.toLocaleString("en-IN")} ${counts.checkPhone === 1 ? "needs" : "need"} a phone check`,
+    counts.failed > 0 &&
+      `${counts.failed.toLocaleString("en-IN")} couldn't be read`
+  ].filter((chip): chip is string => Boolean(chip));

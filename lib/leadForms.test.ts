@@ -155,3 +155,22 @@ describe("a form's Welcome message words", () => {
     expect(dripJoinShort({ type: "lead_form" }, null)).toBe("From a lead form");
   });
 });
+
+describe("the compact tab's words", () => {
+  it("counts leads and warns only when needed", async () => {
+    const { leadCountText, leadWarningChips, LEAD_STATUS_SHORT } = await import(
+      "@/lib/leadForms"
+    );
+    expect(leadCountText(1)).toBe("1 lead");
+    expect(leadCountText(1200)).toBe("1,200 leads");
+    expect(leadWarningChips({ checkPhone: 0, failed: 0 })).toEqual([]);
+    expect(leadWarningChips({ checkPhone: 1, failed: 0 })).toEqual([
+      "1 needs a phone check"
+    ]);
+    expect(leadWarningChips({ checkPhone: 3, failed: 2 })).toEqual([
+      "3 need a phone check",
+      "2 couldn't be read"
+    ]);
+    expect(LEAD_STATUS_SHORT.check_phone).toBe("Check phone");
+  });
+});
